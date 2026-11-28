@@ -31,7 +31,6 @@ function getRpcCacheStorage(): ViemFallbackStorage {
 export function createStreamingFallbackClient() {
   return createViemFallbackClient(getRpcCacheStorage(), {
     chainIds: [SupportedChains.CELO, SupportedChains.BASE],
-    rank: false,
   })
 }
 
