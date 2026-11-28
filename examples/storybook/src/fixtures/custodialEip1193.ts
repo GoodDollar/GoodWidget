@@ -67,7 +67,6 @@ function getRpcCacheStorage(): ViemFallbackStorage {
 export function createCustodialFallbackClient() {
   return createViemFallbackClient(getRpcCacheStorage(), {
     chainIds: Object.keys(CHAIN_CONFIGS).map(Number),
-    rank: false,
   })
 }
 
