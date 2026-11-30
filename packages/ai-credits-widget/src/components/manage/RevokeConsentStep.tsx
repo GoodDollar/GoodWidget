@@ -16,6 +16,7 @@ import { truncateAddress, compactButtonProps, monospaceSingleLineStyle } from '.
 interface RevokeConsentStepProps {
   signerPubKey: string | null
   operatorConsentPending?: boolean
+  withdrawalsLocked?: boolean
   /** Surfaced only after a confirm attempt, so a stale widget error stays out of this sheet. */
   error?: string | null
   onConfirm: () => void
@@ -30,6 +31,7 @@ interface RevokeConsentStepProps {
 export function RevokeConsentStep({
   signerPubKey,
   operatorConsentPending = false,
+  withdrawalsLocked = false,
   error = null,
   onConfirm,
   onCancel,
@@ -52,6 +54,12 @@ export function RevokeConsentStep({
         Your credits and your signer key stay where they are. You can authorize the wallet again at
         any time.
       </Text>
+
+      {withdrawalsLocked && (
+        <Text fontSize="$2" color="$warning" lineHeight="$3">
+          Unauthorizing is unavailable for 14 days after your latest deposit to prevent abuse.
+        </Text>
+      )}
 
       {signerPubKey && (
         <Text fontSize="$2" lineHeight="$2">
@@ -77,7 +85,7 @@ export function RevokeConsentStep({
           variant="outline"
           borderColor="$error"
           {...compactButtonProps}
-          disabled={operatorConsentPending}
+          disabled={operatorConsentPending || withdrawalsLocked}
           onPress={onConfirm}
         >
           {operatorConsentPending ? (

@@ -1290,6 +1290,18 @@ export function useAiCreditsAdapter({
       return
     }
 
+    const withdrawalUnlockAt = Number(currentState.remainingCredits?.withdrawalUnlockAt ?? '0')
+    if (
+      Number.isFinite(withdrawalUnlockAt) &&
+      withdrawalUnlockAt * 1000 > Date.now()
+    ) {
+      setState((prev) => ({
+        ...prev,
+        error: 'Credit management withdrawals remain locked for 14 days after the latest deposit',
+      }))
+      return
+    }
+
     if (currentState.operatorConsentPending) return
 
     const ref: AccountRef = { payer: currentState.address, signer: currentState.signerPubKey }
@@ -1806,6 +1818,15 @@ export function useAiCreditsAdapter({
       }
 
       try {
+        const withdrawalUnlockAt = Number(
+          currentState.remainingCredits?.withdrawalUnlockAt ?? '0',
+        )
+        if (
+          Number.isFinite(withdrawalUnlockAt) &&
+          withdrawalUnlockAt * 1000 > Date.now()
+        ) {
+          throw new Error('Principal remains locked for 14 days after the latest deposit')
+        }
         const amount = usdDisplayToMicro(withdrawAmount.trim())
         const withdrawable = BigInt(currentState.withdrawableUsd ?? '0')
         if (BigInt(amount) <= 0n) {

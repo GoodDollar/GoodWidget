@@ -102,7 +102,13 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
   }
 
   async getRemainingCredits(): Promise<AiCreditsRemainingCredits> {
-    return { principalUsd: '0', bonusUsd: '0', lockedBonusUsd: '0', earnedBonusUsd: '0' }
+    return {
+      principalUsd: '0',
+      bonusUsd: '0',
+      lockedBonusUsd: '0',
+      earnedBonusUsd: '0',
+      withdrawalUnlockAt: '0',
+    }
   }
 
   async getSignerAuthNonce(): Promise<bigint> {

@@ -42,6 +42,7 @@ const DEPOSITS_ABI = parseAbi([
 
 const FUNDING_VAULT_ABI = parseAbi([
   'function withdrawablePrincipal(address signer) view returns (uint256)',
+  'function withdrawalUnlockAt(address signer) view returns (uint256)',
   'function remainingCredits(address signer) view returns (uint256 principal, uint256 bonus)',
   'function remainingBonusBreakdown(address signer) view returns (uint256 lockedBonus, uint256 earned)',
   'function usedNonces(address signer) view returns (uint256)',
@@ -254,11 +255,17 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
 
   async getRemainingCredits(signer: string): Promise<AiCreditsRemainingCredits> {
     if (!this.fundingVaultAddress) {
-      return { principalUsd: '0', bonusUsd: '0', lockedBonusUsd: '0', earnedBonusUsd: '0' }
+      return {
+        principalUsd: '0',
+        bonusUsd: '0',
+        lockedBonusUsd: '0',
+        earnedBonusUsd: '0',
+        withdrawalUnlockAt: '0',
+      }
     }
     const client = await this.baseClient
     const buyer = normalizeAddress(signer) as Address
-    const [[principal, bonus], breakdown] = await Promise.all([
+    const [[principal, bonus], breakdown, withdrawalUnlockAt] = await Promise.all([
       client.readContract({
         address: this.fundingVaultAddress,
         abi: FUNDING_VAULT_ABI,
@@ -273,6 +280,14 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
           args: [buyer],
         })
         .catch(() => null),
+      client
+        .readContract({
+          address: this.fundingVaultAddress,
+          abi: FUNDING_VAULT_ABI,
+          functionName: 'withdrawalUnlockAt',
+          args: [buyer],
+        })
+        .catch(() => 0n),
     ])
     // Pre-vesting operator deployments lack remainingBonusBreakdown; treat all unused bonus as locked.
     const [rawLocked, rawEarned] = breakdown ?? [bonus, 0n]
@@ -283,6 +298,7 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
       bonusUsd: bonus.toString(),
       lockedBonusUsd: lockedBonus.toString(),
       earnedBonusUsd: earnedBonus.toString(),
+      withdrawalUnlockAt: withdrawalUnlockAt.toString(),
     }
   }
 

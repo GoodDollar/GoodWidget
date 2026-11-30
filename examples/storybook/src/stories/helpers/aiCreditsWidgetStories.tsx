@@ -385,6 +385,35 @@ export function CreditsManagementWithdrawStory() {
   )
 }
 
+export function CreditsManagementWithdrawalLockedStory() {
+  const withdrawalUnlockAt = (Math.floor(Date.now() / 1000) + 8 * 24 * 60 * 60).toString()
+  return (
+    <MockStoryShell
+      dataTestId="AiCreditsWidget-manage-withdrawal-locked"
+      adapterFactory={createAdapterFactory('quote_ready', {
+        totalCreditUsd: '110000000',
+        totalBonusUsd: '10000000',
+        signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
+        signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+        operatorConsented: true,
+        operatorAddress: '0x0000000000000000000000000000000000000004',
+        totalGdDepositedG: '50.00',
+        monthlyStreamG: '5.00',
+        gBalance: '42.50',
+        withdrawableUsd: '0',
+        remainingCredits: {
+          principalUsd: '100000000',
+          bonusUsd: '10000000',
+          lockedBonusUsd: '10000000',
+          earnedBonusUsd: '0',
+          withdrawalUnlockAt,
+        },
+        activeTab: 'manage',
+      })}
+    />
+  )
+}
+
 export function InsufficientGBalanceStory() {
   return (
     <MockStoryShell

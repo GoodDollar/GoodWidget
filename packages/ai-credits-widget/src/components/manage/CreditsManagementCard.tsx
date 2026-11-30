@@ -300,6 +300,18 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
   const withdrawableDisplay = withdrawableUsd !== null ? formatUsdAmount(withdrawableUsd) : null
   const totalBonusDisplay = totalBonusUsd !== null ? formatUsdAmount(totalBonusUsd) : null
   const hasWithdrawableBalance = withdrawableUsd !== null && BigInt(withdrawableUsd) > 0n
+  const withdrawalUnlockAt = Number(remainingCredits?.withdrawalUnlockAt ?? '0')
+  const withdrawalsLocked =
+    Number.isFinite(withdrawalUnlockAt) && withdrawalUnlockAt * 1000 > Date.now()
+  const withdrawalUnlockLabel = withdrawalsLocked
+    ? new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(withdrawalUnlockAt * 1000))
+    : null
   const bonusForfeitDisplay = useMemo(() => {
     if (!remainingCredits || !withdrawAmount.trim()) return null
     let amountMicro: bigint
@@ -319,6 +331,7 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
   const canWithdraw =
     Boolean(signerPrvKey) &&
     hasWithdrawableBalance &&
+    !withdrawalsLocked &&
     Boolean(withdrawAmount.trim()) &&
     !isWithdrawing
 
@@ -356,6 +369,15 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
           </StatCell>
         </StatRow>
       </YStack>
+
+      {withdrawalsLocked && (
+        <AiCreditsStatusNotice borderColor="$warning" data-testid="withdrawal-lock-notice">
+          <Text color="$warning" fontSize="$2" lineHeight="$3">
+            Principal withdrawals and unauthorizing credit management are locked for 14 days after
+            your latest deposit. Available {withdrawalUnlockLabel}.
+          </Text>
+        </AiCreditsStatusNotice>
+      )}
 
       <YStack gap="$1" width="100%">
         <XStack gap="$1" alignItems="center">

@@ -407,6 +407,15 @@ export function AmountPicker({
         </AiCreditsStatusNotice>
       )}
 
+      {parseGAmount(depositAmount) > 0 && (
+        <AiCreditsStatusNotice borderColor="$warning" data-testid="deposit-withdrawal-lock-notice">
+          <Text color="$warning" fontSize="$2">
+            Principal withdrawals and unauthorizing credit management will be unavailable for 14
+            days after this deposit to prevent abuse. Credits remain available for AI usage.
+          </Text>
+        </AiCreditsStatusNotice>
+      )}
+
       <HoverTooltip message={payDisabledMessage} fullWidth>
         <Button
           fullWidth

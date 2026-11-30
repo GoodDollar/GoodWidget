@@ -37,6 +37,8 @@ export interface AiCreditsRemainingCredits {
   lockedBonusUsd?: string
   /** Bonus already vested via prior principal spend (not forfeited on withdraw). */
   earnedBonusUsd?: string
+  /** Unix timestamp in seconds when withdrawal, revoke, and channel-withdraw actions unlock. */
+  withdrawalUnlockAt?: string
 }
 /** Re-export for consumers that don't want to import from payerSession directly. */
 export type { SignerKeyEntry } from './payerSession'
