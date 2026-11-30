@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 // This allowlist is deliberately topological: shared foundations precede their consumers.
 // affectedPackages() preserves this order for versioning, packing, and npm publication.
+// Staking migration stays in the workspace, but is intentionally not published to npm.
 export const packages = [
   { dir: 'packages/ui', name: '@goodwidget/ui', kind: 'shared', dependencies: [] },
   {
@@ -31,12 +32,6 @@ export const packages = [
   {
     dir: 'packages/goodreserve-widget',
     name: '@goodwidget/goodreserve-widget',
-    kind: 'widget',
-    dependencies: ['@goodwidget/ui', '@goodwidget/core', '@goodwidget/embed'],
-  },
-  {
-    dir: 'packages/staking-migration-widget',
-    name: '@goodwidget/staking-migration-widget',
     kind: 'widget',
     dependencies: ['@goodwidget/ui', '@goodwidget/core', '@goodwidget/embed'],
   },

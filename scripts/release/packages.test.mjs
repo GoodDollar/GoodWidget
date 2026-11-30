@@ -6,6 +6,7 @@ import {
   isReleaseRelevant,
   nextVersion,
   packages,
+  productionPackageNames,
   pathsForPush,
   publishIfMissing,
   releaseMarker,
@@ -70,6 +71,19 @@ test('excluded packages never enter the production allowlist', () => {
     ]),
     [],
   )
+})
+test('staking migration is not published directly or through broad releases', () => {
+  const stakingMigration = '@goodwidget/staking-migration-widget'
+  assert.equal(productionPackageNames.has(stakingMigration), false)
+  assert.deepEqual(names(['packages/staking-migration-widget/src/index.ts']), [])
+  for (const paths of [
+    ['packages/ui/src/Button.tsx'],
+    ['pnpm-lock.yaml'],
+    pathsForPush('0'.repeat(40), []),
+  ]) {
+    assert.ok(names(paths).includes('@goodwidget/ui'))
+    assert.ok(!names(paths).includes(stakingMigration))
+  }
 })
 test('bootstrap strips prerelease without increment and subsequent releases patch bump', () => {
   assert.equal(stableVersion('0.2.0-beta'), '0.2.0')
