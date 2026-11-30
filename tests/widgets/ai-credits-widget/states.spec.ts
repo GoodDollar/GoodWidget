@@ -14,6 +14,10 @@ const STORY_IDS = {
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--payment-confirmed&viewMode=story',
   creditsManagement:
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management&viewMode=story',
+  creditsManagementWithdraw:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdraw&viewMode=story',
+  creditsManagementWithdrawalLocked:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdrawal-locked&viewMode=story',
   historyTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--history-tab&viewMode=story',
   setupTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--setup-tab&viewMode=story',
   insufficientBalance:
@@ -104,8 +108,12 @@ test('AiCreditsWidget purchase_setup', async ({ page }) => {
 
 test('AiCreditsWidget quote_ready', async ({ page }) => {
   await gotoStory(page, STORY_IDS.quoteReady)
-  await expect(page.getByTestId('AiCreditsWidget-quote-ready')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Buy AI Credits' })).toBeVisible()
+  const root = page.getByTestId('AiCreditsWidget-quote-ready')
+  await expect(root).toBeVisible()
+  await expect(root.getByRole('button', { name: 'Buy AI Credits' })).toBeVisible()
+  await expect(root.getByTestId('deposit-withdrawal-lock-notice')).toContainText(
+    /14 days after this deposit to prevent abuse/i,
+  )
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-03-quote-ready.png',
     fullPage: true,
@@ -162,12 +170,50 @@ test('AiCreditsWidget manage tab', async ({ page }) => {
   await expect(
     page.getByText(/removes the operator's ability to act on your behalf/i),
   ).toBeVisible()
-  await expect(page.getByText(/Your credits and your signer key stay where they are/i)).toBeVisible()
+  await expect(
+    page.getByText(/Your credits and your signer key stay where they are/i),
+  ).toBeVisible()
 
   await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(revokeSheetTitle).not.toBeInViewport()
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-07-credits-management.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget withdraw bonus forfeit warning', async ({ page }) => {
+  await gotoStory(page, STORY_IDS.creditsManagementWithdraw)
+  const root = page.getByTestId('AiCreditsWidget-manage-withdraw')
+  await expect(root).toBeVisible({ timeout: 10_000 })
+  const notice = root.getByTestId('withdraw-bonus-forfeit')
+  const amountInput = root.getByPlaceholder(/Max .* US\$/)
+  // Wait for the story play function to finish typing before taking control of the input.
+  await expect(amountInput).toHaveValue('50')
+  await expect(notice).toBeVisible()
+  await amountInput.fill('')
+  await expect(notice).toHaveCount(0)
+
+  await amountInput.fill('50')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText(/forfeits .*3\.00 of your unused bonus/)
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-29-withdraw-bonus-forfeit.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget withdrawal lock notice', async ({ page }) => {
+  await gotoStory(page, STORY_IDS.creditsManagementWithdrawalLocked)
+  const root = page.getByTestId('AiCreditsWidget-manage-withdrawal-locked')
+  await expect(root).toBeVisible({ timeout: 10_000 })
+  const notice = root.getByTestId('withdrawal-lock-notice')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText(/locked for 14 days after your latest deposit/i)
+  await expect(root.getByRole('button', { name: 'Withdraw' })).toBeDisabled()
+  await expect(root.getByPlaceholder('Amount in US$')).toBeVisible()
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-30-withdrawal-lock.png',
     fullPage: true,
   })
 })
@@ -428,7 +474,9 @@ test('AiCreditsWidget deep-link authorization pending: Authorize Credits Managem
   })
 })
 
-test('AiCreditsWidget multi-signer history: signer filter dropdown is visible', async ({ page }) => {
+test('AiCreditsWidget multi-signer history: signer filter dropdown is visible', async ({
+  page,
+}) => {
   await gotoStory(page, MULTI_BUYER_STORY_IDS.multiSignerHistory)
   const root = widget(page, 'AiCreditsWidget-multi-signer-history')
   await expect(root).toBeVisible()

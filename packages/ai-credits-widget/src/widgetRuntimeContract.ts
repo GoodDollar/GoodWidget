@@ -24,6 +24,22 @@ export interface AiCreditsQuote {
   depositAmountG: string
   streamAmountG: string
 }
+
+/**
+ * Unused on-chain credits in micro-USD.
+ * Usage consumes principal before bonus and vests locked bonus into earned bonus;
+ * only `lockedBonusUsd` can be forfeited on principal withdrawal.
+ */
+export interface AiCreditsRemainingCredits {
+  principalUsd: string
+  bonusUsd: string
+  /** Unearned bonus still subject to proportional forfeit on principal withdraw. */
+  lockedBonusUsd?: string
+  /** Bonus already vested via prior principal spend (not forfeited on withdraw). */
+  earnedBonusUsd?: string
+  /** Unix timestamp in seconds when withdrawal, revoke, and channel-withdraw actions unlock. */
+  withdrawalUnlockAt?: string
+}
 /** Re-export for consumers that don't want to import from payerSession directly. */
 export type { SignerKeyEntry } from './payerSession'
 
@@ -54,6 +70,8 @@ export interface AiCreditsWidgetAdapterState {
   totalGdDepositedG: string | null
   monthlyStreamG: string | null
   withdrawableUsd: string | null
+  /** Read from the funding vault; used to quote the bonus forfeited by a withdrawal. */
+  remainingCredits?: AiCreditsRemainingCredits | null
   depositBonusPercent: number
   streamBonusPercent: number
   error: string | null
