@@ -33,7 +33,7 @@ test('AiCreditsDashboard loading state', async ({ page }) => {
   })
 })
 
-test('AiCreditsDashboard live state — scorecards, charts, and table render from real data', async ({
+test('AiCreditsDashboard live state — scorecards, charts, and table render from the live-mode fixture', async ({
   page,
 }) => {
   await gotoStory(page, STORY_IDS.live)
@@ -42,7 +42,7 @@ test('AiCreditsDashboard live state — scorecards, charts, and table render fro
   const totalGdScorecard = root.getByTestId('scorecard-total-gd')
   await expect(totalGdScorecard).toBeVisible()
   await expect(totalGdScorecard).toContainText('Total Credits Bought in G$')
-  await expect(totalGdScorecard).toContainText('USD')
+  await expect(totalGdScorecard).toContainText('USD at current rate')
   await expect(totalGdScorecard).toContainText('in subscription (streaming)')
   await expect(root.getByTestId('scorecard-ai-credits')).toBeVisible()
   const flowRateScorecard = root.getByTestId('scorecard-flow-rate')

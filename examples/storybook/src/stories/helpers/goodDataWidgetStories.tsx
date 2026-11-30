@@ -107,13 +107,13 @@ function buildRealisticVolumeDaily(): AnalyticsResponse['daily'] {
     { date: '2026-08-31', depositsGd: 10000, streamedGd: 1134, creditUsersGd: 3 },
   ]
 
-  return rows.map((row, index) => ({
+  return rows.map((row) => ({
     date: row.date,
     gdOneTimeDepositsWei: gdWei(row.depositsGd),
     gdStreamedWei: gdWei(row.streamedGd),
     gdTotalFlowRateWeiPerSecond: gdWei(row.streamedGd / 86400),
     aiCreditsUsedWei: String((row.creditUsersGd > 0 ? row.creditUsersGd : 0) * 500000),
-    uniqueGdBuyers: row.depositsGd > 0 ? 1 : 0,
+    uniqueGdSigners: row.depositsGd > 0 ? 1 : 0,
     uniqueCreditUsers: row.creditUsersGd,
     updatedAt: `${row.date}T23:59:59.999Z`,
     missing: false,
@@ -163,7 +163,7 @@ export function AiCreditsDashboardLoadingStory() {
 export function AiCreditsDashboardLiveStory() {
   return (
     <GoodDataWidgetStoryShell dataTestId="GoodDataWidget-live">
-      <AiCreditsDashboard mockState={{ kind: 'live', response: FIXED_ANALYTICS_RESPONSE }} />
+      <AiCreditsDashboard mockState={{ kind: 'live', response: FIXED_ANALYTICS_RESPONSE, gdUsdPrice: 0.0002 }} />
     </GoodDataWidgetStoryShell>
   )
 }

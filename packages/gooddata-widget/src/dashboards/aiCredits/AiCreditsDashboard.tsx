@@ -7,7 +7,7 @@
  * container, background) lives in GoodDataWidget — this component owns only
  * the dashboard's own content.
  */
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   BarChart,
   Button,
@@ -32,6 +32,7 @@ import {
 } from './mockState'
 import { DataSourceToggle } from './components/DataSourceToggle'
 import { PaginatedDataTable } from './components/PaginatedDataTable'
+import { fetchVaultGdUsdPrice } from './vaultPrice'
 
 /** One row of the daily summary table, pre-computed from a DailyAnalyticsRecord so DataTable's columns can render plain numbers/strings without re-deriving them per cell. */
 interface TableRow extends Record<string, unknown> {
@@ -105,18 +106,6 @@ const TABLE_COLUMNS: Array<DataTableColumnDef<TableRow>> = [
 function filterCompleteRecords(daily: DailyAnalyticsRecord[]): DailyAnalyticsRecord[] {
   return daily.filter((record) => !record.missing)
 }
-
-/**
- * TEMP_GD_USD_RATE = 0.00013 // hardcoded until Worker exposes a live rate — Thales following up with Mike/Hadar
- *
- * Data-source gap: the Worker's schema (`/v1/analytics`, `/v1/analytics/refresh`) exposes no
- * G$/USD exchange rate anywhere, so the USD equivalent of the G$ *deposited/bought* total
- * (the "Total Credits Bought in G$" scorecard's value) can't be computed from any data this
- * widget receives. `aiCreditsUsedWei` ("AI credits consumed") is a different metric and must
- * not be substituted here even though it's denominated in USD too. This rate is a stand-in
- * pending a real rate field/endpoint from the data team — swap it out once that lands.
- */
-const TEMP_GD_USD_RATE = 0.00013
 
 function toTableRow(record: DailyAnalyticsRecord): TableRow {
   const gdDeposited = weiToGd(record.gdOneTimeDepositsWei)
@@ -237,6 +226,7 @@ function DashboardHeader({
 function AiCreditsDashboardView({
   data,
   source,
+  gdUsdPrice,
   isInitialLoadComplete,
   isRefreshing,
   isLiveUnavailable,
@@ -258,8 +248,7 @@ function AiCreditsDashboardView({
   // except the flow rate below, which can't safely use `global` as-is (see comment there).
   const gdStreamedTotal = data ? weiToGd(data.global.gdStreamedWei) : 0
   const totalGdSpent = data ? weiToGd(data.global.gdOneTimeDepositsWei) + gdStreamedTotal : 0
-  // Temporary USD estimate for the deposited/bought G$ total — see TEMP_GD_USD_RATE above.
-  const totalGdSpentUsd = totalGdSpent * TEMP_GD_USD_RATE
+  const estimatedUsd = data && source === 'live' && gdUsdPrice != null ? totalGdSpent * gdUsdPrice : null
   const aiCreditsUsedUsd = data ? weiToUsd(data.global.aiCreditsUsedWei) : 0
   // `data.global.gdTotalFlowRateWeiPerSecond` mirrors whatever the Worker's most recent daily
   // record is, even when that record is today's still-accumulating, `missing: true` snapshot —
@@ -306,7 +295,7 @@ function AiCreditsDashboardView({
           value={totalGdSpent}
           label="Total Credits Bought in G$"
           prefix="G$"
-          suffix={`(≈ ${formatMetricValue(totalGdSpentUsd, 'decimal', 2)} USD)`}
+          suffix={estimatedUsd === null ? undefined : `(≈ ${formatMetricValue(estimatedUsd, 'decimal', 2)} USD at current rate)`}
           format="decimal"
           subtitle={`out of ${formatMetricValue(gdStreamedTotal, 'decimal', 2)} G$ in subscription (streaming)`}
           testID="scorecard-total-gd"
@@ -415,10 +404,21 @@ function AiCreditsDashboardLive() {
     refresh,
   } = useAiCreditsDashboardData()
 
+  const [quote, setQuote] = useState<{ data: typeof data; usd: number | null } | null>(null)
+  useEffect(() => {
+    if (source !== 'live' || !data) return
+    const controller = new AbortController()
+    void fetchVaultGdUsdPrice(controller.signal).then(usd => {
+      if (!controller.signal.aborted) setQuote({ data, usd })
+    })
+    return () => controller.abort()
+  }, [data, source])
+
   return (
     <AiCreditsDashboardView
       data={data}
       source={source}
+      gdUsdPrice={quote?.data === data ? quote?.usd : null}
       isInitialLoadComplete={isInitialLoadComplete}
       isRefreshing={isRefreshing}
       isLiveUnavailable={isLiveUnavailable}
