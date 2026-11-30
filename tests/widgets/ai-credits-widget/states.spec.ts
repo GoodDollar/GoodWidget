@@ -190,7 +190,7 @@ test('AiCreditsWidget withdraw bonus forfeit warning', async ({ page }) => {
 
   await amountInput.fill('50')
   await expect(notice).toBeVisible()
-  await expect(notice).toContainText(/forfeits .*5\.00 of your unused bonus/)
+  await expect(notice).toContainText(/forfeits .*3\.00 of your unused bonus/)
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-29-withdraw-bonus-forfeit.png',
     fullPage: true,

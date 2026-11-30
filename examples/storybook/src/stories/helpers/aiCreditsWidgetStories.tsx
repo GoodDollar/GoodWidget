@@ -373,7 +373,12 @@ export function CreditsManagementWithdrawStory() {
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         withdrawableUsd: '100000000',
-        remainingCredits: { principalUsd: '100000000', bonusUsd: '10000000' },
+        remainingCredits: {
+          principalUsd: '100000000',
+          bonusUsd: '10000000',
+          lockedBonusUsd: '6000000',
+          earnedBonusUsd: '4000000',
+        },
         activeTab: 'manage',
       })}
     />

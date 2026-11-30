@@ -43,6 +43,7 @@ const DEPOSITS_ABI = parseAbi([
 const FUNDING_VAULT_ABI = parseAbi([
   'function withdrawablePrincipal(address signer) view returns (uint256)',
   'function remainingCredits(address signer) view returns (uint256 principal, uint256 bonus)',
+  'function remainingBonusBreakdown(address signer) view returns (uint256 lockedBonus, uint256 earned)',
   'function usedNonces(address signer) view returns (uint256)',
 ])
 
@@ -252,16 +253,37 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
   }
 
   async getRemainingCredits(signer: string): Promise<AiCreditsRemainingCredits> {
-    if (!this.fundingVaultAddress) return { principalUsd: '0', bonusUsd: '0' }
-    const [principal, bonus] = await (
-      await this.baseClient
-    ).readContract({
-      address: this.fundingVaultAddress,
-      abi: FUNDING_VAULT_ABI,
-      functionName: 'remainingCredits',
-      args: [normalizeAddress(signer) as Address],
-    })
-    return { principalUsd: principal.toString(), bonusUsd: bonus.toString() }
+    if (!this.fundingVaultAddress) {
+      return { principalUsd: '0', bonusUsd: '0', lockedBonusUsd: '0', earnedBonusUsd: '0' }
+    }
+    const client = await this.baseClient
+    const buyer = normalizeAddress(signer) as Address
+    const [[principal, bonus], breakdown] = await Promise.all([
+      client.readContract({
+        address: this.fundingVaultAddress,
+        abi: FUNDING_VAULT_ABI,
+        functionName: 'remainingCredits',
+        args: [buyer],
+      }),
+      client
+        .readContract({
+          address: this.fundingVaultAddress,
+          abi: FUNDING_VAULT_ABI,
+          functionName: 'remainingBonusBreakdown',
+          args: [buyer],
+        })
+        .catch(() => null),
+    ])
+    // Pre-vesting operator deployments lack remainingBonusBreakdown; treat all unused bonus as locked.
+    const [rawLocked, rawEarned] = breakdown ?? [bonus, 0n]
+    const lockedBonus = rawLocked > bonus ? bonus : rawLocked
+    const earnedBonus = rawEarned > bonus ? bonus : rawEarned
+    return {
+      principalUsd: principal.toString(),
+      bonusUsd: bonus.toString(),
+      lockedBonusUsd: lockedBonus.toString(),
+      earnedBonusUsd: earnedBonus.toString(),
+    }
   }
 
   async getSignerAuthNonce(signer: string): Promise<bigint> {

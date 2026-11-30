@@ -310,7 +310,7 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
     }
     const forfeit = bonusForfeitMicro(
       BigInt(remainingCredits.principalUsd),
-      BigInt(remainingCredits.bonusUsd),
+      BigInt(remainingCredits.lockedBonusUsd ?? remainingCredits.bonusUsd),
       amountMicro,
     )
     return forfeit > 0n ? formatUsdMicroAmount(forfeit.toString()) : null

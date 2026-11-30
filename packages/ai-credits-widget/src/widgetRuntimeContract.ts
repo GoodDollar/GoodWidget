@@ -25,10 +25,18 @@ export interface AiCreditsQuote {
   streamAmountG: string
 }
 
-/** Unused on-chain credits in micro-USD; usage consumes principal before bonus. */
+/**
+ * Unused on-chain credits in micro-USD.
+ * Usage consumes principal before bonus and vests locked bonus into earned bonus;
+ * only `lockedBonusUsd` can be forfeited on principal withdrawal.
+ */
 export interface AiCreditsRemainingCredits {
   principalUsd: string
   bonusUsd: string
+  /** Unearned bonus still subject to proportional forfeit on principal withdraw. */
+  lockedBonusUsd?: string
+  /** Bonus already vested via prior principal spend (not forfeited on withdraw). */
+  earnedBonusUsd?: string
 }
 /** Re-export for consumers that don't want to import from payerSession directly. */
 export type { SignerKeyEntry } from './payerSession'

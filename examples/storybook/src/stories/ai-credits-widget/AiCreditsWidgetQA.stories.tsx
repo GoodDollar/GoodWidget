@@ -88,9 +88,9 @@ export const CreditsManagementWithdraw: Story = {
     const canvas = within(canvasElement)
     const input = await canvas.findByPlaceholderText(/Max .* US\$/)
     await userEvent.type(input, '50')
-    // 10 bonus * 50 / 100 principal
+    // 6 locked bonus * 50 / 100 principal (4 earned bonus is not forfeited)
     await waitFor(() =>
-      expect(canvas.getByText(/forfeits .*5\.00 of your unused bonus/)).toBeInTheDocument(),
+      expect(canvas.getByText(/forfeits .*3\.00 of your unused bonus/)).toBeInTheDocument(),
     )
   },
 }
