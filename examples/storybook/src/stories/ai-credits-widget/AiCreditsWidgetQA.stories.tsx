@@ -10,6 +10,8 @@ import {
   PaymentPendingStory,
   PaymentConfirmedStory,
   CreditsManagementStory,
+  CreditsManagementWithdrawStory,
+  CreditsManagementWithdrawalLockedStory,
   HistoryTabStory,
   SetupTabStory,
   InsufficientGBalanceStory,
@@ -64,6 +66,12 @@ export const PurchaseSetup: Story = {
 
 export const QuoteReady: Story = {
   render: () => <QuoteReadyStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByTestId('deposit-withdrawal-lock-notice')).toHaveTextContent(
+      /14 days after this deposit to prevent abuse/i,
+    )
+  },
 }
 
 export const QuoteReadyGoodId: Story = {
@@ -80,6 +88,32 @@ export const PaymentConfirmed: Story = {
 
 export const CreditsManagement: Story = {
   render: () => <CreditsManagementStory />,
+}
+
+export const CreditsManagementWithdraw: Story = {
+  render: () => <CreditsManagementWithdrawStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const input = await canvas.findByPlaceholderText(/Max .* US\$/)
+    await userEvent.type(input, '50')
+    // 6 locked bonus * 50 / 100 principal (4 earned bonus is not forfeited)
+    await waitFor(() =>
+      expect(canvas.getByText(/forfeits .*3\.00 of your unused bonus/)).toBeInTheDocument(),
+    )
+  },
+}
+
+export const CreditsManagementWithdrawalLocked: Story = {
+  render: () => <CreditsManagementWithdrawalLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() =>
+      expect(canvas.getByTestId('withdrawal-lock-notice')).toHaveTextContent(
+        /locked for 14 days after your latest deposit/i,
+      ),
+    )
+    await expect(canvas.getByRole('button', { name: 'Withdraw' })).toBeDisabled()
+  },
 }
 
 export const HistoryTab: Story = {

@@ -92,7 +92,11 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
         Signer-signed SetOperator relay — backend submits `acceptSignerOperator` on Base (no signer gas).
       </DocsCard>
       <DocsCard title="POST …/channels/:channelId/close">Signer-signed channel close from credits management.</DocsCard>
-      <DocsCard title="POST …/accounts/:signer/withdraw">Signer-signed principal withdraw to the payer wallet.</DocsCard>
+      <DocsCard title="POST …/accounts/:signer/withdraw">
+        Signer-signed principal withdraw to the payer wallet. Spending principal vests bonus so it
+        stays spendable; withdrawing principal forfeits the same share of the unvested bonus
+        (`ceil(lockedBonus × amount / principal)`); the widget warns before submit.
+      </DocsCard>
     </DocsGrid>
     <DocsCallout title="On-chain (not backend)" tone="info">
       Vault minimum reads, quotes, withdrawable principal, and Celo deposit/stream transactions are
