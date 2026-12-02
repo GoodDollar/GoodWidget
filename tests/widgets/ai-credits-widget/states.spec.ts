@@ -296,6 +296,9 @@ test('AiCreditsWidget appkit connect wallet opens modal', async ({ page }) => {
   await page.waitForLoadState('domcontentloaded')
 
   const noConfig = page.getByTestId('AiCreditsWidget-appkit-no-config')
+  const root = page.getByTestId('AiCreditsWidget-appkit-connect')
+  // The iframe shell can load before Storybook mounts either configured state.
+  await expect(noConfig.or(root)).toBeVisible({ timeout: 20_000 })
   if (await noConfig.isVisible()) {
     await expect(noConfig).toBeVisible()
     await page.screenshot({
@@ -305,7 +308,6 @@ test('AiCreditsWidget appkit connect wallet opens modal', async ({ page }) => {
     return
   }
 
-  const root = page.getByTestId('AiCreditsWidget-appkit-connect')
   await expect(root).toBeVisible()
   // The story's own play() clicks Connect, so the button may already have
   // flipped to its disabled "Connecting..." state before we look at it.
