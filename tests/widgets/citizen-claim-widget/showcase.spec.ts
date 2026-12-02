@@ -24,6 +24,12 @@ const PROD_UBI_CONTRACTS = [
   '0x22867567e2d80f2049200e25c6f31cb6ec2f0faf', // XDC production UBI contract
 ]
 
+const RPC_CHAIN_IDS = new Map([
+  ['forno.celo.org', '0xa4ec'], // Celo (42220)
+  ['rpc.fuse.io', '0x7a'], // Fuse (122)
+  ['rpc.ankr.com', '0x32'], // XDC (50)
+])
+
 const MOCK_ACCOUNT = '0x329377cbeef39f01b0ea04b80465c9eb47d3ed10'
 
 function toHex32(val: bigint | number | string): string {
@@ -62,7 +68,7 @@ test('CitizenClaimWidget Showcase story remounts and refreshes contract data on 
   const outgoingContractCalls: string[] = []
 
   // Deterministic RPC interception for UBI and identity contract calls
-  await page.route(/(forno\.celo\.org|rpc\.fuse\.io|rpc\.ankr\.com)/, async (route) => {
+  await page.route((url) => RPC_CHAIN_IDS.has(url.hostname), async (route) => {
     const request = route.request()
     if (request.method() !== 'POST') {
       return route.continue()
@@ -146,11 +152,8 @@ test('CitizenClaimWidget Showcase story remounts and refreshes contract data on 
       }
 
       if (method === 'eth_chainId') {
-        const url = request.url()
-        let chainIdHex = '0xa4ec' // Celo (42220)
-        if (url.includes('fuse.io')) chainIdHex = '0x7a' // Fuse (122)
-        if (url.includes('ankr.com')) chainIdHex = '0x32' // XDC (50)
-        return { jsonrpc: '2.0', id, result: chainIdHex }
+        const hostname = new URL(request.url()).hostname
+        return { jsonrpc: '2.0', id, result: RPC_CHAIN_IDS.get(hostname) }
       }
 
       if (method === 'eth_blockNumber') {

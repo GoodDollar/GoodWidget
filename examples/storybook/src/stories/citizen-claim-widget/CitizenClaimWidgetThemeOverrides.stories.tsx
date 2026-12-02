@@ -188,16 +188,20 @@ export const Playground: Story = {
             Card surface — Invite Rewards / News tab placeholder
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <CustodialLocalFixtureStory
-              defaultTheme="dark"
-              themeOverrides={themeOverrides}
-              initialTab="invite-rewards"
-            />
-            <CustodialLocalFixtureStory
-              defaultTheme="light"
-              themeOverrides={themeOverrides}
-              initialTab="invite-rewards"
-            />
+            <div data-testid="CitizenClaimWidget-theme-card-dark">
+              <CustodialLocalFixtureStory
+                defaultTheme="dark"
+                themeOverrides={themeOverrides}
+                initialTab="invite-rewards"
+              />
+            </div>
+            <div data-testid="CitizenClaimWidget-theme-card-light">
+              <CustodialLocalFixtureStory
+                defaultTheme="light"
+                themeOverrides={themeOverrides}
+                initialTab="invite-rewards"
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -13,8 +13,9 @@
  * The demo fixture state uses the "demo" mockState (fixed, deterministic
  * data) rather than the live connector, so the Theme overrides controls
  * stay reproducible regardless of the AntSeed Worker's live availability.
- * It renders the refresh button, the Live/Demo data-source toggle buttons,
- * and the paginated table's First/Prev/Next/Last buttons together.
+ * The active Demo toggle uses the primary Button and displays its fill.
+ * The outline Refresh and secondary pagination buttons retain transparent
+ * resting fills; they do not demonstrate the primary background override.
  */
 import React from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
@@ -165,9 +166,9 @@ export const Playground: Story = {
         <DocsCallout title="All overridable paths on GoodDataWidget" tone="info">
           <DocsList>
             <li>
-              <strong>dark_Button / light_Button</strong>: the refresh button, the Live/Demo
-              data-source toggle, and the paginated table&apos;s First/Prev/Next/Last buttons all
-              cascade from this theme — demonstrated below.
+              <strong>dark_Button / light_Button</strong>: the active Demo toggle shows the
+              primary fill, hover color, and label color. Refresh and pagination use transparent
+              variants, so their resting fill does not demonstrate this override.
             </li>
           </DocsList>
         </DocsCallout>
