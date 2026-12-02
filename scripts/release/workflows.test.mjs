@@ -116,3 +116,7 @@ test('npm release and recovery use OIDC without registry token fallbacks', () =>
   }
   assert.equal(existsSync(new URL('../../.github/workflows/npm-publish.yml', import.meta.url)), false)
 })
+
+test('recovery cannot manually select staking migration', () => {
+  assert.doesNotMatch(workflow('recover-release.yml'), /@goodwidget\/staking-migration-widget/)
+})
