@@ -39,8 +39,10 @@ dashboard has its own path, and the root (`/`) lists them:
 
 | Path | Dashboard | Data source |
 | ---- | --------- | ----------- |
-| `/ai-credits` | AI Credits | AntSeed analytics worker (`VITE_ANTSEED_ANALYTICS_WORKER_URL`) |
+| `/ai-credits` | AI Credits | AntSeed analytics worker (`VITE_ANTSEED_ANALYTICS_WORKER_URL`); Celo AntSeed vault for the current USD quote |
 | `/builders-s5` | Builders Season 5 | Stored weekly reports of gbmetrics, <https://gbmetrics.gooddollar.org> |
+
+**AI Credits.** The optional USD amount on the G$ total values all deposits and streams at the current Celo AntSeed vault quote. It is not the historic cost or the separate Worker-reported USD consumption metric. If the vault quote is unavailable or the dashboard is in Demo mode, only the G$ total is shown.
 
 **Builders Season 5.** The page shows the latest stored report and charts available report history: for each metric, a plain explanation, a "Keep in mind"
 note, team tiles, comparison bars and historical lines when earlier reports are available. It reads only `GET /reports` (the report dates) and `GET /getReport?date=` (stored
