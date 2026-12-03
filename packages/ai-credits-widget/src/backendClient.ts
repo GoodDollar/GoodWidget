@@ -14,8 +14,9 @@ import type {
 } from './backendTypes'
 import type { SignerOperatorStatus } from './operatorConsent'
 import type { AiCreditsChainClient } from './chainClient'
+import type { AiCreditsOnChainBalance } from './widgetRuntimeContract'
 import { flowRateWeiToMonthlyG, weiToG } from './quoteMath'
-import { isAddress } from 'viem'
+import { formatUnits, isAddress } from 'viem'
 
 export type {
   AccountRef,
@@ -181,6 +182,11 @@ export function totalCreditUsdFromStatus(status: {
 export type AccountEnrichment = {
   totalCreditUsd: string
   totalGdDepositedG: string
+  /**
+   * Exact decimal G$ amount (not rounded to cents), so a tiny stream still counts as
+   * positive. Null when the profile carries no streamed amount.
+   */
+  totalGdStreamedG: string | null
   monthlyStreamG: string
 }
 
@@ -195,13 +201,15 @@ export type BuildAccountViewOptions = {
  * credit fetch meant any backend error also cleared the verified flag, and it
  * re-ran on every refresh; the adapter resolves it once per account instead.
  */
-export function enrichAccountView(view: AccountView): AccountEnrichment {
+export function enrichAccountView(view: Pick<AccountView, 'profile'>): AccountEnrichment {
   const { profile } = view
   const monthlyStreamG = flowRateWeiToMonthlyG(profile.streamFlowRateWeiPerSecond)
   const depositedWei = BigInt(profile.totalGdDepositedWei)
+  const streamedWei = BigInt(profile.totalGDStreamedWei || '0')
   return {
     totalCreditUsd: totalCreditUsdFromProfile(profile),
     totalGdDepositedG: depositedWei > 0n ? weiToG(depositedWei) : '0.00',
+    totalGdStreamedG: streamedWei > 0n ? formatUnits(streamedWei, 18) : null,
     monthlyStreamG,
   }
 }
@@ -540,6 +548,21 @@ export async function waitForOperatorConsent(
   throw new Error('Operator consent confirmation timeout — check Base transaction status')
 }
 
+/**
+ * Reads the signer's on-chain balance, resolving `null` (unavailable) when the
+ * read fails. The call runs inside a promise chain so a chain client that lacks
+ * `getOnChainBalance`, or throws before returning a promise, degrades the same
+ * way as a rejected RPC instead of throwing past the caller's `.catch`.
+ */
+export function readOnChainBalanceOrNull(
+  chain: AiCreditsChainClient,
+  signer: string,
+): Promise<AiCreditsOnChainBalance | null> {
+  return Promise.resolve()
+    .then(() => chain.getOnChainBalance(signer))
+    .catch(() => null)
+}
+
 export async function buildAccountView(
   payer: string,
   backend: AiCreditsBackendClient,
@@ -556,17 +579,21 @@ export async function buildAccountView(
   // credit backend and Base). Only the credit profile is load-bearing, so the
   // rest degrade on their own rather than taking the whole view down with them:
   // a Base RPC hiccup used to discard a perfectly good credit profile.
-  const [credit, outstanding, operator, withdrawableUsd, remainingCredits] = await Promise.all([
-    backend.getAccountCredit(payer),
-    backend.getOutstanding(payer).catch(() => null),
-    signer
-      ? chain.getSignerOperatorStatus({ payer: normalizedPayer, signer }).catch(() => null)
-      : Promise.resolve(defaultOperatorStatus(normalizedPayer)),
-    signer ? chain.getWithdrawableUsd(signer).catch(() => null) : Promise.resolve('0'),
-    signer && chain.getRemainingCredits
-      ? chain.getRemainingCredits(signer).catch(() => null)
-      : Promise.resolve(null),
-  ])
+  const [credit, outstanding, operator, withdrawableUsd, onChainBalance, remainingCredits] =
+    await Promise.all([
+      backend.getAccountCredit(payer),
+      backend.getOutstanding(payer).catch(() => null),
+      signer
+        ? chain.getSignerOperatorStatus({ payer: normalizedPayer, signer }).catch(() => null)
+        : Promise.resolve(defaultOperatorStatus(normalizedPayer)),
+      signer ? chain.getWithdrawableUsd(signer).catch(() => null) : Promise.resolve('0'),
+      // No signer means no deposits account, so no on-chain read: the card falls back to
+      // the backend credit total, as it did before the on-chain balance existed.
+      signer ? readOnChainBalanceOrNull(chain, signer) : Promise.resolve(null),
+      signer && chain.getRemainingCredits
+        ? chain.getRemainingCredits(signer).catch(() => null)
+        : Promise.resolve(null),
+    ])
 
   return {
     account: normalizedPayer,
@@ -574,6 +601,7 @@ export async function buildAccountView(
     profile: credit.profile,
     operator,
     withdrawableUsd,
+    onChainBalance,
     remainingCredits,
     // Not rendered anywhere today; '0' keeps the shape without inventing a
     // balance the caller would display.

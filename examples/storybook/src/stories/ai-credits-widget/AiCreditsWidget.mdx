@@ -99,7 +99,9 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
       </DocsCard>
     </DocsGrid>
     <DocsCallout title="On-chain (not backend)" tone="info">
-      Vault minimum reads, quotes, withdrawable principal, and Celo deposit/stream transactions are
+      The credit balance (available plus locked in channels) is read from the AntseedDeposits
+      contract on Base; while it loads or if the read fails the card shows a spinner rather than the
+      backend total. Vault minimum reads, quotes, withdrawable principal, and Celo deposit/stream transactions are
       handled on-chain via RPC. Signer EIP-712 signing for wallet authorization, close, and withdraw
       happens in the widget; only the Base submission is relayed by the worker. There is no
       channel-list API — paste the channel ID manually.
