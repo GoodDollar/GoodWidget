@@ -1,11 +1,23 @@
 import { Card, Spinner, Text, TrendingUp, XStack } from '@goodwidget/ui'
 import { StatValue } from './StatValue'
 
-/** On-chain balance already formatted for display, each amount without its `US$` symbol. */
-export interface CreditBalanceDisplay {
-  total: string
+/** Available/locked split of an on-chain balance, each amount without its `USimport { Card, Spinner, Text, TrendingUp, XStack } from '@goodwidget/ui'
+import { StatValue } from './StatValue'
+
+ symbol. */
+export interface CreditBalanceBreakdown {
   available: string
   locked: string
+}
+
+/** Balance already formatted for display, without the `USimport { Card, Spinner, Text, TrendingUp, XStack } from '@goodwidget/ui'
+import { StatValue } from './StatValue'
+
+ symbol. */
+export interface CreditBalanceDisplay {
+  total: string
+  /** Null when there is no on-chain read to split, i.e. only the backend total is known. */
+  breakdown: CreditBalanceBreakdown | null
 }
 
 /** One "label ... amount" line under the headline total. */
@@ -31,8 +43,9 @@ function BalanceBreakdownRow({
 /**
  * Headline balance: full width, with the monthly credit as a pill underneath
  * rather than its own cell, so the number you check most has the whole row.
- * The total is the on-chain available plus channel-locked balance; a spinner
- * stands in while it loads or when the on-chain read failed. The spinner sits in a
+ * With a signer the total is the on-chain available plus channel-locked balance, shown
+ * with its split; a spinner stands in while it loads or when the on-chain read failed.
+ * Without a signer there is no on-chain read, so only the backend total is shown. The spinner sits in a
  * wrapper because it does not forward test ids.
  */
 export function CreditBalanceCard({
@@ -57,16 +70,20 @@ export function CreditBalanceCard({
             fontSize="$8"
             unitFontSize="$5"
           />
-          <BalanceBreakdownRow
-            label="Available"
-            amount={balance.available}
-            testId="balance-available"
-          />
-          <BalanceBreakdownRow
-            label="Locked in channels"
-            amount={balance.locked}
-            testId="balance-locked"
-          />
+          {balance.breakdown !== null ? (
+            <>
+              <BalanceBreakdownRow
+                label="Available"
+                amount={balance.breakdown.available}
+                testId="balance-available"
+              />
+              <BalanceBreakdownRow
+                label="Locked in channels"
+                amount={balance.breakdown.locked}
+                testId="balance-locked"
+              />
+            </>
+          ) : null}
         </>
       ) : (
         <XStack data-testid="balance-loading">

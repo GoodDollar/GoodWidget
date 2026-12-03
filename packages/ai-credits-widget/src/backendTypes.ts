@@ -82,8 +82,9 @@ export type AccountView = {
   /** Null when the withdrawable read did not answer. */
   withdrawableUsd: string | null
   /**
-   * Null when the AntseedDeposits balance read did not answer. Callers must show a
-   * loading state for it, never the backend credit total.
+   * Null when no signer is selected (no on-chain read is made) or when the
+   * AntseedDeposits balance read did not answer. With a signer, callers must show a
+   * loading state for null, never the backend credit total.
    */
   onChainBalance: AiCreditsOnChainBalance | null
   /** Null or absent when the remaining-credits read did not answer. */

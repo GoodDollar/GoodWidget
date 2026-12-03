@@ -14,8 +14,9 @@ import type {
 } from './backendTypes'
 import type { SignerOperatorStatus } from './operatorConsent'
 import type { AiCreditsChainClient } from './chainClient'
+import type { AiCreditsOnChainBalance } from './widgetRuntimeContract'
 import { flowRateWeiToMonthlyG, weiToG } from './quoteMath'
-import { isAddress } from 'viem'
+import { formatUnits, isAddress } from 'viem'
 
 export type {
   AccountRef,
@@ -181,7 +182,10 @@ export function totalCreditUsdFromStatus(status: {
 export type AccountEnrichment = {
   totalCreditUsd: string
   totalGdDepositedG: string
-  /** Null when the profile carries no streamed amount. */
+  /**
+   * Exact decimal G$ amount (not rounded to cents), so a tiny stream still counts as
+   * positive. Null when the profile carries no streamed amount.
+   */
   totalGdStreamedG: string | null
   monthlyStreamG: string
 }
@@ -205,7 +209,7 @@ export function enrichAccountView(view: Pick<AccountView, 'profile'>): AccountEn
   return {
     totalCreditUsd: totalCreditUsdFromProfile(profile),
     totalGdDepositedG: depositedWei > 0n ? weiToG(depositedWei) : '0.00',
-    totalGdStreamedG: streamedWei > 0n ? weiToG(streamedWei) : null,
+    totalGdStreamedG: streamedWei > 0n ? formatUnits(streamedWei, 18) : null,
     monthlyStreamG,
   }
 }
@@ -544,6 +548,21 @@ export async function waitForOperatorConsent(
   throw new Error('Operator consent confirmation timeout — check Base transaction status')
 }
 
+/**
+ * Reads the signer's on-chain balance, resolving `null` (unavailable) when the
+ * read fails. The call runs inside a promise chain so a chain client that lacks
+ * `getOnChainBalance`, or throws before returning a promise, degrades the same
+ * way as a rejected RPC instead of throwing past the caller's `.catch`.
+ */
+export function readOnChainBalanceOrNull(
+  chain: AiCreditsChainClient,
+  signer: string,
+): Promise<AiCreditsOnChainBalance | null> {
+  return Promise.resolve()
+    .then(() => chain.getOnChainBalance(signer))
+    .catch(() => null)
+}
+
 export async function buildAccountView(
   payer: string,
   backend: AiCreditsBackendClient,
@@ -568,10 +587,9 @@ export async function buildAccountView(
         ? chain.getSignerOperatorStatus({ payer: normalizedPayer, signer }).catch(() => null)
         : Promise.resolve(defaultOperatorStatus(normalizedPayer)),
       signer ? chain.getWithdrawableUsd(signer).catch(() => null) : Promise.resolve('0'),
-      // No signer means no deposits account to read, which is an empty balance rather than a failed read.
-      signer
-        ? chain.getOnChainBalance(signer).catch(() => null)
-        : Promise.resolve({ availableUsd: '0', lockedUsd: '0' }),
+      // No signer means no deposits account, so no on-chain read: the card falls back to
+      // the backend credit total, as it did before the on-chain balance existed.
+      signer ? readOnChainBalanceOrNull(chain, signer) : Promise.resolve(null),
       signer && chain.getRemainingCredits
         ? chain.getRemainingCredits(signer).catch(() => null)
         : Promise.resolve(null),

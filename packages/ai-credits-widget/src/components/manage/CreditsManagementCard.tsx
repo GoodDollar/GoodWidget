@@ -97,13 +97,15 @@ function StatRow({ children }: { children: React.ReactNode }) {
   )
 }
 
-function CompactGStatValue({ amount }: { amount: string }) {
+/**
+ * Wraps a G$ amount's rendering with a hover/focus/press tooltip showing the exact
+ * value. Only abbreviated amounts hide digits, so any other amount renders untouched.
+ */
+function ExactGAmountHover({ amount, children }: { amount: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
-  const display = formatGValue(amount)
   const exact = formatExactGAmount(amount)
-  // Only abbreviated amounts hide digits, so only those need the exact value.
   if (!isGValueCompacted(amount)) {
-    return <StatValue value={display} unit="G$" unitPosition="suffix" />
+    return <>{children}</>
   }
 
   return (
@@ -119,7 +121,7 @@ function CompactGStatValue({ amount }: { amount: string }) {
       onBlur={() => setOpen(false)}
       onPress={() => setOpen((prev) => !prev)}
     >
-      <StatValue value={display} unit="G$" unitPosition="suffix" />
+      {children}
       {open && (
         <YStack
           position="absolute"
@@ -143,6 +145,14 @@ function CompactGStatValue({ amount }: { amount: string }) {
   )
 }
 
+function CompactGStatValue({ amount }: { amount: string }) {
+  return (
+    <ExactGAmountHover amount={amount}>
+      <StatValue value={formatGValue(amount)} unit="G$" unitPosition="suffix" />
+    </ExactGAmountHover>
+  )
+}
+
 /** Stat cells render the currency beside the number, so the value stays bare. */
 function formatUsdAmount(usdMicro: string): string {
   return formatUsdMicroValue(usdMicro)
@@ -151,7 +161,8 @@ function formatUsdAmount(usdMicro: string): string {
 /**
  * Deposited G$ with, when part of it came from streaming, the streamed share
  * beside it (`38K G$ (37K streamed)`). The parenthesis is hidden for a zero or
- * missing streamed amount.
+ * missing streamed amount. Like the deposited amount, an abbreviated streamed amount
+ * reveals its exact value on hover.
  */
 function DepositedStatValue({
   depositedG,
@@ -165,9 +176,11 @@ function DepositedStatValue({
     <XStack alignItems="baseline" flexWrap="wrap" columnGap="$1">
       <CompactGStatValue amount={depositedG} />
       {hasStreamedAmount ? (
-        <Text fontSize="$1" tone="soft" data-testid="deposited-streamed">
-          ({formatGValue(streamedG)} streamed)
-        </Text>
+        <ExactGAmountHover amount={streamedG}>
+          <Text fontSize="$1" tone="soft" data-testid="deposited-streamed">
+            ({formatGValue(streamedG)} streamed)
+          </Text>
+        </ExactGAmountHover>
       ) : null}
     </XStack>
   )
@@ -181,8 +194,10 @@ function formatCreditBalance(onChainBalance: AiCreditsOnChainBalance): CreditBal
   const totalUsdMicro = BigInt(onChainBalance.availableUsd) + BigInt(onChainBalance.lockedUsd)
   return {
     total: formatUsdAmount(totalUsdMicro.toString()),
-    available: formatUsdAmount(onChainBalance.availableUsd),
-    locked: formatUsdAmount(onChainBalance.lockedUsd),
+    breakdown: {
+      available: formatUsdAmount(onChainBalance.availableUsd),
+      locked: formatUsdAmount(onChainBalance.lockedUsd),
+    },
   }
 }
 
@@ -193,6 +208,8 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const {
     onChainBalance,
+    signerPubKey,
+    totalCreditUsd,
     totalGdDepositedG,
     totalGdStreamedG,
     monthlyStreamG,
@@ -222,9 +239,15 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
     state.streamBonusPercent,
   ])
 
-  // Null (loading or failed read) is passed through untouched: the card shows a spinner
-  // rather than falling back to the backend's credit total.
-  const creditBalanceDisplay = onChainBalance ? formatCreditBalance(onChainBalance) : null
+  // With a signer, a null on-chain balance (loading or failed read) is passed through
+  // untouched: the card shows a spinner rather than falling back to the backend's credit
+  // total. Without a signer there is nothing to read on-chain, so the backend total shows.
+  const onChainCreditBalanceDisplay = onChainBalance ? formatCreditBalance(onChainBalance) : null
+  const backendCreditBalanceDisplay: CreditBalanceDisplay | null =
+    totalCreditUsd !== null ? { total: formatUsdAmount(totalCreditUsd), breakdown: null } : null
+  const creditBalanceDisplay = signerPubKey
+    ? onChainCreditBalanceDisplay
+    : backendCreditBalanceDisplay
 
   const withdrawableDisplay = withdrawableUsd !== null ? formatUsdAmount(withdrawableUsd) : null
   const totalBonusDisplay = totalBonusUsd !== null ? formatUsdAmount(totalBonusUsd) : null

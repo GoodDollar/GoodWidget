@@ -1,8 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { EIP1193Provider } from '@goodwidget/core'
 import { YStack } from '@goodwidget/ui'
 import {
   AiCreditsWidget,
+  buildAccountView,
   enrichAccountView,
   type AiCreditsWidgetAdapterFactory,
   type AiCreditsWidgetTab,
@@ -11,7 +12,12 @@ import {
   type AiCreditsWidgetProps,
   type AiCreditsOnChainBalance,
 } from '@goodwidget/ai-credits-widget'
-import { MockAiCreditsWidget, buildDemoUserCreditProfile } from '@goodwidget/ai-credits-widget/mocked'
+import {
+  MockAiCreditsBackendClient,
+  MockAiCreditsChainClient,
+  MockAiCreditsWidget,
+  buildDemoUserCreditProfile,
+} from '@goodwidget/ai-credits-widget/mocked'
 import {
   DefaultAppKitProvider,
   DEFAULT_APPKIT_NETWORKS,
@@ -316,33 +322,46 @@ export function ManageTabStory() {
   )
 }
 
+/** Signer the manage-balance fixtures act as; its on-chain balance is what the headline shows. */
+const MANAGE_BALANCE_SIGNER_ADDRESS = '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a'
+
+/**
+ * Backend credit total used by the manage-balance fixtures. It deliberately differs from
+ * the on-chain sum (US$80 + US$30 = US$110) so a headline that wrongly fell back to the
+ * backend total would be caught.
+ */
+const MANAGE_BALANCE_BACKEND_TOTAL_USD_MICRO = '999000000'
+
+/** Manage tab state shared by the manage-balance fixtures; scenarios override what they vary. */
+function createManageBalanceState(
+  overrides: Partial<AiCreditsWidgetAdapterState>,
+): Partial<AiCreditsWidgetAdapterState> {
+  return {
+    totalCreditUsd: MANAGE_BALANCE_BACKEND_TOTAL_USD_MICRO,
+    totalBonusUsd: '10000000',
+    signerPubKey: MANAGE_BALANCE_SIGNER_ADDRESS,
+    operatorConsented: true,
+    operatorAddress: '0x0000000000000000000000000000000000000004',
+    totalGdDepositedG: '38000',
+    monthlyStreamG: '5.00',
+    gBalance: '42.50',
+    activeTab: 'manage',
+    ...overrides,
+  }
+}
+
 /** Manage tab with the on-chain balance and streamed amount varied per scenario. */
 function ManageBalanceStory({
   dataTestId,
-  onChainBalance,
-  totalGdStreamedG,
+  stateOverrides,
 }: {
   dataTestId: string
-  onChainBalance: AiCreditsOnChainBalance | null
-  totalGdStreamedG: string | null
+  stateOverrides: Partial<AiCreditsWidgetAdapterState>
 }) {
   return (
     <MockStoryShell
       dataTestId={dataTestId}
-      adapterFactory={createAdapterFactory('quote_ready', {
-        // Backend total stays populated on purpose: the card must ignore it when the chain read has no result.
-        totalCreditUsd: '110000000',
-        onChainBalance,
-        totalGdStreamedG,
-        totalBonusUsd: '10000000',
-        signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
-        operatorConsented: true,
-        operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '38000',
-        monthlyStreamG: '5.00',
-        gBalance: '42.50',
-        activeTab: 'manage',
-      })}
+      adapterFactory={createAdapterFactory('quote_ready', createManageBalanceState(stateOverrides))}
     />
   )
 }
@@ -352,30 +371,117 @@ export function ManageBalanceLockedStory() {
   return (
     <ManageBalanceStory
       dataTestId="AiCreditsWidget-balance-locked"
-      onChainBalance={DEMO_ON_CHAIN_BALANCE}
-      totalGdStreamedG="37000"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '37000' }}
     />
   )
 }
 
-/** Nothing locked in channels: total equals available. */
+/** Nothing locked in channels: total equals available. Streamed is absent (null). */
 export function ManageBalanceNoLockedStory() {
   return (
     <ManageBalanceStory
       dataTestId="AiCreditsWidget-balance-no-locked"
-      onChainBalance={{ availableUsd: '80000000', lockedUsd: '0' }}
-      totalGdStreamedG={null}
+      stateOverrides={{
+        onChainBalance: { availableUsd: '80000000', lockedUsd: '0' },
+        totalGdStreamedG: null,
+      }}
     />
   )
 }
 
-/** On-chain balance not resolved yet (or the read failed): spinner, no backend number. */
+/** The backend reports streamed as an explicit '0' (not missing): the share stays hidden. */
+export function ManageBalanceZeroStreamedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-zero-streamed"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '0' }}
+    />
+  )
+}
+
+/** A streamed amount that would round to 0.00: it must still show as "<0.01 streamed". */
+export function ManageBalanceTinyStreamedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-tiny-streamed"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '0.001' }}
+    />
+  )
+}
+
+/** On-chain balance not resolved yet: spinner, no backend number. */
 export function ManageBalanceLoadingStory() {
   return (
     <ManageBalanceStory
       dataTestId="AiCreditsWidget-balance-loading"
-      onChainBalance={null}
-      totalGdStreamedG={null}
+      stateOverrides={{ onChainBalance: null, totalGdStreamedG: null }}
+    />
+  )
+}
+
+/** No signer selected: today's display, the backend total with no on-chain breakdown. */
+export function ManageBalanceNoSignerStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-no-signer"
+      stateOverrides={{
+        signerPubKey: null,
+        operatorConsented: false,
+        onChainBalance: null,
+        totalGdStreamedG: null,
+      }}
+    />
+  )
+}
+
+/**
+ * Manage tab whose state is built by the real `buildAccountView` + `enrichAccountView`
+ * path from mock clients, so a chain client whose on-chain read fails reaches the card
+ * through the same degradation the live adapter applies (not through injected null state).
+ */
+function ManageBalanceFromMockClientsStory({
+  dataTestId,
+  chainClient,
+}: {
+  dataTestId: string
+  chainClient: MockAiCreditsChainClient
+}) {
+  const backendClient = useMemo(() => new MockAiCreditsBackendClient(), [])
+  const [accountState, setAccountState] = useState<Partial<AiCreditsWidgetAdapterState> | null>(
+    null,
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    void buildAccountView(DEMO_ACCOUNT_ADDRESS, backendClient, chainClient, {
+      signerAddress: MANAGE_BALANCE_SIGNER_ADDRESS,
+    }).then((view) => {
+      if (cancelled) return
+      const enriched = enrichAccountView(view)
+      setAccountState({
+        totalCreditUsd: enriched.totalCreditUsd,
+        onChainBalance: view.onChainBalance,
+        totalGdDepositedG: enriched.totalGdDepositedG,
+        totalGdStreamedG: enriched.totalGdStreamedG,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [backendClient, chainClient])
+
+  if (!accountState) return <div data-testid={`${dataTestId}-pending`} />
+
+  return <ManageBalanceStory dataTestId={dataTestId} stateOverrides={accountState} />
+}
+
+/** The mock chain client's on-chain read throws, as a Base RPC outage would. */
+export function ManageBalanceReadFailedStory() {
+  const chainClient = useMemo(() => new MockAiCreditsChainClient({ onChainBalance: null }), [])
+  return (
+    <ManageBalanceFromMockClientsStory
+      dataTestId="AiCreditsWidget-balance-read-failed"
+      chainClient={chainClient}
     />
   )
 }

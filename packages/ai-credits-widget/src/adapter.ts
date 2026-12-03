@@ -25,6 +25,7 @@ import {
   createBackendClient,
   DEFAULT_DISCOUNT_CONFIG,
   enrichAccountView,
+  readOnChainBalanceOrNull,
   waitForOperatorConsent,
 } from './backendClient'
 import type { AccountEnrichment, AiCreditsBackendClient } from './backendClient'
@@ -404,6 +405,37 @@ function viewToStatePatch(
   }
 }
 
+/**
+ * Account-derived fields that belong to one signer. Cleared when the active signer
+ * changes so the previous signer's balances never show under the new one.
+ */
+const SIGNER_SCOPED_STATE_RESET: Partial<AiCreditsWidgetAdapterState> = {
+  operatorAddress: null,
+  currentOperator: null,
+  totalCreditUsd: null,
+  withdrawableUsd: null,
+  remainingCredits: null,
+  totalGdDepositedG: null,
+  totalGdStreamedG: null,
+  onChainBalance: null,
+  monthlyStreamG: null,
+}
+
+/**
+ * True while `state` still shows `payer` with `signer` active (`null` meaning no
+ * signer). Async account reads check this against the latest state before applying,
+ * so a slow read for a payer or signer the user already left cannot overwrite the
+ * one now on screen.
+ */
+function isStateForAccount(
+  state: AiCreditsWidgetAdapterState,
+  payer: string,
+  signer: string | null,
+): boolean {
+  if (!addressesMatch(state.address, payer)) return false
+  return signer ? addressesMatch(state.signerPubKey, signer) : !state.signerPubKey
+}
+
 function activateSignerSelection(payer: string, signers: string[], selectedAddress: string | null) {
   setActiveSignerAddress(payer, selectedAddress)
   return buildSignerStateFields(payer, signers, selectedAddress)
@@ -454,6 +486,8 @@ export function useAiCreditsAdapter({
   const pendingDeepLinkRef = useRef<DeepLinkParams | null>(null)
   const deepLinkParseDoneRef = useRef(false)
   const deepLinkApplyInFlightRef = useRef(false)
+  // Monotonic id of the newest account read; older reads that finish later are dropped.
+  const latestAccountRequestIdRef = useRef(0)
 
   const celoVault = vaultAddress ?? CELO_GD_ANTSEED_VAULT_FALLBACK
   // Promise, not a client: the fallback resolver may await a cached RPC list or
@@ -506,6 +540,57 @@ export function useAiCreditsAdapter({
       }
     },
     [chainClient],
+  )
+
+  /**
+   * Builds the account view for `payer` + `signer` and converts it to a state patch.
+   * Rejects when the credit profile read fails, as `buildAccountView` does.
+   */
+  const loadAccountPatch = useCallback(
+    async (payer: string, signer: string | null) => {
+      const view = await buildAccountView(payer, backendClient, chainClient, {
+        signerAddress: signer,
+      })
+      const accountPatch = viewToStatePatch(view, enrichAccountView(view), INITIAL_STATE, {
+        balanceMode: 'always',
+      })
+      if (signer && accountPatch.operatorConsented !== undefined) {
+        setSignerOperatorConsented(payer, signer, accountPatch.operatorConsented)
+      }
+      return accountPatch
+    },
+    [backendClient, chainClient],
+  )
+
+  /**
+   * Re-reads the account (credit total, deposited/streamed, on-chain balance,
+   * withdrawable, ...) and applies it, but only while `payer` + `signer` is still the
+   * active account. Used after actions that move funds or change the active signer.
+   * A failed read keeps what is on screen unless `reportFailure` is set.
+   */
+  const refreshAccountView = useCallback(
+    async (payer: string, signer: string | null, options?: { reportFailure?: boolean }) => {
+      const requestId = ++latestAccountRequestIdRef.current
+      try {
+        const accountPatch = await loadAccountPatch(payer, signer)
+        if (requestId !== latestAccountRequestIdRef.current) return
+        setState((prev) =>
+          isStateForAccount(prev, payer, signer)
+            ? mergeStatePreservingNonBuyTab(prev, accountPatch)
+            : prev,
+        )
+      } catch {
+        if (requestId !== latestAccountRequestIdRef.current || !options?.reportFailure) return
+        setState((prev) =>
+          isStateForAccount(prev, payer, signer)
+            ? mergeStatePreservingNonBuyTab(prev, {
+                error: 'Could not load account data — try refreshing',
+              })
+            : prev,
+        )
+      }
+    },
+    [loadAccountPatch],
   )
 
   // Verification is a property of the wallet, not of the credit balance, so it
@@ -823,10 +908,12 @@ export function useAiCreditsAdapter({
       setState((prev) =>
         mergeStatePreservingNonBuyTab(prev, {
           ...signerFields,
+          ...(addressesMatch(prev.signerPubKey, derivedAddress) ? {} : SIGNER_SCOPED_STATE_RESET),
           error: null,
           ...(!isNonBuyTab(prev.activeTab) ? { status: 'purchase_setup' } : {}),
         }),
       )
+      await refreshAccountView(payerAddress, derivedAddress, { reportFailure: true })
       return
     }
 
@@ -859,10 +946,14 @@ export function useAiCreditsAdapter({
       setState((prev) =>
         mergeStatePreservingNonBuyTab(prev, {
           ...signerFields,
+          ...(addressesMatch(prev.signerPubKey, signerAccount.address)
+            ? {}
+            : SIGNER_SCOPED_STATE_RESET),
           error: null,
           ...(!isNonBuyTab(prev.activeTab) ? { status: 'purchase_setup' } : {}),
         }),
       )
+      await refreshAccountView(payerAddress, signerAccount.address, { reportFailure: true })
     } catch (err: unknown) {
       setState((prev) =>
         withDerivedStatus(
@@ -874,7 +965,7 @@ export function useAiCreditsAdapter({
         ),
       )
     }
-  }, [address, verifyAccount])
+  }, [address, verifyAccount, refreshAccountView])
 
   const handleSelectSigner = useCallback(
     async (signerAddress: string) => {
@@ -915,19 +1006,25 @@ export function useAiCreditsAdapter({
           setSignerOperatorConsented(address, signerAddress, accountPatch.operatorConsented)
         }
         const nextSignerFields = buildSignerStateFields(address, signers, signerAddress)
+        // Skip the result when the user already switched to another signer while it loaded.
         setState((prev) =>
-          mergeStatePreservingNonBuyTab(prev, {
-            ...accountPatch,
-            ...nextSignerFields,
-            operatorConsented: accountPatch.operatorConsented ?? nextSignerFields.operatorConsented,
-            error: null,
-          }),
+          isStateForAccount(prev, address, signerAddress)
+            ? mergeStatePreservingNonBuyTab(prev, {
+                ...accountPatch,
+                ...nextSignerFields,
+                operatorConsented:
+                  accountPatch.operatorConsented ?? nextSignerFields.operatorConsented,
+                error: null,
+              })
+            : prev,
         )
       } catch (err: unknown) {
         setState((prev) =>
-          mergeStatePreservingNonBuyTab(prev, {
-            error: err instanceof Error ? err.message : 'Could not load signer account',
-          }),
+          isStateForAccount(prev, address, signerAddress)
+            ? mergeStatePreservingNonBuyTab(prev, {
+                error: err instanceof Error ? err.message : 'Could not load signer account',
+              })
+            : prev,
         )
       }
     },
@@ -1020,13 +1117,15 @@ export function useAiCreditsAdapter({
           }
           const nextSignerFields = buildSignerStateFields(address, signers, signerAccount.address)
           setState((prev) =>
-            mergeStatePreservingNonBuyTab(prev, {
-              ...accountPatch,
-              ...nextSignerFields,
-              operatorConsented:
-                accountPatch.operatorConsented ?? nextSignerFields.operatorConsented,
-              error: null,
-            }),
+            isStateForAccount(prev, address, signerAccount.address)
+              ? mergeStatePreservingNonBuyTab(prev, {
+                  ...accountPatch,
+                  ...nextSignerFields,
+                  operatorConsented:
+                    accountPatch.operatorConsented ?? nextSignerFields.operatorConsented,
+                  error: null,
+                })
+              : prev,
           )
         } catch {
           return signerAccount.address
@@ -1543,9 +1642,7 @@ export function useAiCreditsAdapter({
           ? await chainClient.getRemainingCredits(accountRef.signer).catch(() => null)
           : null
         // Re-read so the Manage tab does not open on the pre-purchase balance; null shows a spinner.
-        const onChainBalance = await chainClient
-          .getOnChainBalance(accountRef.signer)
-          .catch(() => null)
+        const onChainBalance = await readOnChainBalanceOrNull(chainClient, accountRef.signer)
 
         const creditUsdMicro = (BigInt(totalCreditUsd) - BigInt(balanceBefore || '0')).toString()
 
@@ -1556,15 +1653,18 @@ export function useAiCreditsAdapter({
           signerList.selected,
         )
 
+        // Skip the result when the payer or signer changed while the payment settled.
         setState((prev) =>
-          withDerivedStatus(prev, {
-            ...signerFields,
-            totalCreditUsd,
-            onChainBalance,
-            remainingCredits,
-            error: null,
-            activeTab: 'manage',
-          }),
+          isStateForAccount(prev, accountRef.payer, accountRef.signer)
+            ? withDerivedStatus(prev, {
+                ...signerFields,
+                totalCreditUsd,
+                onChainBalance,
+                remainingCredits,
+                error: null,
+                activeTab: 'manage',
+              })
+            : prev,
         )
 
         onPaySuccess?.({
@@ -1574,6 +1674,8 @@ export function useAiCreditsAdapter({
           signerPubKey: currentState.signerPubKey!,
           creditUsdMicro,
         })
+        // The payment also changed the deposited and streamed totals, so re-read the account.
+        await refreshAccountView(accountRef.payer, accountRef.signer)
       } catch (error) {
         const message = mapPaymentError(error)
         setState((prev) => ({
@@ -1600,6 +1702,7 @@ export function useAiCreditsAdapter({
       prepareSettlement,
       skipVaultPaymentValidation,
       verifyAccount,
+      refreshAccountView,
     ],
   )
 
@@ -1615,12 +1718,14 @@ export function useAiCreditsAdapter({
       try {
         const preferredSigner = currentState.signerPubKey
         const signerList = resolveSignerList(currentState.address, preferredSigner)
+        const requestId = ++latestAccountRequestIdRef.current
 
         // Each read stands alone: a failed credit read should not also discard a
         // G$ balance or discount config that came back fine, and vice versa.
         const [account, discountConfig, gBalance] = await Promise.all([
+          // Read for the signer the state will end up showing, so its on-chain balance is loaded too.
           buildAccountView(currentState.address, backendClient, chainClient, {
-            signerAddress: preferredSigner,
+            signerAddress: signerList.selected,
           })
             .then((view) => ({ view, enriched: enrichAccountView(view) }))
             .catch(() => null),
@@ -1635,10 +1740,10 @@ export function useAiCreditsAdapter({
               balanceMode: 'always',
             })
           : {}
-        if (preferredSigner && accountPatch.operatorConsented !== undefined) {
+        if (signerList.selected && accountPatch.operatorConsented !== undefined) {
           setSignerOperatorConsented(
             currentState.address,
-            preferredSigner,
+            signerList.selected,
             accountPatch.operatorConsented,
           )
         }
@@ -1648,7 +1753,11 @@ export function useAiCreditsAdapter({
           signerList.selected,
         )
 
+        // A newer refresh superseded this one, or the payer/signer changed while it ran.
+        if (requestId !== latestAccountRequestIdRef.current) return
+        const refreshedAddress = currentState.address
         setState((prev) => {
+          if (!isStateForAccount(prev, refreshedAddress, preferredSigner)) return prev
           const statusSeed =
             options?.afterGoodIdVerify && prev.status === 'payment_failed'
               ? 'quote_ready'
@@ -1798,6 +1907,8 @@ export function useAiCreditsAdapter({
 
         await backendClient.closeChannel(channelId, { nonce: nonce.toString(), signature })
         setState((prev) => ({ ...prev, error: null }))
+        // Closing a channel releases its locked balance back to available.
+        await refreshAccountView(currentState.address!, signer)
       } catch (err: unknown) {
         setState((prev) => ({
           ...prev,
@@ -1805,7 +1916,7 @@ export function useAiCreditsAdapter({
         }))
       }
     },
-    [state, backendClient, chainClient, fundingVaultAddress],
+    [state, backendClient, chainClient, fundingVaultAddress, refreshAccountView],
   )
 
   const handleWithdrawCredits = useCallback(

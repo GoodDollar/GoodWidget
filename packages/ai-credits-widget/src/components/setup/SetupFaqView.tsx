@@ -143,6 +143,14 @@ const SETUP_FAQ_ITEMS = [
     ],
   },
   {
+    id: 'why-cant-withdraw',
+    question: 'Why can’t I withdraw my balance?',
+    answer: [
+      'Principal withdrawals and unauthorizing credit management will be unavailable for 14 days ' +
+        'after this deposit to prevent abuse. Credits remain available for AI usage.',
+    ],
+  },
+  {
     id: 'gd-usage',
     question: 'How much G$ will be used?',
     answer: ['Only the amount you choose to deposit or stream through a subscription.'],
