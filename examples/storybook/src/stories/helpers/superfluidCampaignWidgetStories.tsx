@@ -17,7 +17,7 @@ import {
   isInjectedProviderUsable,
 } from '../../fixtures/injectedEip1193'
 
-/** Integrator link sets reviewed in Storybook; the Invite action carries its link but stays disabled, so the link is never opened. */
+/** Integrator link sets reviewed in Storybook. */
 export const STANDALONE_STORY_LINKS: {
   actionLinks: CampaignActionLinkOverrides
   claimRewardsUrl: string

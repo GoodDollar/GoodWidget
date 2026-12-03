@@ -35,8 +35,9 @@ const POINTS_EVENT_NAMES = {
 const BUY_AI_CREDITS_URL = 'https://ubi.gd/3UFIqH3'
 const SUBSCRIBE_AI_CREDITS_URL = 'https://ubi.gd/4AslL0c'
 
-// Standalone-app tracking links for the Flow State actions, replaced by integrators
-// through `actionLinks` in the same way as the AI Credits links above.
+// Standalone-app tracking links for the Invite and Flow State actions, replaced by
+// integrators through `actionLinks` in the same way as the AI Credits links above.
+const INVITE_USERS_URL = 'https://ubi.gd/4BPMGod'
 const VOTE_ON_FLOW_STATE_URL = 'https://ubi.gd/4eXzuUh'
 const FUND_GOODBUILDERS_URL = 'https://ubi.gd/3Xp2vSQ'
 
@@ -70,10 +71,9 @@ export const DEFAULT_CAMPAIGN_DEFINITION: CampaignDefinition = {
           source: 'GoodDollar',
           description: 'Invite someone to claim G$ through GoodWallet.',
           pointsLabel: '10 PTS PER INVITE',
-          ctaLabel: 'Coming up soon',
+          ctaLabel: 'Invite',
           ctaKind: 'external-link',
-          // Invites are not eligible for Season 7 points yet: the card stays disabled, so integrator links are never opened.
-          disabled: true,
+          href: INVITE_USERS_URL,
         },
         {
           activity: 'flow-state-vote',
@@ -181,7 +181,8 @@ export const DEFAULT_CAMPAIGN_DEFINITION: CampaignDefinition = {
     },
     {
       question: 'Can I earn points for inviting users?',
-      answer: 'Invite rewards are coming up soon. Invites are currently not eligible for Season 7 points.',
+      answer:
+        'Yes. Invite someone to claim G$ through GoodWallet and earn 10 points for each valid invite.',
     },
     {
       question: 'How can I earn points by buying AI Credits?',
@@ -260,11 +261,6 @@ export const DEFAULT_CAMPAIGN_DEFINITION: CampaignDefinition = {
       question: 'What should I do if the gas transaction fails?',
       answer:
         'Wait a few minutes, then check BaseScan (basescan.org) to confirm a non-zero ETH balance on Base. Check/update the gas fee suggestion in your wallet (e.g. MetaMask) and retry. If it persists, contact the GoodDollar Telegram support group (t.me/GoodDollarX).',
-    },
-    {
-      question: 'Why are some actions marked ‘Coming up soon’?',
-      answer:
-        'Invites are not available for Season 7 points yet. This card will be enabled when the actions become available.',
     },
   ],
 }
