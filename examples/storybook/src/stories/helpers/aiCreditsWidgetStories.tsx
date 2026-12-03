@@ -1,15 +1,23 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { EIP1193Provider } from '@goodwidget/core'
 import { YStack } from '@goodwidget/ui'
 import {
   AiCreditsWidget,
+  buildAccountView,
+  enrichAccountView,
   type AiCreditsWidgetAdapterFactory,
   type AiCreditsWidgetTab,
   type AiCreditsWidgetAdapterState,
   type AiCreditsWidgetStatus,
   type AiCreditsWidgetProps,
+  type AiCreditsOnChainBalance,
 } from '@goodwidget/ai-credits-widget'
-import { MockAiCreditsWidget } from '@goodwidget/ai-credits-widget/mocked'
+import {
+  MockAiCreditsBackendClient,
+  MockAiCreditsChainClient,
+  MockAiCreditsWidget,
+  buildDemoUserCreditProfile,
+} from '@goodwidget/ai-credits-widget/mocked'
 import {
   DefaultAppKitProvider,
   DEFAULT_APPKIT_NETWORKS,
@@ -25,13 +33,36 @@ import {
   isInjectedProviderUsable,
 } from '../../fixtures/injectedEip1193'
 
+/** Demo deposits balance: US$80 spendable plus US$30 locked in channels, totalling the US$110 the fixtures show. */
+const DEMO_ON_CHAIN_BALANCE: AiCreditsOnChainBalance = {
+  availableUsd: '80000000',
+  lockedUsd: '30000000',
+}
+
+const DEMO_ACCOUNT_ADDRESS = '0x329377cbeeF39f01b0Ea04B80465c9eB47D3ED1'
+
+/**
+ * Deposited and streamed G$ as the live adapter derives them: the mock backend's profile
+ * for the demo account, run through enrichAccountView. Fixtures spread this instead of
+ * hand-typing amounts, so they exercise the same data path as the real widget.
+ */
+const DEMO_BACKEND_DEPOSIT_FIELDS: Pick<
+  AiCreditsWidgetAdapterState,
+  'totalGdDepositedG' | 'totalGdStreamedG'
+> = (() => {
+  const { totalGdDepositedG, totalGdStreamedG } = enrichAccountView({
+    profile: buildDemoUserCreditProfile(DEMO_ACCOUNT_ADDRESS),
+  })
+  return { totalGdDepositedG, totalGdStreamedG }
+})()
+
 function createMockState(
   status: AiCreditsWidgetStatus,
   overrides: Partial<AiCreditsWidgetAdapterState> = {},
 ): AiCreditsWidgetAdapterState {
   const base: AiCreditsWidgetAdapterState = {
     status,
-    address: '0x329377cbeeF39f01b0Ea04B80465c9eB47D3ED1',
+    address: DEMO_ACCOUNT_ADDRESS,
     chainId: 42220,
     gBalance: '42.50',
     gdUsdPerToken: 0.0015,
@@ -48,6 +79,8 @@ function createMockState(
     minDepositUsd: '1.00',
     minStreamUsd: '1.00',
     totalGdDepositedG: null,
+    totalGdStreamedG: null,
+    onChainBalance: null,
     monthlyStreamG: null,
     withdrawableUsd: null,
     remainingCredits: null,
@@ -272,6 +305,7 @@ export function ManageTabStory() {
       dataTestId="AiCreditsWidget-manage-tab"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         // Unauthorizing is signed locally, so the Manage story needs the signer key
@@ -279,11 +313,175 @@ export function ManageTabStory() {
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'manage',
       })}
+    />
+  )
+}
+
+/** Signer the manage-balance fixtures act as; its on-chain balance is what the headline shows. */
+const MANAGE_BALANCE_SIGNER_ADDRESS = '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a'
+
+/**
+ * Backend credit total used by the manage-balance fixtures. It deliberately differs from
+ * the on-chain sum (US$80 + US$30 = US$110) so a headline that wrongly fell back to the
+ * backend total would be caught.
+ */
+const MANAGE_BALANCE_BACKEND_TOTAL_USD_MICRO = '999000000'
+
+/** Manage tab state shared by the manage-balance fixtures; scenarios override what they vary. */
+function createManageBalanceState(
+  overrides: Partial<AiCreditsWidgetAdapterState>,
+): Partial<AiCreditsWidgetAdapterState> {
+  return {
+    totalCreditUsd: MANAGE_BALANCE_BACKEND_TOTAL_USD_MICRO,
+    totalBonusUsd: '10000000',
+    signerPubKey: MANAGE_BALANCE_SIGNER_ADDRESS,
+    operatorConsented: true,
+    operatorAddress: '0x0000000000000000000000000000000000000004',
+    totalGdDepositedG: '38000',
+    monthlyStreamG: '5.00',
+    gBalance: '42.50',
+    activeTab: 'manage',
+    ...overrides,
+  }
+}
+
+/** Manage tab with the on-chain balance and streamed amount varied per scenario. */
+function ManageBalanceStory({
+  dataTestId,
+  stateOverrides,
+}: {
+  dataTestId: string
+  stateOverrides: Partial<AiCreditsWidgetAdapterState>
+}) {
+  return (
+    <MockStoryShell
+      dataTestId={dataTestId}
+      adapterFactory={createAdapterFactory('quote_ready', createManageBalanceState(stateOverrides))}
+    />
+  )
+}
+
+/** Locked amount above zero, with part of the deposit streamed. */
+export function ManageBalanceLockedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-locked"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '37000' }}
+    />
+  )
+}
+
+/** Nothing locked in channels: total equals available. Streamed is absent (null). */
+export function ManageBalanceNoLockedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-no-locked"
+      stateOverrides={{
+        onChainBalance: { availableUsd: '80000000', lockedUsd: '0' },
+        totalGdStreamedG: null,
+      }}
+    />
+  )
+}
+
+/** The backend reports streamed as an explicit '0' (not missing): the share stays hidden. */
+export function ManageBalanceZeroStreamedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-zero-streamed"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '0' }}
+    />
+  )
+}
+
+/** A streamed amount that would round to 0.00: it must still show as "<0.01 streamed". */
+export function ManageBalanceTinyStreamedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-tiny-streamed"
+      stateOverrides={{ onChainBalance: DEMO_ON_CHAIN_BALANCE, totalGdStreamedG: '0.001' }}
+    />
+  )
+}
+
+/** On-chain balance not resolved yet: spinner, no backend number. */
+export function ManageBalanceLoadingStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-loading"
+      stateOverrides={{ onChainBalance: null, totalGdStreamedG: null }}
+    />
+  )
+}
+
+/** No signer selected: today's display, the backend total with no on-chain breakdown. */
+export function ManageBalanceNoSignerStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-no-signer"
+      stateOverrides={{
+        signerPubKey: null,
+        operatorConsented: false,
+        onChainBalance: null,
+        totalGdStreamedG: null,
+      }}
+    />
+  )
+}
+
+/**
+ * Manage tab whose state is built by the real `buildAccountView` + `enrichAccountView`
+ * path from mock clients, so a chain client whose on-chain read fails reaches the card
+ * through the same degradation the live adapter applies (not through injected null state).
+ */
+function ManageBalanceFromMockClientsStory({
+  dataTestId,
+  chainClient,
+}: {
+  dataTestId: string
+  chainClient: MockAiCreditsChainClient
+}) {
+  const backendClient = useMemo(() => new MockAiCreditsBackendClient(), [])
+  const [accountState, setAccountState] = useState<Partial<AiCreditsWidgetAdapterState> | null>(
+    null,
+  )
+
+  useEffect(() => {
+    let cancelled = false
+    void buildAccountView(DEMO_ACCOUNT_ADDRESS, backendClient, chainClient, {
+      signerAddress: MANAGE_BALANCE_SIGNER_ADDRESS,
+    }).then((view) => {
+      if (cancelled) return
+      const enriched = enrichAccountView(view)
+      setAccountState({
+        totalCreditUsd: enriched.totalCreditUsd,
+        onChainBalance: view.onChainBalance,
+        totalGdDepositedG: enriched.totalGdDepositedG,
+        totalGdStreamedG: enriched.totalGdStreamedG,
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [backendClient, chainClient])
+
+  if (!accountState) return <div data-testid={`${dataTestId}-pending`} />
+
+  return <ManageBalanceStory dataTestId={dataTestId} stateOverrides={accountState} />
+}
+
+/** The mock chain client's on-chain read throws, as a Base RPC outage would. */
+export function ManageBalanceReadFailedStory() {
+  const chainClient = useMemo(() => new MockAiCreditsChainClient({ onChainBalance: null }), [])
+  return (
+    <ManageBalanceFromMockClientsStory
+      dataTestId="AiCreditsWidget-balance-read-failed"
+      chainClient={chainClient}
     />
   )
 }
@@ -294,11 +492,12 @@ export function HistoryTabStory() {
       dataTestId="AiCreditsWidget-history-tab"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'history',
@@ -371,12 +570,13 @@ export function CreditsManagementWithdrawStory() {
       dataTestId="AiCreditsWidget-manage-withdraw"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         withdrawableUsd: '100000000',
@@ -399,12 +599,13 @@ export function CreditsManagementWithdrawalLockedStory() {
       dataTestId="AiCreditsWidget-manage-withdrawal-locked"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         withdrawableUsd: '0',
@@ -718,12 +919,13 @@ export function MultiSignerManageStory() {
       dataTestId="AiCreditsWidget-multi-signer-manage"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'manage',
@@ -746,6 +948,7 @@ export function WalletControlsStory() {
       disconnectOverride={async () => {}}
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
@@ -768,6 +971,7 @@ export function WalletControlsHiddenStory() {
       dataTestId="AiCreditsWidget-wallet-controls-hidden"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
@@ -826,6 +1030,7 @@ export function MultiSignerHistoryStory() {
       dataTestId="AiCreditsWidget-multi-signer-history"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,

@@ -3,7 +3,14 @@ import { BASE_CHAIN_ID, type AiCreditsChainClient } from '../chainClient'
 import { ANTSEED_DEPOSITS_BASE_ADDRESS, buildSetOperatorPayload } from '../operatorConsent'
 import { buildQuoteAmounts } from '../quoteMath'
 import type { SignerOperatorStatus, OperatorConsentPayloadResponse } from '../operatorConsent'
-import type { AiCreditsQuote, AiCreditsRemainingCredits } from '../widgetRuntimeContract'
+import type {
+  AiCreditsOnChainBalance,
+  AiCreditsQuote,
+  AiCreditsRemainingCredits,
+} from '../widgetRuntimeContract'
+
+/** An empty deposits account: nothing available and nothing locked in channels. */
+const EMPTY_ON_CHAIN_BALANCE: AiCreditsOnChainBalance = { availableUsd: '0', lockedUsd: '0' }
 
 const mockOperatorAcceptedSigners = new Set<string>()
 // Revocation has to outrank the constructor's `operatorAccepted`, otherwise a mock seeded
@@ -30,13 +37,23 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
   private operatorAccepted: boolean
   private readonly gdUsdPerToken: number
   private readonly goodIdVerified: boolean
+  private readonly onChainBalance: AiCreditsOnChainBalance | null
 
   constructor(
-    options: { operatorAccepted?: boolean; gdUsdPerToken?: number; goodIdVerified?: boolean } = {},
+    options: {
+      operatorAccepted?: boolean
+      gdUsdPerToken?: number
+      goodIdVerified?: boolean
+      /** Balance the deposits contract reports; `null` makes the read fail, as a Base RPC outage would. */
+      onChainBalance?: AiCreditsOnChainBalance | null
+    } = {},
   ) {
     this.operatorAccepted = options.operatorAccepted ?? false
     this.gdUsdPerToken = options.gdUsdPerToken ?? 0.0015
     this.goodIdVerified = options.goodIdVerified ?? false
+    // `undefined` means "not configured" (empty account); an explicit `null` means "read fails".
+    this.onChainBalance =
+      options.onChainBalance === undefined ? EMPTY_ON_CHAIN_BALANCE : options.onChainBalance
   }
 
   async isGoodIdVerified(): Promise<boolean> {
@@ -99,6 +116,13 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
 
   async getWithdrawableUsd(): Promise<string> {
     return '0'
+  }
+
+  async getOnChainBalance(): Promise<AiCreditsOnChainBalance> {
+    if (this.onChainBalance === null) {
+      throw new Error('Mock on-chain balance read failed')
+    }
+    return this.onChainBalance
   }
 
   async getRemainingCredits(): Promise<AiCreditsRemainingCredits> {

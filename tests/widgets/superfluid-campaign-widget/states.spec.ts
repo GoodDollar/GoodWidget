@@ -765,66 +765,6 @@ test('SuperfluidCampaignWidget clicking the CTA button directly does not double-
   await newPage.close()
 })
 
-test('SuperfluidCampaignWidget "Coming up soon" invite action renders disabled, greyed and non-interactive', async ({
-  page,
-  context,
-}) => {
-  await gotoStory(page, STORY_IDS.noWalletContent)
-
-  const inviteCard = page.getByTestId('ActionCard-layout-invite-users')
-  await expect(inviteCard).toBeVisible()
-
-  for (const card of [inviteCard]) {
-    await expect(card.getByText('Coming up soon', { exact: true })).toBeVisible()
-    // Disabled actions never render a link, even when an integrator registers one.
-    await expect(card.locator('a[href]')).toHaveCount(0)
-  }
-  await expect(page.getByLabel('Coming up soon: Invite users')).toHaveAttribute(
-    'aria-disabled',
-    'true',
-  )
-  // Points labels stay visible on disabled cards.
-  await expect(inviteCard.getByText(/PT/)).toBeVisible()
-
-  const pagesBefore = context.pages().length
-  for (const card of [inviteCard]) {
-    await expect(card).not.toHaveAttribute('tabindex')
-    const closedButton = card.getByRole('button', { name: 'Coming up soon' })
-    await expect(closedButton).toBeDisabled()
-
-    await card.evaluate((element) => (element as HTMLElement).focus())
-    await expect(card).not.toBeFocused()
-    await closedButton.evaluate((element) => (element as HTMLElement).focus())
-    await expect(closedButton).not.toBeFocused()
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await page.keyboard.press('Enter')
-    await page.keyboard.press('Space')
-    await page.waitForTimeout(100)
-    expect(context.pages().length, 'keyboard activation must not open a page').toBe(pagesBefore)
-
-    await card.click({ force: true })
-    await closedButton.click({ force: true })
-    await page.waitForTimeout(100)
-    expect(context.pages().length, 'clicking a closed action must not open a page').toBe(
-      pagesBefore,
-    )
-  }
-
-  const tabStops = await page
-    .locator(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )
-    .count()
-  for (let i = 0; i <= tabStops; i += 1) {
-    await page.keyboard.press('Tab')
-    expect(
-      await page.evaluate(
-        () => document.activeElement?.closest('[aria-label^="Coming up soon:"]') !== null,
-      ),
-    ).toBe(false)
-  }
-})
-
 test('SuperfluidCampaignWidget Gardens Donate and Fund actions open Gardens', async ({
   page,
   context,
@@ -867,21 +807,16 @@ test('SuperfluidCampaignWidget claim keeps the Superfluid header and can be clos
   await expect(page.getByTestId('ActionCard-layout-claim-ubi')).toBeVisible()
 })
 
-test('SuperfluidCampaignWidget invite stays disabled and does not open its registered link, keeping its points label', async ({
+test('SuperfluidCampaignWidget Invite card is active with an Invite label and its points label', async ({
   page,
-  context,
 }) => {
-  await gotoStory(page, STORY_IDS.goodWalletLinksContent)
+  await gotoStory(page, STORY_IDS.noWalletContent)
 
   const inviteCard = page.getByTestId('ActionCard-layout-invite-users')
-  await expect(inviteCard.getByRole('button', { name: 'Coming up soon' })).toBeDisabled()
-  await expect(inviteCard.locator('a[href]')).toHaveCount(0)
-
-  const pagesBefore = context.pages().length
-  await inviteCard.click({ force: true })
-  await page.waitForTimeout(100)
-  expect(context.pages().length).toBe(pagesBefore)
-  await expect(page.getByLabel('Close claim widget')).not.toBeVisible()
+  await expect(inviteCard.getByRole('button', { name: 'Invite', exact: true })).toBeEnabled()
+  await expect(inviteCard.getByText('10 PTS PER INVITE')).toBeVisible()
+  await expect(inviteCard.getByText('Coming up soon')).toHaveCount(0)
+  await expect(page.getByLabel('Invite: Invite users')).toHaveAttribute('aria-disabled', 'false')
 })
 
 test('SuperfluidCampaignWidget AI Credits cards show the S7 copy, BUY label and no minimum caption', async ({
@@ -955,7 +890,6 @@ test('SuperfluidCampaignWidget FAQ reflects the Season 7 questions', async ({ pa
     'Can I earn points for inviting users?',
     'How can I earn points by buying AI Credits?',
     'What can I do with AI Credits?',
-    'Why are some actions marked ‘Coming up soon’?',
   ]
   for (const question of expectedQuestions) {
     await expect(page.getByText(question, { exact: true })).toBeVisible()
@@ -965,6 +899,7 @@ test('SuperfluidCampaignWidget FAQ reflects the Season 7 questions', async ({ pa
     'When did Ecosystem action points restart?',
     'Are Ecosystem actions still earning points?',
     'How do Flow State voting points work?',
+    'Why are some actions marked ‘Coming up soon’?',
   ]
   for (const question of removedQuestions) {
     await expect(page.getByText(question, { exact: true })).toHaveCount(0)
@@ -973,14 +908,7 @@ test('SuperfluidCampaignWidget FAQ reflects the Season 7 questions', async ({ pa
   await page.getByText('Can I earn points for inviting users?', { exact: true }).click()
   await expect(
     page.getByText(
-      'Invite rewards are coming up soon. Invites are currently not eligible for Season 7 points.',
-    ),
-  ).toBeVisible()
-
-  await page.getByText('Why are some actions marked ‘Coming up soon’?', { exact: true }).click()
-  await expect(
-    page.getByText(
-      'Invites are not available for Season 7 points yet. This card will be enabled when the actions become available.',
+      'Yes. Invite someone to claim G$ through GoodWallet and earn 10 points for each valid invite.',
     ),
   ).toBeVisible()
 })
@@ -1017,6 +945,7 @@ const LINK_STORIES = [
     donate: 'https://ubi.gd/4eunQAd',
     stream: 'https://ubi.gd/4zEWvDW',
     claimUbi: 'https://ubi.gd/4BTD7Vb',
+    invite: 'https://ubi.gd/4BPMGod',
     screenshotIndex: 43,
   },
   {
@@ -1030,6 +959,7 @@ const LINK_STORIES = [
     donate: 'https://ubi.gd/4zzqRrj',
     stream: 'https://ubi.gd/4C02hl6',
     claimUbi: 'https://ubi.gd/3UuQxWV',
+    invite: 'https://ubi.gd/4j8IOXN',
     screenshotIndex: 44,
   },
 ]
@@ -1066,6 +996,7 @@ for (const linkStory of LINK_STORIES) {
   for (const [actionName, actionTestId, buttonName, expectedUrl] of [
     ['Buy AI Credits', 'ai-credits-purchase', 'BUY', linkStory.buy],
     ['Subscribe', 'ai-credits-subscription', 'Subscribe', linkStory.subscribe],
+    ['Invite users', 'invite-users', 'Invite', linkStory.invite],
     ['Vote on Flow State', 'flow-state-vote', 'Vote', linkStory.vote],
     ['Fund GoodBuilders', 'flow-state-funding', 'Fund', linkStory.fundBuilders],
     ['Donate', 'gardens-donation', 'Donate', linkStory.donate],
@@ -1215,7 +1146,7 @@ for (const { width, label } of HEADER_WRAP_BREAKPOINTS) {
 
     // No CTA may be silently cut off by the card's rounded overflow boundary.
     const clippedButtons = await findClippedButtons(page)
-    for (const actionLabel of ['Claim', 'Coming up soon', 'BUY', 'Subscribe', 'Donate']) {
+    for (const actionLabel of ['Claim', 'Invite', 'BUY', 'Subscribe', 'Donate']) {
       expect(clippedButtons).not.toContain(actionLabel)
     }
   })

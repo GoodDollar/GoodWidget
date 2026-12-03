@@ -18,6 +18,20 @@ const STORY_IDS = {
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdraw&viewMode=story',
   creditsManagementWithdrawalLocked:
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdrawal-locked&viewMode=story',
+  balanceWithLocked:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-with-locked-credits&viewMode=story',
+  balanceWithoutLocked:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-without-locked-credits&viewMode=story',
+  balanceZeroStreamed:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-with-zero-streamed&viewMode=story',
+  balanceTinyStreamed:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-with-tiny-streamed&viewMode=story',
+  balanceLoading:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-loading&viewMode=story',
+  balanceReadFailed:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-read-failed&viewMode=story',
+  balanceWithoutSigner:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-without-signer&viewMode=story',
   historyTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--history-tab&viewMode=story',
   setupTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--setup-tab&viewMode=story',
   insufficientBalance:
@@ -111,9 +125,9 @@ test('AiCreditsWidget quote_ready', async ({ page }) => {
   const root = page.getByTestId('AiCreditsWidget-quote-ready')
   await expect(root).toBeVisible()
   await expect(root.getByRole('button', { name: 'Buy AI Credits' })).toBeVisible()
-  await expect(root.getByTestId('deposit-withdrawal-lock-notice')).toContainText(
-    /14 days after this deposit to prevent abuse/i,
-  )
+  // The withdrawal-lock explanation moved to the FAQ, so the Buy screen must not repeat it.
+  await expect(root.getByTestId('deposit-withdrawal-lock-notice')).toHaveCount(0)
+  await expect(root.getByText(/14 days after this deposit/i)).toHaveCount(0)
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-03-quote-ready.png',
     fullPage: true,
@@ -149,6 +163,94 @@ test('AiCreditsWidget payment_confirmed', async ({ page }) => {
   })
 })
 
+test('AiCreditsWidget manage: on-chain balance with locked credits and streamed deposit', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceWithLocked)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-locked')
+  // Headline is available + locked (80 + 30), not the 999.00 backend total in the fixture.
+  await expect(root.getByText('110.00')).toBeVisible()
+  await expect(root.getByText('999.00')).toHaveCount(0)
+  await expect(root.getByTestId('balance-available')).toContainText('80.00')
+  await expect(root.getByTestId('balance-locked')).toContainText('30.00')
+  await expect(root.getByText('Locked in channels')).toBeVisible()
+  await expect(root.getByTestId('balance-loading')).toHaveCount(0)
+  // Deposited shows the compact total with its streamed share in parentheses.
+  await expect(root.getByTestId('deposited-streamed')).toContainText('(37K streamed)')
+  // The streamed share has the same exact-value hover as the deposited amount.
+  await root.getByTestId('deposited-streamed').hover()
+  await expect(page.getByText('37,000 G$')).toBeVisible()
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-31-balance-locked-streamed.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget manage: on-chain balance with nothing locked hides streamed when 0', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceWithoutLocked)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-no-locked')
+  await expect(root.getByTestId('balance-available')).toContainText('80.00')
+  await expect(root.getByTestId('balance-locked')).toContainText('0.00')
+  await expect(root.getByTestId('deposited-streamed')).toHaveCount(0)
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-32-balance-no-locked.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget manage: explicit streamed 0 hides the streamed share', async ({ page }) => {
+  await gotoStory(page, STORY_IDS.balanceZeroStreamed)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-zero-streamed')
+  await expect(root.getByTestId('balance-available')).toContainText('80.00')
+  await expect(root.getByTestId('deposited-streamed')).toHaveCount(0)
+})
+
+test('AiCreditsWidget manage: a streamed amount below one cent shows as <0.01', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceTinyStreamed)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-tiny-streamed')
+  await expect(root.getByTestId('deposited-streamed')).toContainText('(<0.01 streamed)')
+})
+
+test('AiCreditsWidget manage: failed on-chain read through the mock chain client shows the spinner', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceReadFailed)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-read-failed')
+  await expect(root.getByTestId('balance-loading')).toBeVisible()
+  await expect(root.getByTestId('balance-available')).toHaveCount(0)
+  await expect(root.getByTestId('balance-locked')).toHaveCount(0)
+})
+
+test('AiCreditsWidget manage: no signer keeps the backend total with no on-chain breakdown', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceWithoutSigner)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-no-signer')
+  await expect(root.getByText('999.00')).toBeVisible()
+  await expect(root.getByTestId('balance-available')).toHaveCount(0)
+  await expect(root.getByTestId('balance-loading')).toHaveCount(0)
+})
+
+test('AiCreditsWidget manage: spinner, not the backend total, while the on-chain balance is unavailable', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceLoading)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-loading')
+  await expect(root.getByTestId('balance-loading')).toBeVisible()
+  // The fixture still carries a 999.00 backend total; it must not be shown.
+  await expect(root.getByText('999.00')).toHaveCount(0)
+  await expect(root.getByTestId('balance-available')).toHaveCount(0)
+  await expect(root.getByTestId('balance-locked')).toHaveCount(0)
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-33-balance-loading.png',
+    fullPage: true,
+  })
+})
+
 test('AiCreditsWidget manage tab', async ({ page }) => {
   await gotoStory(page, STORY_IDS.creditsManagement)
   const root = page.getByTestId('AiCreditsWidget-manage-tab')
@@ -159,6 +261,10 @@ test('AiCreditsWidget manage tab', async ({ page }) => {
   await expect(root.getByText('History', { exact: true })).toBeVisible()
   await expect(page.getByText('110.00')).toBeVisible()
   await expect(page.getByText('Credit History')).not.toBeVisible()
+  // Deposited comes from the mock backend profile (funded deposit + stream history): the
+  // streamed share is non-zero and smaller than the deposited total.
+  await expect(root.getByText('455', { exact: true })).toBeVisible()
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   // The Signer Key card is collapsed at rest; unauthorize lives inside it.
   await root.getByTestId('signer-key-toggle').click()
   await root.getByRole('button', { name: 'Unauthorize Credit Management' }).click()
@@ -197,6 +303,7 @@ test('AiCreditsWidget withdraw bonus forfeit warning', async ({ page }) => {
   await amountInput.fill('50')
   await expect(notice).toBeVisible()
   await expect(notice).toContainText(/forfeits .*3\.00 of your unused bonus/)
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-29-withdraw-bonus-forfeit.png',
     fullPage: true,
@@ -208,6 +315,7 @@ test('AiCreditsWidget withdrawal lock notice', async ({ page }) => {
   const root = page.getByTestId('AiCreditsWidget-manage-withdrawal-locked')
   await expect(root).toBeVisible({ timeout: 10_000 })
   const notice = root.getByTestId('withdrawal-lock-notice')
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   await expect(notice).toBeVisible()
   await expect(notice).toContainText(/locked for 14 days after your latest deposit/i)
   await expect(root.getByRole('button', { name: 'Withdraw' })).toBeDisabled()
@@ -507,8 +615,12 @@ test('AiCreditsWidget multi-signer: signer key import is reachable', async ({ pa
 
   // Antseed Desktop wording and numbered steps replace the old Profile → Signer arrows.
   await expect(root.getByText('Open Antseed Desktop', { exact: true })).toBeVisible()
-  await expect(root.getByText('Go to Settings → Wallet → Signer key', { exact: true })).toBeVisible()
-  await expect(root.getByText('Tap Back up to export your Signer Key', { exact: true })).toBeVisible()
+  await expect(
+    root.getByText('Go to Settings → Wallet → Signer key', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    root.getByText('Tap Back up to export your Signer Key', { exact: true }),
+  ).toBeVisible()
   await expect(
     root.getByText(
       'AntSeed will ask you to download your signer key. Download it, open the file, then copy the key.',
@@ -619,6 +731,14 @@ test('AiCreditsWidget guidance card: FAQs opens in-widget FAQ', async ({ page })
   await expect(root.getByText(/Back to Set Up/i)).toBeVisible()
   await expect(root.getByText(/I only claim G\$ UBI/i)).toBeVisible()
   await expect(root.getByText(/Deposit or subscribe/i)).toBeVisible()
+
+  // The withdrawal-lock explanation is a FAQ entry; expanding it reveals the answer.
+  await root.getByText('Why can’t I withdraw my balance?').click()
+  await expect(
+    root.getByText(
+      'Principal withdrawals and unauthorizing credit management will be unavailable for 14 days after this deposit to prevent abuse. Credits remain available for AI usage.',
+    ),
+  ).toBeVisible()
 
   // Tab navigation remains visible
   await expect(root.getByText('Buy Credits').first()).toBeVisible()
