@@ -214,6 +214,10 @@ test('AiCreditsWidget manage tab', async ({ page }) => {
   await expect(root.getByText('History', { exact: true })).toBeVisible()
   await expect(page.getByText('110.00')).toBeVisible()
   await expect(page.getByText('Credit History')).not.toBeVisible()
+  // Deposited comes from the mock backend profile (funded deposit + stream history): the
+  // streamed share is non-zero and smaller than the deposited total.
+  await expect(root.getByText('455', { exact: true })).toBeVisible()
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   // The Signer Key card is collapsed at rest; unauthorize lives inside it.
   await root.getByTestId('signer-key-toggle').click()
   await root.getByRole('button', { name: 'Unauthorize Credit Management' }).click()
@@ -252,6 +256,7 @@ test('AiCreditsWidget withdraw bonus forfeit warning', async ({ page }) => {
   await amountInput.fill('50')
   await expect(notice).toBeVisible()
   await expect(notice).toContainText(/forfeits .*3\.00 of your unused bonus/)
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-29-withdraw-bonus-forfeit.png',
     fullPage: true,
@@ -263,6 +268,7 @@ test('AiCreditsWidget withdrawal lock notice', async ({ page }) => {
   const root = page.getByTestId('AiCreditsWidget-manage-withdrawal-locked')
   await expect(root).toBeVisible({ timeout: 10_000 })
   const notice = root.getByTestId('withdrawal-lock-notice')
+  await expect(root.getByTestId('deposited-streamed')).toHaveText('(15 streamed)')
   await expect(notice).toBeVisible()
   await expect(notice).toContainText(/locked for 14 days after your latest deposit/i)
   await expect(root.getByRole('button', { name: 'Withdraw' })).toBeDisabled()

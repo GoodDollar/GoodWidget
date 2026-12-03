@@ -3,6 +3,7 @@ import type { EIP1193Provider } from '@goodwidget/core'
 import { YStack } from '@goodwidget/ui'
 import {
   AiCreditsWidget,
+  enrichAccountView,
   type AiCreditsWidgetAdapterFactory,
   type AiCreditsWidgetTab,
   type AiCreditsWidgetAdapterState,
@@ -10,7 +11,7 @@ import {
   type AiCreditsWidgetProps,
   type AiCreditsOnChainBalance,
 } from '@goodwidget/ai-credits-widget'
-import { MockAiCreditsWidget } from '@goodwidget/ai-credits-widget/mocked'
+import { MockAiCreditsWidget, buildDemoUserCreditProfile } from '@goodwidget/ai-credits-widget/mocked'
 import {
   DefaultAppKitProvider,
   DEFAULT_APPKIT_NETWORKS,
@@ -32,13 +33,30 @@ const DEMO_ON_CHAIN_BALANCE: AiCreditsOnChainBalance = {
   lockedUsd: '30000000',
 }
 
+const DEMO_ACCOUNT_ADDRESS = '0x329377cbeeF39f01b0Ea04B80465c9eB47D3ED1'
+
+/**
+ * Deposited and streamed G$ as the live adapter derives them: the mock backend's profile
+ * for the demo account, run through enrichAccountView. Fixtures spread this instead of
+ * hand-typing amounts, so they exercise the same data path as the real widget.
+ */
+const DEMO_BACKEND_DEPOSIT_FIELDS: Pick<
+  AiCreditsWidgetAdapterState,
+  'totalGdDepositedG' | 'totalGdStreamedG'
+> = (() => {
+  const { totalGdDepositedG, totalGdStreamedG } = enrichAccountView({
+    profile: buildDemoUserCreditProfile(DEMO_ACCOUNT_ADDRESS),
+  })
+  return { totalGdDepositedG, totalGdStreamedG }
+})()
+
 function createMockState(
   status: AiCreditsWidgetStatus,
   overrides: Partial<AiCreditsWidgetAdapterState> = {},
 ): AiCreditsWidgetAdapterState {
   const base: AiCreditsWidgetAdapterState = {
     status,
-    address: '0x329377cbeeF39f01b0Ea04B80465c9eB47D3ED1',
+    address: DEMO_ACCOUNT_ADDRESS,
     chainId: 42220,
     gBalance: '42.50',
     gdUsdPerToken: 0.0015,
@@ -289,7 +307,7 @@ export function ManageTabStory() {
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'manage',
@@ -373,7 +391,7 @@ export function HistoryTabStory() {
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'history',
@@ -452,7 +470,7 @@ export function CreditsManagementWithdrawStory() {
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         withdrawableUsd: '100000000',
@@ -481,7 +499,7 @@ export function CreditsManagementWithdrawalLockedStory() {
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         withdrawableUsd: '0',
@@ -801,7 +819,7 @@ export function MultiSignerManageStory() {
         signerPrvKey: BUYER_WALLET.privateKey,
         operatorConsented: true,
         operatorAddress: '0x0000000000000000000000000000000000000004',
-        totalGdDepositedG: '50.00',
+        ...DEMO_BACKEND_DEPOSIT_FIELDS,
         monthlyStreamG: '5.00',
         gBalance: '42.50',
         activeTab: 'manage',

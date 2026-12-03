@@ -197,7 +197,7 @@ export type BuildAccountViewOptions = {
  * credit fetch meant any backend error also cleared the verified flag, and it
  * re-ran on every refresh; the adapter resolves it once per account instead.
  */
-export function enrichAccountView(view: AccountView): AccountEnrichment {
+export function enrichAccountView(view: Pick<AccountView, 'profile'>): AccountEnrichment {
   const { profile } = view
   const monthlyStreamG = flowRateWeiToMonthlyG(profile.streamFlowRateWeiPerSecond)
   const depositedWei = BigInt(profile.totalGdDepositedWei)
