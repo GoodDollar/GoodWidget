@@ -1,6 +1,6 @@
 {
   "name": "@goodwidget/superfluid-campaign-widget",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "GoodWidget for the Superfluid Ecosystem Rewards campaign — campaign header, reward pools, public leaderboard, and FAQ",
   "repository": {
     "type": "git",
