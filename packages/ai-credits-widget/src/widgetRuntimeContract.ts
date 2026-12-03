@@ -43,6 +43,17 @@ export interface AiCreditsRemainingCredits {
 /** Re-export for consumers that don't want to import from payerSession directly. */
 export type { SignerKeyEntry } from './payerSession'
 
+/**
+ * Buyer balance held in the AntseedDeposits contract on Base, in micro-USD
+ * (USDC, 6 decimals). Read straight from the contract, not from the backend.
+ */
+export interface AiCreditsOnChainBalance {
+  /** Spendable balance not locked in any channel. */
+  availableUsd: string
+  /** Balance locked in open channels (the contract's `reserved`). */
+  lockedUsd: string
+}
+
 export interface AiCreditsWidgetAdapterState {
   status: AiCreditsWidgetStatus
   address: string | null
@@ -68,6 +79,13 @@ export interface AiCreditsWidgetAdapterState {
   /** Bonus credit earned so far, in micro-USD. Folded into `totalCreditUsd`. */
   totalBonusUsd: string | null
   totalGdDepositedG: string | null
+  /** Portion of the deposit that came from streaming; `null` when the backend did not report it. */
+  totalGdStreamedG: string | null
+  /**
+   * AntseedDeposits balance for the active signer. `null` while loading or after a
+   * failed read; the UI never substitutes the backend credit total for it.
+   */
+  onChainBalance: AiCreditsOnChainBalance | null
   monthlyStreamG: string | null
   withdrawableUsd: string | null
   /** Read from the funding vault; used to quote the bonus forfeited by a withdrawal. */

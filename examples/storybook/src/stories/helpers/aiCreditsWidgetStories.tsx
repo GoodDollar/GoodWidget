@@ -8,6 +8,7 @@ import {
   type AiCreditsWidgetAdapterState,
   type AiCreditsWidgetStatus,
   type AiCreditsWidgetProps,
+  type AiCreditsOnChainBalance,
 } from '@goodwidget/ai-credits-widget'
 import { MockAiCreditsWidget } from '@goodwidget/ai-credits-widget/mocked'
 import {
@@ -24,6 +25,12 @@ import {
   getInjectedEip1193Provider,
   isInjectedProviderUsable,
 } from '../../fixtures/injectedEip1193'
+
+/** Demo deposits balance: US$80 spendable plus US$30 locked in channels, totalling the US$110 the fixtures show. */
+const DEMO_ON_CHAIN_BALANCE: AiCreditsOnChainBalance = {
+  availableUsd: '80000000',
+  lockedUsd: '30000000',
+}
 
 function createMockState(
   status: AiCreditsWidgetStatus,
@@ -48,6 +55,8 @@ function createMockState(
     minDepositUsd: '1.00',
     minStreamUsd: '1.00',
     totalGdDepositedG: null,
+    totalGdStreamedG: null,
+    onChainBalance: null,
     monthlyStreamG: null,
     withdrawableUsd: null,
     remainingCredits: null,
@@ -272,6 +281,7 @@ export function ManageTabStory() {
       dataTestId="AiCreditsWidget-manage-tab"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         // Unauthorizing is signed locally, so the Manage story needs the signer key
@@ -288,12 +298,77 @@ export function ManageTabStory() {
   )
 }
 
+/** Manage tab with the on-chain balance and streamed amount varied per scenario. */
+function ManageBalanceStory({
+  dataTestId,
+  onChainBalance,
+  totalGdStreamedG,
+}: {
+  dataTestId: string
+  onChainBalance: AiCreditsOnChainBalance | null
+  totalGdStreamedG: string | null
+}) {
+  return (
+    <MockStoryShell
+      dataTestId={dataTestId}
+      adapterFactory={createAdapterFactory('quote_ready', {
+        // Backend total stays populated on purpose: the card must ignore it when the chain read has no result.
+        totalCreditUsd: '110000000',
+        onChainBalance,
+        totalGdStreamedG,
+        totalBonusUsd: '10000000',
+        signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
+        operatorConsented: true,
+        operatorAddress: '0x0000000000000000000000000000000000000004',
+        totalGdDepositedG: '38000',
+        monthlyStreamG: '5.00',
+        gBalance: '42.50',
+        activeTab: 'manage',
+      })}
+    />
+  )
+}
+
+/** Locked amount above zero, with part of the deposit streamed. */
+export function ManageBalanceLockedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-locked"
+      onChainBalance={DEMO_ON_CHAIN_BALANCE}
+      totalGdStreamedG="37000"
+    />
+  )
+}
+
+/** Nothing locked in channels: total equals available. */
+export function ManageBalanceNoLockedStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-no-locked"
+      onChainBalance={{ availableUsd: '80000000', lockedUsd: '0' }}
+      totalGdStreamedG={null}
+    />
+  )
+}
+
+/** On-chain balance not resolved yet (or the read failed): spinner, no backend number. */
+export function ManageBalanceLoadingStory() {
+  return (
+    <ManageBalanceStory
+      dataTestId="AiCreditsWidget-balance-loading"
+      onChainBalance={null}
+      totalGdStreamedG={null}
+    />
+  )
+}
+
 export function HistoryTabStory() {
   return (
     <MockStoryShell
       dataTestId="AiCreditsWidget-history-tab"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         operatorConsented: true,
@@ -371,6 +446,7 @@ export function CreditsManagementWithdrawStory() {
       dataTestId="AiCreditsWidget-manage-withdraw"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
@@ -399,6 +475,7 @@ export function CreditsManagementWithdrawalLockedStory() {
       dataTestId="AiCreditsWidget-manage-withdrawal-locked"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: '0xfc128652c9b397a1f89A9EC84E798B869B0E4c7a',
         signerPrvKey: '0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
@@ -718,6 +795,7 @@ export function MultiSignerManageStory() {
       dataTestId="AiCreditsWidget-multi-signer-manage"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
@@ -746,6 +824,7 @@ export function WalletControlsStory() {
       disconnectOverride={async () => {}}
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
@@ -768,6 +847,7 @@ export function WalletControlsHiddenStory() {
       dataTestId="AiCreditsWidget-wallet-controls-hidden"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,
@@ -826,6 +906,7 @@ export function MultiSignerHistoryStory() {
       dataTestId="AiCreditsWidget-multi-signer-history"
       adapterFactory={createAdapterFactory('quote_ready', {
         totalCreditUsd: '110000000',
+        onChainBalance: DEMO_ON_CHAIN_BALANCE,
         totalBonusUsd: '10000000',
         signerPubKey: BUYER_WALLET.address,
         signerPrvKey: BUYER_WALLET.privateKey,

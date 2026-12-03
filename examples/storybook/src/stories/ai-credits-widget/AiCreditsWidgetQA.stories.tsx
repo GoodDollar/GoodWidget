@@ -12,6 +12,9 @@ import {
   CreditsManagementStory,
   CreditsManagementWithdrawStory,
   CreditsManagementWithdrawalLockedStory,
+  ManageBalanceLockedStory,
+  ManageBalanceNoLockedStory,
+  ManageBalanceLoadingStory,
   HistoryTabStory,
   SetupTabStory,
   InsufficientGBalanceStory,
@@ -113,6 +116,40 @@ export const CreditsManagementWithdrawalLocked: Story = {
       ),
     )
     await expect(canvas.getByRole('button', { name: 'Withdraw' })).toBeDisabled()
+  },
+}
+
+/** Headline is available + locked, with both sub-lines and the streamed share of the deposit. */
+export const BalanceWithLockedCredits: Story = {
+  render: () => <ManageBalanceLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-available')).toHaveTextContent('80.00'))
+    await expect(canvas.getByTestId('balance-locked')).toHaveTextContent('30.00')
+    await expect(canvas.getByText('110.00')).toBeInTheDocument()
+    await expect(canvas.getByTestId('deposited-streamed')).toHaveTextContent('(37K streamed)')
+  },
+}
+
+/** Nothing locked: total equals available and the streamed share is hidden when it is 0. */
+export const BalanceWithoutLockedCredits: Story = {
+  render: () => <ManageBalanceNoLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-locked')).toHaveTextContent('0.00'))
+    await expect(canvas.getByTestId('balance-available')).toHaveTextContent('80.00')
+    await expect(canvas.queryByTestId('deposited-streamed')).not.toBeInTheDocument()
+  },
+}
+
+/** Loading or failed on-chain read: spinner, and the backend total must not leak into the card. */
+export const BalanceLoadingOrReadFailed: Story = {
+  render: () => <ManageBalanceLoadingStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-loading')).toBeInTheDocument())
+    await expect(canvas.queryByText('110.00')).not.toBeInTheDocument()
+    await expect(canvas.queryByTestId('balance-available')).not.toBeInTheDocument()
   },
 }
 

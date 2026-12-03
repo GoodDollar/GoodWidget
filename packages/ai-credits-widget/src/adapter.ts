@@ -122,6 +122,8 @@ const INITIAL_STATE: AiCreditsWidgetAdapterState = {
   minDepositUsd: null,
   minStreamUsd: null,
   totalGdDepositedG: null,
+  totalGdStreamedG: null,
+  onChainBalance: null,
   monthlyStreamG: null,
   withdrawableUsd: null,
   remainingCredits: null,
@@ -140,6 +142,8 @@ const WALLET_LOADING_STATE: Partial<AiCreditsWidgetAdapterState> = {
   minDepositUsd: null,
   minStreamUsd: null,
   totalGdDepositedG: null,
+  totalGdStreamedG: null,
+  onChainBalance: null,
   monthlyStreamG: null,
   withdrawableUsd: null,
   remainingCredits: null,
@@ -392,7 +396,10 @@ function viewToStatePatch(
       : {}),
     ...(view.withdrawableUsd !== null ? { withdrawableUsd: view.withdrawableUsd } : {}),
     remainingCredits: view.remainingCredits ?? null,
+    // Replaced even when null so a failed read shows a spinner, not the previous signer's balance.
+    onChainBalance: view.onChainBalance,
     totalGdDepositedG: enriched.totalGdDepositedG,
+    totalGdStreamedG: enriched.totalGdStreamedG,
     monthlyStreamG: enriched.monthlyStreamG,
   }
 }
@@ -888,6 +895,8 @@ export function useAiCreditsAdapter({
           withdrawableUsd: null,
           remainingCredits: null,
           totalGdDepositedG: null,
+          totalGdStreamedG: null,
+          onChainBalance: null,
           monthlyStreamG: null,
           operatorConsentPending: false,
           error: null,
@@ -986,6 +995,8 @@ export function useAiCreditsAdapter({
             withdrawableUsd: null,
             remainingCredits: null,
             totalGdDepositedG: null,
+            totalGdStreamedG: null,
+            onChainBalance: null,
             monthlyStreamG: null,
             error: null,
             ...(!isNonBuyTab(prev.activeTab) ? { status: 'purchase_setup' } : {}),
@@ -1111,6 +1122,8 @@ export function useAiCreditsAdapter({
           withdrawableUsd: null,
           remainingCredits: null,
           totalGdDepositedG: null,
+          totalGdStreamedG: null,
+          onChainBalance: null,
           monthlyStreamG: null,
           activeTab: 'buy',
           operatorConsentPending: false,
@@ -1291,10 +1304,7 @@ export function useAiCreditsAdapter({
     }
 
     const withdrawalUnlockAt = Number(currentState.remainingCredits?.withdrawalUnlockAt ?? '0')
-    if (
-      Number.isFinite(withdrawalUnlockAt) &&
-      withdrawalUnlockAt * 1000 > Date.now()
-    ) {
+    if (Number.isFinite(withdrawalUnlockAt) && withdrawalUnlockAt * 1000 > Date.now()) {
       setState((prev) => ({
         ...prev,
         error: 'Credit management withdrawals remain locked for 14 days after the latest deposit',
@@ -1532,6 +1542,10 @@ export function useAiCreditsAdapter({
         const remainingCredits = chainClient.getRemainingCredits
           ? await chainClient.getRemainingCredits(accountRef.signer).catch(() => null)
           : null
+        // Re-read so the Manage tab does not open on the pre-purchase balance; null shows a spinner.
+        const onChainBalance = await chainClient
+          .getOnChainBalance(accountRef.signer)
+          .catch(() => null)
 
         const creditUsdMicro = (BigInt(totalCreditUsd) - BigInt(balanceBefore || '0')).toString()
 
@@ -1546,6 +1560,7 @@ export function useAiCreditsAdapter({
           withDerivedStatus(prev, {
             ...signerFields,
             totalCreditUsd,
+            onChainBalance,
             remainingCredits,
             error: null,
             activeTab: 'manage',
@@ -1818,13 +1833,8 @@ export function useAiCreditsAdapter({
       }
 
       try {
-        const withdrawalUnlockAt = Number(
-          currentState.remainingCredits?.withdrawalUnlockAt ?? '0',
-        )
-        if (
-          Number.isFinite(withdrawalUnlockAt) &&
-          withdrawalUnlockAt * 1000 > Date.now()
-        ) {
+        const withdrawalUnlockAt = Number(currentState.remainingCredits?.withdrawalUnlockAt ?? '0')
+        if (Number.isFinite(withdrawalUnlockAt) && withdrawalUnlockAt * 1000 > Date.now()) {
           throw new Error('Principal remains locked for 14 days after the latest deposit')
         }
         const amount = usdDisplayToMicro(withdrawAmount.trim())

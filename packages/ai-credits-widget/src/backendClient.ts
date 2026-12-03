@@ -181,6 +181,8 @@ export function totalCreditUsdFromStatus(status: {
 export type AccountEnrichment = {
   totalCreditUsd: string
   totalGdDepositedG: string
+  /** Null when the profile carries no streamed amount. */
+  totalGdStreamedG: string | null
   monthlyStreamG: string
 }
 
@@ -199,9 +201,11 @@ export function enrichAccountView(view: AccountView): AccountEnrichment {
   const { profile } = view
   const monthlyStreamG = flowRateWeiToMonthlyG(profile.streamFlowRateWeiPerSecond)
   const depositedWei = BigInt(profile.totalGdDepositedWei)
+  const streamedWei = BigInt(profile.totalGDStreamedWei || '0')
   return {
     totalCreditUsd: totalCreditUsdFromProfile(profile),
     totalGdDepositedG: depositedWei > 0n ? weiToG(depositedWei) : '0.00',
+    totalGdStreamedG: streamedWei > 0n ? weiToG(streamedWei) : null,
     monthlyStreamG,
   }
 }
@@ -556,17 +560,22 @@ export async function buildAccountView(
   // credit backend and Base). Only the credit profile is load-bearing, so the
   // rest degrade on their own rather than taking the whole view down with them:
   // a Base RPC hiccup used to discard a perfectly good credit profile.
-  const [credit, outstanding, operator, withdrawableUsd, remainingCredits] = await Promise.all([
-    backend.getAccountCredit(payer),
-    backend.getOutstanding(payer).catch(() => null),
-    signer
-      ? chain.getSignerOperatorStatus({ payer: normalizedPayer, signer }).catch(() => null)
-      : Promise.resolve(defaultOperatorStatus(normalizedPayer)),
-    signer ? chain.getWithdrawableUsd(signer).catch(() => null) : Promise.resolve('0'),
-    signer && chain.getRemainingCredits
-      ? chain.getRemainingCredits(signer).catch(() => null)
-      : Promise.resolve(null),
-  ])
+  const [credit, outstanding, operator, withdrawableUsd, onChainBalance, remainingCredits] =
+    await Promise.all([
+      backend.getAccountCredit(payer),
+      backend.getOutstanding(payer).catch(() => null),
+      signer
+        ? chain.getSignerOperatorStatus({ payer: normalizedPayer, signer }).catch(() => null)
+        : Promise.resolve(defaultOperatorStatus(normalizedPayer)),
+      signer ? chain.getWithdrawableUsd(signer).catch(() => null) : Promise.resolve('0'),
+      // No signer means no deposits account to read, which is an empty balance rather than a failed read.
+      signer
+        ? chain.getOnChainBalance(signer).catch(() => null)
+        : Promise.resolve({ availableUsd: '0', lockedUsd: '0' }),
+      signer && chain.getRemainingCredits
+        ? chain.getRemainingCredits(signer).catch(() => null)
+        : Promise.resolve(null),
+    ])
 
   return {
     account: normalizedPayer,
@@ -574,6 +583,7 @@ export async function buildAccountView(
     profile: credit.profile,
     operator,
     withdrawableUsd,
+    onChainBalance,
     remainingCredits,
     // Not rendered anywhere today; '0' keeps the shape without inventing a
     // balance the caller would display.

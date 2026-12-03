@@ -18,6 +18,12 @@ const STORY_IDS = {
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdraw&viewMode=story',
   creditsManagementWithdrawalLocked:
     '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--credits-management-withdrawal-locked&viewMode=story',
+  balanceWithLocked:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-with-locked-credits&viewMode=story',
+  balanceWithoutLocked:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-without-locked-credits&viewMode=story',
+  balanceLoading:
+    '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--balance-loading-or-read-failed&viewMode=story',
   historyTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--history-tab&viewMode=story',
   setupTab: '/iframe.html?id=qa-aicreditswidget-runtime-fixtures--setup-tab&viewMode=story',
   insufficientBalance:
@@ -145,6 +151,55 @@ test('AiCreditsWidget payment_confirmed', async ({ page }) => {
   await expect(page.getByTestId('AiCreditsWidget-payment-confirmed')).toBeVisible()
   await page.screenshot({
     path: 'tests/widgets/ai-credits-widget/test-results/acw-06-payment-confirmed.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget manage: on-chain balance with locked credits and streamed deposit', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceWithLocked)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-locked')
+  // Headline is available + locked; both parts are broken out underneath.
+  await expect(root.getByText('110.00')).toBeVisible()
+  await expect(root.getByTestId('balance-available')).toContainText('80.00')
+  await expect(root.getByTestId('balance-locked')).toContainText('30.00')
+  await expect(root.getByText('Locked in channels')).toBeVisible()
+  await expect(root.getByTestId('balance-loading')).toHaveCount(0)
+  // Deposited shows the compact total with its streamed share in parentheses.
+  await expect(root.getByTestId('deposited-streamed')).toContainText('(37K streamed)')
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-31-balance-locked-streamed.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget manage: on-chain balance with nothing locked hides streamed when 0', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceWithoutLocked)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-no-locked')
+  await expect(root.getByTestId('balance-available')).toContainText('80.00')
+  await expect(root.getByTestId('balance-locked')).toContainText('0.00')
+  await expect(root.getByTestId('deposited-streamed')).toHaveCount(0)
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-32-balance-no-locked.png',
+    fullPage: true,
+  })
+})
+
+test('AiCreditsWidget manage: spinner, not the backend total, while the on-chain balance is unavailable', async ({
+  page,
+}) => {
+  await gotoStory(page, STORY_IDS.balanceLoading)
+  const root = await expectWidget(page, 'AiCreditsWidget-balance-loading')
+  await expect(root.getByTestId('balance-loading')).toBeVisible()
+  // The fixture still carries a backend total of 110.00; it must not be shown.
+  await expect(root.getByText('110.00')).toHaveCount(0)
+  await expect(root.getByTestId('balance-available')).toHaveCount(0)
+  await expect(root.getByTestId('balance-locked')).toHaveCount(0)
+  await page.screenshot({
+    path: 'tests/widgets/ai-credits-widget/test-results/acw-33-balance-loading.png',
     fullPage: true,
   })
 })
@@ -507,8 +562,12 @@ test('AiCreditsWidget multi-signer: signer key import is reachable', async ({ pa
 
   // Antseed Desktop wording and numbered steps replace the old Profile → Signer arrows.
   await expect(root.getByText('Open Antseed Desktop', { exact: true })).toBeVisible()
-  await expect(root.getByText('Go to Settings → Wallet → Signer key', { exact: true })).toBeVisible()
-  await expect(root.getByText('Tap Back up to export your Signer Key', { exact: true })).toBeVisible()
+  await expect(
+    root.getByText('Go to Settings → Wallet → Signer key', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    root.getByText('Tap Back up to export your Signer Key', { exact: true }),
+  ).toBeVisible()
   await expect(
     root.getByText(
       'AntSeed will ask you to download your signer key. Download it, open the file, then copy the key.',

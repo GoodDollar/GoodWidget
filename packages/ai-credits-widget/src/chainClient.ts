@@ -1,6 +1,10 @@
 import { parseAbi, type Address, type Chain, type PublicClient } from 'viem'
 import { createViemFallbackClient, type ViemFallbackStorage } from '@goodwidget/core'
-import type { AiCreditsQuote, AiCreditsRemainingCredits } from './widgetRuntimeContract'
+import type {
+  AiCreditsOnChainBalance,
+  AiCreditsQuote,
+  AiCreditsRemainingCredits,
+} from './widgetRuntimeContract'
 import type { SignerOperatorStatus, OperatorConsentPayloadResponse } from './operatorConsent'
 import { ANTSEED_DEPOSITS_BASE_ADDRESS, buildSetOperatorPayload } from './operatorConsent'
 import type { AccountRef } from './backendTypes'
@@ -37,6 +41,8 @@ const CELO_VAULT_ABI = parseAbi(['function gdUsdPerToken(uint128 amount) view re
 const DEPOSITS_ABI = parseAbi([
   'function getOperator(address signer) view returns (address)',
   'function getOperatorNonce(address signer) view returns (uint256)',
+  // Verified AntseedDeposits ABI (Base): available and reserved are USDC (6 decimals), i.e. micro-USD.
+  'function getBuyerBalance(address buyer) view returns (uint256 available, uint256 reserved, uint256 lastActivity)',
   'function eip712Domain() view returns (bytes1 fields, string name, string version, uint256 chainId, address verifyingContract, bytes32 salt, uint256[] extensions)',
 ])
 
@@ -104,6 +110,8 @@ export interface AiCreditsChainClient {
     operatorStatus?: SignerOperatorStatus,
   ): Promise<OperatorConsentPayloadResponse>
   getWithdrawableUsd(signer: string): Promise<string>
+  /** Reads the signer's available and channel-locked balance from AntseedDeposits; rejects when the read fails. */
+  getOnChainBalance(signer: string): Promise<AiCreditsOnChainBalance>
   getRemainingCredits?(signer: string): Promise<AiCreditsRemainingCredits>
   getSignerAuthNonce(signer: string): Promise<bigint>
 }
@@ -251,6 +259,18 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
       args: [normalizeAddress(signer) as Address],
     })
     return amount.toString()
+  }
+
+  async getOnChainBalance(signer: string): Promise<AiCreditsOnChainBalance> {
+    const [available, reserved] = await (
+      await this.baseClient
+    ).readContract({
+      address: this.depositsAddress,
+      abi: DEPOSITS_ABI,
+      functionName: 'getBuyerBalance',
+      args: [normalizeAddress(signer) as Address],
+    })
+    return { availableUsd: available.toString(), lockedUsd: reserved.toString() }
   }
 
   async getRemainingCredits(signer: string): Promise<AiCreditsRemainingCredits> {
