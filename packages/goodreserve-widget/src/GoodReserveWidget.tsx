@@ -14,11 +14,12 @@ function GoodReserveWidgetInner({
   mockState,
   preferredChainId,
   environment,
+  xdcRpcUrl,
 }: Pick<
   ReserveSwapWidgetProps,
-  'onSwapSuccess' | 'onSwapError' | 'mockState' | 'preferredChainId' | 'environment'
+  'onSwapSuccess' | 'onSwapError' | 'mockState' | 'preferredChainId' | 'environment' | 'xdcRpcUrl'
 >) {
-  const adapter = useGoodReserveAdapter(mockState, environment)
+  const adapter = useGoodReserveAdapter(mockState, environment, xdcRpcUrl)
   const { status, txHash, error, address, chainId } = adapter.state
 
   // Hold the host callbacks in refs so inline arrow functions (a new reference
@@ -60,6 +61,7 @@ export function GoodReserveWidget({
   mockState,
   preferredChainId,
   environment = 'production',
+  xdcRpcUrl,
 }: ReserveSwapWidgetProps) {
   // Merge the widget author config with any host config. Memoised so the
   // Tamagui config object is stable across parent renders.
@@ -79,6 +81,7 @@ export function GoodReserveWidget({
           mockState={mockState}
           preferredChainId={preferredChainId}
           environment={environment}
+          xdcRpcUrl={xdcRpcUrl}
         />
         <WidgetVersion name="GoodReserve" version={version} />
       </YStack>

@@ -115,7 +115,7 @@ const SELECTORS = {
 // Hosts of viem's default RPC for each chain.
 const RPC_URL_PATTERNS: Record<ReserveChainName, string> = {
   celo: 'https://forno.celo.org/**',
-  xdc: 'https://rpc.xdcrpc.com/**',
+  xdc: 'https://xdc.public-rpc.com/**',
 }
 
 export interface RecordedEthCall {

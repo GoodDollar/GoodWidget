@@ -445,8 +445,12 @@ test.describe('stale quote protection', () => {
     await typeAmount(page, '10')
     await staleCeloQuote.requested
 
-    await updateStoryArgs(page, { walletChainId: XDC_CHAIN_ID })
+    const celo = page.getByTestId('GoodReserveWidget-network-42220')
+    const xdc = page.getByTestId('GoodReserveWidget-network-50')
+    await expect(celo).toHaveAttribute('aria-pressed', 'true')
+    await xdc.click()
     await waitForNetwork(page, xdcDevelopment)
+    await expect(xdc).toHaveAttribute('aria-pressed', 'true')
 
     await expect(page.locator('input').first()).toHaveValue('')
     await typeAmount(page, '10')
@@ -460,6 +464,11 @@ test.describe('stale quote protection', () => {
     await expect(page.getByText('400.00', { exact: true })).toBeVisible()
     await expect(page.getByText('500.00', { exact: true })).toHaveCount(0)
     await expect(reviewSwapButton(page)).toBeEnabled()
+
+    await celo.click()
+    await waitForNetwork(page, celoDevelopment)
+    await expect(celo).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('input').first()).toHaveValue('')
   })
 
   test('a network switch clears the amount and hides old balances until fresh reads return', async ({ page }) => {

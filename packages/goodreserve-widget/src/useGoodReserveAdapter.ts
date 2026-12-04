@@ -53,6 +53,7 @@ const initialState: ReserveSwapWidgetAdapterState = {
 export function useGoodReserveAdapter(
   mockState?: Partial<ReserveSwapWidgetAdapterState>,
   environment: ReserveWidgetEnvironment = 'production',
+  xdcRpcUrl?: string,
 ): ReserveSwapWidgetAdapterResult {
   const [state, setState] = useState<ReserveSwapWidgetAdapterState>({
     ...initialState,
@@ -103,8 +104,8 @@ export function useGoodReserveAdapter(
   }, [applyStatePatch, requestQuoteRefresh])
 
   // 1. Bootstrap: wallet connection, SDK construction, chain handling.
-  const { chainId, provider, chainSupported, connect, readActiveChainId, refreshBalances, bootstrapSdk } =
-    useReserveBootstrap(refs, applyStatePatch, mockState, environment, requestQuoteRefresh)
+  const { chainId, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk, targetChainId, networkError } =
+    useReserveBootstrap(refs, applyStatePatch, mockState, environment, requestQuoteRefresh, xdcRpcUrl)
 
   // 2. Quote pipeline: debounced input → SDK quote → display derivation.
   useReserveQuote(refs, state, applyStatePatch, mockState, quoteRefreshNonce)
@@ -114,8 +115,6 @@ export function useGoodReserveAdapter(
     refs,
     state,
     applyStatePatch,
-    chainSupported,
-    environment,
     readActiveChainId,
     refreshBalances,
     refreshExpiredQuote,
@@ -127,29 +126,7 @@ export function useGoodReserveAdapter(
       connect: async () => {
         await connect()
       },
-      switchChain: async (targetChainId: number) => {
-        const walletProvider = provider as
-          | { request?: (args: { method: string; params?: unknown[] }) => Promise<unknown> }
-          | undefined
-        if (!walletProvider?.request) {
-          applyStatePatch({ error: 'No wallet available to switch networks.' })
-          return
-        }
-        try {
-          await walletProvider.request({
-            method: 'wallet_switchEthereumChain',
-            params: [{ chainId: `0x${targetChainId.toString(16)}` }],
-          })
-        } catch (err: unknown) {
-          const e = err as { code?: number; message?: string }
-          applyStatePatch({
-            error:
-              e?.code === 4902
-                ? 'Network not added to your wallet. Add it and retry.'
-                : (e?.message ?? 'Could not switch network.'),
-          })
-        }
-      },
+      switchChain,
       setDirection: (direction: ReserveSwapDirection) => {
         // Any pending stale-quote notice is about the previous leg — drop it.
         refs.quoteRefreshNoticeRef.current = null
@@ -219,9 +196,8 @@ export function useGoodReserveAdapter(
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       openConfirm: () => {
-        if (state.status !== 'confirm_dialog' && state.status !== 'slippage_selection') {
-          refs.previousStatusRef.current = state.status
-        }
+        if (refs.networkSwitchRef.current || refs.swapRequestRef.current || state.status !== 'quote_ready' || !state.quote) return
+        refs.previousStatusRef.current = state.status
         applyStatePatch({ status: 'confirm_dialog' })
       },
       closeConfirm: () => {
@@ -243,16 +219,17 @@ export function useGoodReserveAdapter(
       connect,
       executeSwap,
       mockState,
-      provider,
+      switchChain,
       refs,
       refreshBalances,
       refreshExpiredQuote,
       state.inputAmount,
+      state.quote,
       state.status,
       state.slippagePercent,
       state.tokenInBalance,
     ],
   )
 
-  return { state: { ...state, ...(mockState ?? {}) }, actions }
+  return { state: { ...state, ...(mockState ?? {}) }, actions, targetChainId, networkError, environment }
 }

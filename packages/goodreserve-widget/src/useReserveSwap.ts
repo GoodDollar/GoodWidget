@@ -1,9 +1,7 @@
 import { useCallback } from 'react'
 import { parseUnits } from 'viem'
-import { GoodReserveSDK } from '@goodsdks/good-reserve'
 import type {
   ReserveSwapWidgetAdapterState,
-  ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
 import { mapReserveError } from './errors'
 import type { ReserveRefs } from './useReserveBootstrap'
@@ -22,42 +20,43 @@ export function useReserveSwap(
   refs: ReserveRefs,
   state: ReserveSwapWidgetAdapterState,
   applyStatePatch: (patch: Partial<ReserveSwapWidgetAdapterState>) => void,
-  chainSupported: boolean,
-  environment: ReserveWidgetEnvironment,
   readActiveChainId: () => Promise<number | null>,
   refreshBalances: () => Promise<void>,
   refreshExpiredQuote: () => void,
 ) {
   return useCallback(async () => {
-    if (!refs.sdkRef.current || !state.quote || !state.inputAmount) return
-    // Guard against double submission while a swap or approval is already in flight.
-    if (state.status === 'swap_pending' || state.status === 'approval_pending') return
+    const sdk = refs.sdkRef.current
+    if (!sdk || !state.quote || !state.inputAmount || state.status !== 'confirm_dialog' ||
+      refs.networkSwitchRef.current || refs.swapRequestRef.current) return
 
-    // Reject a stale quote: reserve prices move, so a minReturn derived from
-    // an old quote may no longer be safe. Force a refresh instead of signing.
     if (state.quoteExpiresAt !== null && Date.now() >= state.quoteExpiresAt) {
       refreshExpiredQuote()
       return
     }
 
-    // Re-validate chain support against the wallet's CURRENT chain, read live
-    // rather than trusting the memoized chainId: the user may have switched
-    // networks in their wallet while the confirm dialog was open.
-    const activeChainId = await readActiveChainId()
-    if (activeChainId !== null && !GoodReserveSDK.isChainEnvSupported(activeChainId, environment)) {
-      applyStatePatch({ status: 'unsupported_chain', error: null })
-      return
-    }
-    // Fall back to the memoized flag if the live read failed (no provider.request).
-    if (activeChainId === null && !chainSupported) {
-      applyStatePatch({ status: 'unsupported_chain', error: null })
-      return
-    }
-
+    refs.swapRequestRef.current = true
     try {
-      // Clear any prior txHash so a stale hash can't leak into this attempt.
+      // Reject a stale quote even when the other network also supports Reserve.
+      // This read is against the signing wallet, not the independent quote RPC.
+      const activeChainId = await readActiveChainId()
+      if (refs.sdkRef.current !== sdk || refs.statusRef.current !== 'confirm_dialog') return
+      if (activeChainId === null) {
+        applyStatePatch({ status: 'quote_ready', warning: 'Could not verify your wallet network. Check your wallet and review the swap again.' })
+        return
+      }
+      if (activeChainId !== state.chainId) {
+        // The wallet read reconciles network state even without chainChanged.
+        applyStatePatch({ status: 'idle', inputAmount: '', quote: null, quoteExpiresAt: null })
+        return
+      }
+
+      // The network check itself is asynchronous; do not sign if the quote
+      // expired while the wallet was answering.
+      if (state.quoteExpiresAt !== null && Date.now() >= state.quoteExpiresAt) {
+        refreshExpiredQuote()
+        return
+      }
       applyStatePatch({ status: 'swap_pending', error: null, txHash: null })
-      const sdk = refs.sdkRef.current
       const stableToken = sdk.getStableTokenAddress()
       const amountIn = parseUnits(
         state.inputAmount,
@@ -78,7 +77,7 @@ export function useReserveSwap(
           })()
 
       const onHash = (hash: `0x${string}`) => {
-        applyStatePatch({ txHash: hash })
+        if (refs.sdkRef.current === sdk) applyStatePatch({ txHash: hash })
       }
 
       const result =
@@ -86,6 +85,7 @@ export function useReserveSwap(
           ? await sdk.buy(stableToken, amountIn, minReturn, onHash)
           : await sdk.sell(stableToken, amountIn, minReturn, onHash)
 
+      if (refs.sdkRef.current !== sdk) return
       refs.quoteRefreshNoticeRef.current = null
       applyStatePatch({
         status: 'swap_success',
@@ -101,19 +101,22 @@ export function useReserveSwap(
         console.error('post-swap balance refresh failed', err)
       })
     } catch (err: unknown) {
-      applyStatePatch({
-        status: 'swap_error',
-        error: mapReserveError(err, 'Swap failed.'),
-      })
+      if (refs.sdkRef.current === sdk) {
+        applyStatePatch({
+          status: 'swap_error',
+          error: mapReserveError(err, 'Swap failed.'),
+        })
+      }
+    } finally {
+      refs.swapRequestRef.current = false
     }
   }, [
     applyStatePatch,
-    chainSupported,
-    environment,
     readActiveChainId,
     refreshBalances,
     refs,
     refreshExpiredQuote,
+    state.chainId,
     state.direction,
     state.inputAmount,
     state.quote,
