@@ -1,6 +1,6 @@
 {
   "name": "@goodwidget/bridging-widget",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "GoodWidget for cross-chain G$ bridging between Celo, Ethereum, Fuse, and XDC via Axelar/LayerZero",
   "repository": {
     "type": "git",
