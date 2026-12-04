@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "2.0.0",
+  "hostContractVersion": "1.0.0",
+  "widgetId": "goodwidget.bridging",
+  "packageName": "@goodwidget/bridging-widget",
+  "entries": {
+    "react": {
+      "export": "BridgingWidget"
+    },
+    "webComponent": {
+      "registerPath": "./register",
+      "tagName": "gw-bridging"
+    }
+  }
+}

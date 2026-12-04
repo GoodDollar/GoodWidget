@@ -39,6 +39,11 @@ test('widget-only fixes release only that widget', () => {
     '@goodwidget/goodreserve-widget',
   ])
 })
+test('Bridge packaging changes release only Bridge', () => {
+  assert.deepEqual(names(['packages/bridging-widget/integration-manifest.json']), [
+    '@goodwidget/bridging-widget',
+  ])
+})
 test('docs, tests, stories, and screenshots are no-op changes', () => {
   assert.equal(isReleaseRelevant('packages/ui/src/Button.test.tsx'), false)
   assert.deepEqual(
