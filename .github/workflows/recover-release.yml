@@ -15,6 +15,7 @@ on:
           - '@goodwidget/embed'
           - '@goodwidget/ai-credits-widget'
           - '@goodwidget/citizen-claim-widget'
+          - '@goodwidget/bridging-widget'
           - '@goodwidget/goodreserve-widget'
           - '@goodwidget/streaming-widget'
           - '@goodwidget/superfluid-campaign-widget'

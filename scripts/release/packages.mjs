@@ -30,6 +30,12 @@ export const packages = [
     dependencies: ['@goodwidget/ui', '@goodwidget/core', '@goodwidget/embed'],
   },
   {
+    dir: 'packages/bridging-widget',
+    name: '@goodwidget/bridging-widget',
+    kind: 'widget',
+    dependencies: ['@goodwidget/ui', '@goodwidget/core', '@goodwidget/embed'],
+  },
+  {
     dir: 'packages/goodreserve-widget',
     name: '@goodwidget/goodreserve-widget',
     kind: 'widget',

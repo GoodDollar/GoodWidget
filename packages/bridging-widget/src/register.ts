@@ -1,6 +1,8 @@
-import { BridgingWidgetElement } from './element'
+import { name, version } from '../package.json'
 
 const DEFAULT_TAG_NAME = 'gw-bridging'
+
+export const goodWidgetMetadata = { packageName: name, packageVersion: version } as const
 
 /**
  * Register the <gw-bridging> custom element.
@@ -11,18 +13,22 @@ const DEFAULT_TAG_NAME = 'gw-bridging'
  * Then use in HTML:
  *   <gw-bridging></gw-bridging>
  *
- * Returns the tag name so you can use it programmatically:
- *   const tag = register()  // 'gw-bridging'
+ * Resolves to the tag name so you can use it programmatically:
+ *   const tag = await register()  // 'gw-bridging'
  *
  * Or register under a custom tag:
- *   const tag = register('my-bridging-widget')
+ *   const tag = await register('my-bridging-widget')
  */
-export function register(tagName: string = DEFAULT_TAG_NAME): string {
+export async function register(tagName: string = DEFAULT_TAG_NAME): Promise<string> {
   if (typeof customElements === 'undefined') return tagName
   if (!customElements.get(tagName)) {
-    customElements.define(tagName, BridgingWidgetElement)
+    // Load the element only in the browser and guard concurrent registration.
+    const { BridgingWidgetElement } = await import('./element')
+    if (!customElements.get(tagName)) {
+      customElements.define(tagName, BridgingWidgetElement)
+    }
   }
   return tagName
 }
 
-register()
+void register().catch(() => undefined)

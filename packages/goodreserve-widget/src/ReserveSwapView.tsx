@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { GoodReserveSDK } from '@goodsdks/good-reserve'
 import {
   Anchor,
   Button,
@@ -231,7 +232,7 @@ function CollapsibleSection({
 
 // ReserveSwapView is a thin dispatcher routing to per-state subcomponents.
 export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewProps) {
-  const { state, actions } = adapter
+  const { state } = adapter
   const network = networkLabel(state.chainId)
 
   // Clamp the unsupported-chain switch target to a supported reserve chain.
@@ -248,14 +249,14 @@ export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewPr
     return (
       <SwapSuccessView
         state={state}
-        actions={actions}
+        actions={adapter.actions}
         lastSwapOutput={state.lastSwapOutput ?? state.quote?.outputAmount ?? '—'}
       />
     )
   }
 
   return (
-    <MainSwapView state={state} actions={actions} network={network} switchTarget={switchTarget} />
+    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} />
   )
 }
 
@@ -591,16 +592,18 @@ function getMainSwapPrimaryCta(
 // Main swap view: header → from/to cards → details → CTA → settings → FAQ.
 // Confirmation and slippage states overlay through nested Drawer components.
 function MainSwapView({
-  state,
-  actions,
+  adapter,
   network,
   switchTarget,
 }: {
-  state: ReserveSwapWidgetAdapterState
-  actions: ReserveSwapWidgetAdapterActions
+  adapter: ReserveSwapWidgetAdapterResult
   network: string
   switchTarget: number
 }) {
+  const { state, actions, targetChainId, networkError, environment } = adapter
+  const switching = targetChainId != null
+  const selectorLocked = switching || state.status === 'confirm_dialog' ||
+    state.status === 'slippage_selection' || state.status === 'approval_pending' || state.status === 'swap_pending'
   useEffect(() => {
     void actions.refreshBalances()
   }, [actions.refreshBalances])
@@ -621,19 +624,40 @@ function MainSwapView({
     <YStack testID="GoodReserveWidget-root" width="100%" alignSelf="center" gap="$3">
       {/* Header sits ABOVE the dark card (Figma): network pill, heading, subtitle. */}
       <YStack alignItems="center" gap="$2">
-        <XStack
-          borderWidth={1}
-          borderColor="$infoMuted"
-          borderRadius="$full"
-          paddingHorizontal="$3"
-          paddingVertical="$1"
-          alignItems="center"
-          gap="$1"
-        >
-          <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-            {network}
+        {state.hasProvider && state.address && (
+          <XStack aria-label="Reserve network" role="group" gap="$1" alignItems="center">
+            {([CELO_CHAIN_ID, XDC_CHAIN_ID] as const).filter((chainId) =>
+              GoodReserveSDK.isChainEnvSupported(chainId, environment),
+            ).map((chainId) => {
+              const selected = state.chainId === chainId
+              return (
+                <Button
+                  key={chainId}
+                  testID={`GoodReserveWidget-network-${chainId}`}
+                  aria-pressed={selected}
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="sm"
+                  minHeight={36}
+                  borderRadius="$full"
+                  disabled={selectorLocked}
+                  onPress={() => { if (!selected) void actions.switchChain(chainId) }}
+                >
+                  <ButtonText>{chainId === CELO_CHAIN_ID ? 'Celo' : 'XDC'}</ButtonText>
+                </Button>
+              )
+            })}
+          </XStack>
+        )}
+        {switching && (
+          <Text role="status" fontSize={13} center color="$secondaryColor">
+            Switching to {targetChainId === XDC_CHAIN_ID ? 'XDC' : 'Celo'}… Check your wallet.
           </Text>
-        </XStack>
+        )}
+        {networkError && (
+          <Text testID="GoodReserveWidget-network-error" role="alert" fontSize={13} center color="$warning">
+            {networkError}
+          </Text>
+        )}
         <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
           Swap on {network}
         </Heading>
@@ -796,7 +820,7 @@ function MainSwapView({
           fullWidth
           height={54}
           borderRadius="$3"
-          disabled={primaryCta.disabled}
+          disabled={primaryCta.disabled || switching}
           onPress={async () => {
             if (primaryCta.action === 'connect') {
               await actions.connect()

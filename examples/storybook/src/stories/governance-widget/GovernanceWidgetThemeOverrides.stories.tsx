@@ -117,6 +117,8 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 560, margin: '0 auto' }}>
+        <ThemedDashboardStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
+
         <CodeBlock>
           {`<GovernanceWidget\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
         </CodeBlock>
@@ -146,8 +148,6 @@ export const Playground: Story = {
             ))}
           </DocsList>
         </DocsCallout>
-
-        <ThemedDashboardStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
       </div>
     )
   },

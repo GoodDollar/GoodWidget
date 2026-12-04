@@ -12,10 +12,15 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
 >
   <DocsSection
     title="Manual wallet showcase"
-    description="Use these stories when reviewing the live buy/sell swap flow against a real reserve quote. `Interactive` uses a known custodial test wallet so the amount-input and quote wiring run against the real adapter; `InjectedWallet` and `LiveWallet` connect to whatever EIP-1193 wallet extension is available in the browser."
+    description="Use these stories when reviewing the live buy/sell swap flow against a real reserve quote. `Interactive` uses a known custodial test wallet so the amount input, Celo/XDC picker, and quotes run against the real adapter; `InjectedWallet` and `LiveWallet` connect to whatever EIP-1193 wallet extension is available in the browser."
   >
     <Canvas of={ShowcaseStories.Interactive} />
   </DocsSection>
+
+  <DocsSection
+    title="Switching networks"
+    description="The picker asks the connected host or injected wallet to switch. The wallet stays on its current network until it confirms the change. On a successful switch, the amount and quote reset and balances reload for the new network. If the wallet cannot switch here or does not know that network, switch or add it directly in the wallet."
+  />
 
   <DocsSection
     title="Theme overrides"
@@ -90,6 +95,7 @@ export function ReservePanel({ provider }: { provider?: unknown }) {
     <DocsCallout title="Network and environment" tone="info">
       In Interactive, use the built-in test wallet and select Celo or XDC with `walletChainId`.
       Select development or production with `environment`, which defaults to production.
+      Hosts can set the `xdcRpcUrl` property for public XDC reads; the connected wallet still signs transactions.
     </DocsCallout>
   </DocsSection>
 </DocsPage>

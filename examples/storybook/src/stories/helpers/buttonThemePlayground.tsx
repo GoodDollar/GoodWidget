@@ -41,16 +41,16 @@ export function ButtonThemePlayground({
   }
   return (
     <div style={{ display: 'grid', gap: 24, maxWidth: 560, margin: '0 auto' }}>
-      <DocsCallout title="Button theme overrides" tone="info">
-        Choose light or dark mode, then change its button background. The demo uses a mock
-        adapter and does not connect to a wallet.
-      </DocsCallout>
+      {renderWidget(themeOverrides)}
       <pre style={{ overflowX: 'auto' }}>
         {`<${widgetName} defaultTheme="${args.defaultTheme}"
   themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}
 />`}
       </pre>
-      {renderWidget(themeOverrides)}
+      <DocsCallout title="Button theme overrides" tone="info">
+        Choose light or dark mode, then change its button background. The demo uses a mock
+        adapter and does not connect to a wallet.
+      </DocsCallout>
     </div>
   )
 }

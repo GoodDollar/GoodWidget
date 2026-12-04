@@ -9,7 +9,7 @@ export const GoodReserveWidgetElement = createMiniAppElement(
     shadow: true,
     defaultTheme: 'dark',
     // Exposes environment="development" | "production" as an HTML attribute.
-    props: { environment: 'attribute' },
+    props: { environment: 'attribute', xdcRpcUrl: 'property' },
     events: ['swap-success', 'swap-error'],
   },
 )

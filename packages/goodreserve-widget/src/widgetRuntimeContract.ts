@@ -75,6 +75,10 @@ export interface ReserveSwapWidgetAdapterActions {
 export interface ReserveSwapWidgetAdapterResult {
   state: ReserveSwapWidgetAdapterState
   actions: ReserveSwapWidgetAdapterActions
+  /** Wallet confirmation in progress; the active chain is still state.chainId. */
+  targetChainId?: number | null
+  networkError?: string | null
+  environment?: ReserveWidgetEnvironment
 }
 
 export interface ReserveSwapSuccessDetail {
@@ -106,6 +110,8 @@ export interface ReserveSwapWidgetProps {
    * 'production'; 'development' targets the test deployments.
    */
   environment?: ReserveWidgetEnvironment
+  /** Optional public XDC RPC URL for reserve reads; does not change the wallet signer. */
+  xdcRpcUrl?: string
   onSwapSuccess?: (detail: ReserveSwapSuccessDetail) => void
   onSwapError?: (detail: ReserveSwapErrorDetail) => void
   mockState?: Partial<ReserveSwapWidgetAdapterState>

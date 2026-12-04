@@ -139,6 +139,8 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 440, margin: '0 auto' }}>
+        <ThemedAiCreditsStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
+
         <CodeBlock>
           {`<AiCreditsWidget\n  defaultTheme="${args.defaultTheme}"\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
         </CodeBlock>
@@ -161,8 +163,6 @@ export const Playground: Story = {
             </li>
           </DocsList>
         </DocsCallout>
-
-        <ThemedAiCreditsStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
       </div>
     )
   },

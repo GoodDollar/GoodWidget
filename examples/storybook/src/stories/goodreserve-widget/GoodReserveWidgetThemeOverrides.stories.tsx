@@ -139,6 +139,15 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 440, margin: '0 auto' }}>
+        <div data-testid="GoodReserveWidget-themed" style={{ width: 390, margin: '0 auto' }}>
+          <GoodReserveWidget
+            provider={provider}
+            mockState={reserveWidgetMockStates.quoteReady}
+            defaultTheme={args.defaultTheme}
+            themeOverrides={themeOverrides}
+          />
+        </div>
+
         <CodeBlock>
           {`<GoodReserveWidget\n  defaultTheme="${args.defaultTheme}"\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
         </CodeBlock>
@@ -168,15 +177,6 @@ export const Playground: Story = {
             </li>
           </DocsList>
         </DocsCallout>
-
-        <div data-testid="GoodReserveWidget-themed" style={{ width: 390, margin: '0 auto' }}>
-          <GoodReserveWidget
-            provider={provider}
-            mockState={reserveWidgetMockStates.quoteReady}
-            defaultTheme={args.defaultTheme}
-            themeOverrides={themeOverrides}
-          />
-        </div>
       </div>
     )
   },

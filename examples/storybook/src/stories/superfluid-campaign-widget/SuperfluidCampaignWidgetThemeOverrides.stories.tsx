@@ -136,6 +136,8 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 520, margin: '0 auto' }}>
+        <ThemedSuperfluidStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
+
         <CodeBlock>
           {`<SuperfluidCampaignWidget\n  defaultTheme="${args.defaultTheme}"\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
         </CodeBlock>
@@ -157,8 +159,6 @@ export const Playground: Story = {
             </li>
           </DocsList>
         </DocsCallout>
-
-        <ThemedSuperfluidStory defaultTheme={args.defaultTheme} themeOverrides={themeOverrides} />
       </div>
     )
   },
