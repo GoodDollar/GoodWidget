@@ -138,41 +138,6 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 960, margin: '0 auto' }}>
-        <CodeBlock>
-          {`<CitizenClaimWidget\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
-        </CodeBlock>
-
-        <DocsCallout title="All overridable paths on CitizenClaimWidget" tone="info">
-          <DocsList>
-            <li>
-              <strong>dark_Card / light_Card</strong>: background, color, borderColor, shadowColor —
-              background and borderColor wired to the controls above; demonstrated on the Invite
-              Rewards/News placeholder below, the only plain-Card surface this widget renders
-            </li>
-            <li>
-              <strong>dark_Button / light_Button</strong>: background, backgroundHover,
-              backgroundPress, backgroundFocus, color, borderColor, borderColorFocus, shadowColor —
-              background, backgroundHover, and color wired to the controls above; demonstrated on the
-              identity-verification Verify button below, the only plain-Button surface this widget
-              renders
-            </li>
-            {REFERENCE_ONLY_TARGETS.map((target) => (
-              <li key={target.name}>
-                <strong>
-                  dark_{target.name} / light_{target.name}
-                </strong>
-                : {target.fields.join(', ')} — already has a dedicated preset in packages/ui, so a
-                plain Card/Button override does not reach it
-              </li>
-            ))}
-          </DocsList>
-        </DocsCallout>
-
-        <DocsCallout title="Why two columns" tone="info">
-          Each surface renders once in dark and once in light so every wired `light_*` control has a
-          visibly-exercised counterpart, not just a paired value that happens to exist.
-        </DocsCallout>
-
         <div>
           <p style={{ fontWeight: 600, marginBottom: 8 }}>
             Button surface — identity verification step (not-whitelisted custodial fixture)
@@ -204,6 +169,41 @@ export const Playground: Story = {
             </div>
           </div>
         </div>
+
+        <CodeBlock>
+          {`<CitizenClaimWidget\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
+        </CodeBlock>
+
+        <DocsCallout title="All overridable paths on CitizenClaimWidget" tone="info">
+          <DocsList>
+            <li>
+              <strong>dark_Card / light_Card</strong>: background, color, borderColor, shadowColor —
+              background and borderColor wired to the controls above; demonstrated on the Invite
+              Rewards/News preview above, the only plain-Card surface this widget renders
+            </li>
+            <li>
+              <strong>dark_Button / light_Button</strong>: background, backgroundHover,
+              backgroundPress, backgroundFocus, color, borderColor, borderColorFocus, shadowColor —
+              background, backgroundHover, and color wired to the controls above; demonstrated on the
+              identity-verification Verify button above, the only plain-Button surface this widget
+              renders
+            </li>
+            {REFERENCE_ONLY_TARGETS.map((target) => (
+              <li key={target.name}>
+                <strong>
+                  dark_{target.name} / light_{target.name}
+                </strong>
+                : {target.fields.join(', ')} — already has a dedicated preset in packages/ui, so a
+                plain Card/Button override does not reach it
+              </li>
+            ))}
+          </DocsList>
+        </DocsCallout>
+
+        <DocsCallout title="Why two columns" tone="info">
+          Each surface renders once in dark and once in light so every wired `light_*` control has a
+          visibly-exercised counterpart, not just a paired value that happens to exist.
+        </DocsCallout>
       </div>
     )
   },

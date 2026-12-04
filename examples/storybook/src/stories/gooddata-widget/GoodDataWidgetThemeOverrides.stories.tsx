@@ -160,22 +160,6 @@ export const Playground: Story = {
     const tamaguiConfig = createGoodWidgetConfig(themeOverrides)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 960, margin: '0 auto' }}>
-        <CodeBlock>
-          {`// GoodDataWidget has no themeOverrides prop — the host's own\n// TamaguiProvider owns theming, same as createGoodWidgetConfig()\n// does inside every other widget's GoodWidgetProvider:\nconst config = createGoodWidgetConfig(${JSON.stringify(themeOverrides, null, 2)})\n<TamaguiProvider config={config}>\n  <GoodDataWidget />\n</TamaguiProvider>`}
-        </CodeBlock>
-        <DocsCallout title="All overridable paths on GoodDataWidget" tone="info">
-          <DocsList>
-            <li>
-              <strong>dark_Button / light_Button</strong>: the active Demo toggle shows the
-              primary fill, hover color, and label color. Refresh and pagination use transparent
-              variants, so their resting fill does not demonstrate this override.
-            </li>
-          </DocsList>
-        </DocsCallout>
-        <DocsCallout title="No Card control" tone="warning">
-          GoodDataWidget renders no `Card` anywhere in its source (confirmed via grep), so a
-          dark_Card/light_Card control would be a no-op here and is intentionally omitted.
-        </DocsCallout>
         <div>
           <p style={{ fontWeight: 600, marginBottom: 8 }}>
             Demo dataset — refresh button, data-source toggle, and pagination together
@@ -193,6 +177,23 @@ export const Playground: Story = {
             </div>
           </div>
         </div>
+
+        <CodeBlock>
+          {`// GoodDataWidget has no themeOverrides prop — the host's own\n// TamaguiProvider owns theming, same as createGoodWidgetConfig()\n// does inside every other widget's GoodWidgetProvider:\nconst config = createGoodWidgetConfig(${JSON.stringify(themeOverrides, null, 2)})\n<TamaguiProvider config={config}>\n  <GoodDataWidget />\n</TamaguiProvider>`}
+        </CodeBlock>
+        <DocsCallout title="All overridable paths on GoodDataWidget" tone="info">
+          <DocsList>
+            <li>
+              <strong>dark_Button / light_Button</strong>: the active Demo toggle shows the
+              primary fill, hover color, and label color. Refresh and pagination use transparent
+              variants, so their resting fill does not demonstrate this override.
+            </li>
+          </DocsList>
+        </DocsCallout>
+        <DocsCallout title="No Card control" tone="warning">
+          GoodDataWidget renders no `Card` anywhere in its source (confirmed via grep), so a
+          dark_Card/light_Card control would be a no-op here and is intentionally omitted.
+        </DocsCallout>
       </div>
     )
   },
