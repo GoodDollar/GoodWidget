@@ -40,14 +40,11 @@ const THEME_KEY_NAMES = [
  *  - Component-level theme overrides still work (driven by `name`).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function createComponent(base: TamaguiComponent, options: Record<string, any> & { name: string; extends?: string; registerOnly?: boolean }): any {
-  const { extends: extendsName, registerOnly, ...rest } = options
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { name: _omittedName, ...withoutName } = rest
-  const styledOptions = registerOnly ? withoutName : rest
+export function createComponent(base: TamaguiComponent, options: Record<string, any> & { name: string; extends?: string }): any {
+  const { extends: extendsName, ...rest } = options
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const styledComponent = styled(base as any, styledOptions) as any
+  const styledComponent = styled(base as any, rest) as any
   const component =
     typeof styledComponent.styleable === 'function'
       ? styledComponent.styleable((props: any, ref: React.Ref<unknown>) =>
