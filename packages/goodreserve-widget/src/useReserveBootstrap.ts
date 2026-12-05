@@ -62,6 +62,7 @@ function getRpcCacheStorage(): ViemFallbackStorage {
 export function createReserveFallbackClient() {
   return createViemFallbackClient(getRpcCacheStorage(), {
     chainIds: [CELO_CHAIN_ID, XDC_CHAIN_ID],
+    rank: false,
   })
 }
 
