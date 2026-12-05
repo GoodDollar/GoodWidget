@@ -135,6 +135,7 @@ export function createThemeValues(
       backgroundOverlay: color.overlay,
 
       color: color.text,
+      textColor: color.text,
       colorHover: color.text,
       colorPress: color.textSecondary,
       colorFocus: color.text,
@@ -143,6 +144,7 @@ export function createThemeValues(
       colorSoft: color.textSoft,
       // Dim text — below secondary; for tertiary/helper labels
       colorDim: color.textDim,
+      secondaryColor: color.textSecondary,
 
       borderColor: color.border,
       borderColorHover: color.primary,
@@ -167,6 +169,7 @@ export function createThemeValues(
       backgroundOverlay: color.overlay,
 
       color: color.textDark,
+      textColor: color.textDark,
       colorHover: color.textDark,
       colorPress: color.textSecondaryDark,
       colorFocus: color.textDark,
@@ -175,6 +178,7 @@ export function createThemeValues(
       colorSoft: color.textSoftDark ?? color.textSoft,
       // Dim text — below secondary; for tertiary/helper labels
       colorDim: color.textDimDark ?? color.textDim,
+      secondaryColor: color.textSecondaryDark,
 
       borderColor: color.borderDark,
       borderColorHover: color.primary,

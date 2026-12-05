@@ -26,7 +26,7 @@ const TokenAmountText = createComponent(TamaguiText, {
   name: 'TokenAmountText',
   fontFamily: '$body',
   fontWeight: '700',
-  color: '$text',
+  color: '$color',
 
   variants: {
     size: {
