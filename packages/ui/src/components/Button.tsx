@@ -23,7 +23,8 @@ import { createComponent } from '../createComponent'
  * Override per-instance with explicit borderRadius prop if needed.
  */
 export const ButtonFrame = createComponent(Stack, {
-  name: 'ButtonFrame',
+  name: 'Button',
+  registerOnly: true,
   tag: 'button',
   role: 'button',
   flexDirection: 'row',
@@ -175,12 +176,12 @@ export const ButtonText = styled(TamaguiText, {
   fontFamily: '$body',
   fontSize: '$3',
   fontWeight: '600',
-  color: '$textColor',
+  color: '$color',
   userSelect: 'none',
 
   variants: {
     variant: {
-      primary: { color: '$textColor' },
+      primary: { color: '$color' },
       secondary: { color: '$color' },
       outline: { color: '$color' },
       ghost: { color: '$color' },
