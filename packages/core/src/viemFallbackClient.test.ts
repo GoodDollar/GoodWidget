@@ -256,3 +256,103 @@ test('skips malformed Chainlist rows instead of discarding the payload', async (
     'https://string-form.example',
   ])
 })
+
+test('adopted client construction: reserve client tracks Celo and XDC chains with caller-first ordering', async () => {
+  const celoChainId = 42220
+  const xdcChainId = 50
+  const client = createViemFallbackClient(createStorage(), {
+    chainIds: [celoChainId, xdcChainId],
+    rank: false,
+    fetch: async () =>
+      new Response(
+        JSON.stringify([
+          { chainId: celoChainId, rpc: ['https://celo-discovered.example'] },
+          { chainId: xdcChainId, rpc: ['http://xdc-insecure.example', 'https://xdc-discovered.example'] },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  })
+
+  await client.ready
+
+  const celoChain = { ...createChain(['https://forno.celo.org']), id: celoChainId }
+  const xdcChain = { ...createChain(['https://rpc.ankr.com/xdc']), id: xdcChainId }
+
+  const celoUrls = await client.getRpcUrls(celoChain)
+  const xdcUrls = await client.getRpcUrls(xdcChain, ['http://localhost:8545'])
+
+  assert.deepEqual(celoUrls, ['https://forno.celo.org', 'https://celo-discovered.example'])
+  // Valid http:// caller overrides stay primary while insecure http:// discovered entries stay filtered.
+  assert.deepEqual(xdcUrls, [
+    'http://localhost:8545',
+    'https://rpc.ankr.com/xdc',
+    'https://xdc-discovered.example',
+  ])
+})
+
+test('adopted client construction: streaming client tracks Celo and Base with caller-first fallback ordering', async () => {
+  const baseChainId = 8453
+  const celoChainId = 42220
+  const client = createViemFallbackClient(createStorage(), {
+    chainIds: [celoChainId, baseChainId],
+    fetch: async () =>
+      new Response(
+        JSON.stringify([
+          { chainId: baseChainId, rpc: ['https://base-discovered.example'] },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  })
+
+  await client.ready
+
+  const baseChain = { ...createChain(['https://mainnet.base.org']), id: baseChainId }
+  const baseUrls = await client.getRpcUrls(baseChain, ['https://caller-override.example'])
+
+  assert.deepEqual(baseUrls, [
+    'https://caller-override.example',
+    'https://mainnet.base.org',
+    'https://base-discovered.example',
+  ])
+})
+
+test('adopted client construction: staking migration client tracks Fuse chain', async () => {
+  const fuseChainId = 122
+  const client = createViemFallbackClient(createStorage(), {
+    chainIds: [fuseChainId],
+    fetch: async () =>
+      new Response(
+        JSON.stringify([
+          { chainId: fuseChainId, rpc: ['https://fuse-discovered.example'] },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  })
+
+  await client.ready
+
+  const fuseChain = { ...createChain(['https://rpc.fuse.io']), id: fuseChainId }
+  const fuseUrls = await client.getRpcUrls(fuseChain)
+
+  assert.deepEqual(fuseUrls, ['https://rpc.fuse.io', 'https://fuse-discovered.example'])
+})
+
+test('adopted client construction: custodial Storybook fixture tracks multi-chain set', async () => {
+  const chainIds = [42220, 122, 50, 8453]
+  const client = createViemFallbackClient(createStorage(), {
+    chainIds,
+    fetch: async () =>
+      new Response(
+        JSON.stringify(chainIds.map((id) => ({ chainId: id, rpc: [`https://chain-${id}.example`] }))),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+  })
+
+  await client.ready
+
+  for (const id of chainIds) {
+    const chain = { ...createChain([]), id }
+    const urls = await client.getRpcUrls(chain)
+    assert.deepEqual(urls, [`https://chain-${id}.example`])
+  }
+})
