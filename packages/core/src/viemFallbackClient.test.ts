@@ -279,12 +279,12 @@ test('adopted client construction: reserve client tracks Celo and XDC chains wit
   const xdcChain = { ...createChain(['https://rpc.ankr.com/xdc']), id: xdcChainId }
 
   const celoUrls = await client.getRpcUrls(celoChain)
-  const xdcUrls = await client.getRpcUrls(xdcChain, ['http://localhost:8545'])
+  const xdcUrls = await client.getRpcUrls(xdcChain, ['HTTP://localhost:8545'])
 
   assert.deepEqual(celoUrls, ['https://forno.celo.org', 'https://celo-discovered.example'])
-  // Valid http:// caller overrides stay primary while insecure http:// discovered entries stay filtered.
+  // Valid http:// caller overrides stay primary (case-insensitive scheme) while insecure http:// discovered entries stay filtered.
   assert.deepEqual(xdcUrls, [
-    'http://localhost:8545',
+    'HTTP://localhost:8545',
     'https://rpc.ankr.com/xdc',
     'https://xdc-discovered.example',
   ])
