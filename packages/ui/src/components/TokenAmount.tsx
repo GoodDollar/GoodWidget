@@ -37,7 +37,7 @@ const TokenAmountText = createComponent(TamaguiText, {
     },
     variant: {
       secondary: {
-        color: '$placeholderColor',
+        color: '$secondaryColor',
         fontWeight: 500,
       },
     },
