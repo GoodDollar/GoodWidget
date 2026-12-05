@@ -78,6 +78,7 @@ function getRpcCacheStorage(): ViemFallbackStorage {
 export function createCitizenClaimFallbackClient() {
   return createViemFallbackClient(getRpcCacheStorage(), {
     chainIds: [...SUPPORTED_CHAINS],
+    rank: false,
   })
 }
 
