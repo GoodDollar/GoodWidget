@@ -22,9 +22,7 @@ import { createComponent } from '../createComponent'
  * Default radius uses $full (pill) to match GoodWalletV2 brand language.
  * Override per-instance with explicit borderRadius prop if needed.
  */
-export const ButtonFrame = createComponent(Stack, {
-  name: 'Button',
-  registerOnly: true,
+const buttonFrameStyles = {
   tag: 'button',
   role: 'button',
   flexDirection: 'row',
@@ -169,6 +167,17 @@ export const ButtonFrame = createComponent(Stack, {
     variant: 'primary',
     size: 'md',
   },
+} as const
+
+// Ambient-theme frame (omits `name: 'Button'` from styled() so non-primary
+// variants without an explicit theme prop inherit the enclosing light/dark/Card
+// theme instead of light_Button's white-on-primary palette).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const AmbientButtonFrame = styled(Stack, buttonFrameStyles as any) as any
+
+export const ButtonFrame = createComponent(Stack, {
+  name: 'Button',
+  ...buttonFrameStyles,
 })
 
 export const ButtonText = styled(TamaguiText, {
@@ -223,15 +232,26 @@ export interface ButtonProps {
  * The `Button` component theme is only bound to primary buttons, preventing
  * non-primary buttons from resolving to primary-button white in Light theme.
  */
-export function Button({ variant = 'primary', children, ...props }: ButtonProps) {
-  const isPrimary = variant === 'primary'
+export function Button({ variant = 'primary', className, children, ...props }: ButtonProps) {
+  // Primary buttons and buttons with an explicit contextual `theme` prop
+  // (e.g. OnboardingSuccessCardSecondary_Button) use ButtonFrame so Tamagui
+  // resolves the `_Button` sub-theme. All other non-primary variants stay on
+  // the ambient theme while preserving the `.is_Button` DOM marker.
+  const useButtonSubTheme = variant === 'primary' || props.theme !== undefined
+  if (useButtonSubTheme) {
+    return (
+      <ButtonFrame variant={variant} className={className} {...props}>
+        {children}
+      </ButtonFrame>
+    )
+  }
+
+  const ambientClassName =
+    typeof className === 'string' && className.length > 0 ? `is_Button ${className}` : 'is_Button'
+
   return (
-    <ButtonFrame
-      theme={isPrimary ? 'Button' : undefined}
-      variant={variant}
-      {...props}
-    >
+    <AmbientButtonFrame variant={variant} className={ambientClassName} {...props}>
       {children}
-    </ButtonFrame>
+    </AmbientButtonFrame>
   )
 }
