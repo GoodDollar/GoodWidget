@@ -410,9 +410,11 @@ function dedupeRpcUrls(urls: string[]): string[] {
 function filterRpcUrls(urls: string[], allowedProtocols: readonly string[]): string[] {
   const deduped = new Set<string>()
   for (const url of urls) {
-    if (!allowedProtocols.some((protocol) => url.startsWith(protocol))) continue
-    if (url.includes('${')) continue
-    deduped.add(url)
+    const trimmed = url.trim()
+    const normalized = trimmed.toLowerCase()
+    if (!allowedProtocols.some((protocol) => normalized.startsWith(protocol))) continue
+    if (trimmed.includes('${')) continue
+    deduped.add(trimmed)
   }
   return [...deduped]
 }
