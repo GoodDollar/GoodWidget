@@ -1,6 +1,6 @@
 import React from 'react'
 import type { ReactNode } from 'react'
-import { styled, Stack, Text as TamaguiText } from 'tamagui'
+import { styled, Stack, Text as TamaguiText, Theme, useTheme } from 'tamagui'
 import { createComponent } from '../createComponent'
 
 /**
@@ -22,7 +22,8 @@ import { createComponent } from '../createComponent'
  * Default radius uses $full (pill) to match GoodWalletV2 brand language.
  * Override per-instance with explicit borderRadius prop if needed.
  */
-const buttonFrameStyles = {
+export const ButtonFrame = createComponent(Stack, {
+  name: 'Button',
   tag: 'button',
   role: 'button',
   flexDirection: 'row',
@@ -66,7 +67,7 @@ const buttonFrameStyles = {
       outline: {
         backgroundColor: '$backgroundTransparent',
         borderWidth: 1,
-        borderColor: '$color',
+        borderColor: '$borderColor',
       },
       // Transparent, no border — inherits $full pill radius; hover changes bg only.
       ghost: {
@@ -167,20 +168,23 @@ const buttonFrameStyles = {
     variant: 'primary',
     size: 'md',
   },
-} as const
-
-// Ambient-theme frame (omits `name: 'Button'` from styled() so non-primary
-// variants without an explicit theme prop inherit the enclosing light/dark/Card
-// theme instead of light_Button's white-on-primary palette).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const AmbientButtonFrame = styled(Stack, buttonFrameStyles as any) as any
-
-export const ButtonFrame = createComponent(Stack, {
-  name: 'Button',
-  ...buttonFrameStyles,
 })
 
-export const ButtonText = styled(TamaguiText, {
+const AmbientLabelColorContext = React.createContext<string | undefined>(undefined)
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withAmbientButtonColor(StyledLabel: any, displayName: string): any {
+  const LabelWithAmbientColor = React.forwardRef<unknown, Record<string, unknown>>(
+    function LabelWithAmbientColor({ color, ...props }, ref) {
+      const ambientColor = React.useContext(AmbientLabelColorContext)
+      return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
+    },
+  )
+  LabelWithAmbientColor.displayName = displayName
+  return LabelWithAmbientColor
+}
+
+const StyledButtonText = styled(TamaguiText, {
   name: 'ButtonText',
   fontFamily: '$body',
   fontSize: '$3',
@@ -201,8 +205,10 @@ export const ButtonText = styled(TamaguiText, {
   } as const,
 })
 
+export const ButtonText = withAmbientButtonColor(StyledButtonText, 'ButtonText')
+
 /** Pill label text — uppercase 11px, tracking wide */
-export const PillText = styled(TamaguiText, {
+const StyledPillText = styled(TamaguiText, {
   name: 'PillText',
   fontFamily: '$body',
   fontSize: 11,
@@ -212,6 +218,8 @@ export const PillText = styled(TamaguiText, {
   color: '$color',
   userSelect: 'none',
 })
+
+export const PillText = withAmbientButtonColor(StyledPillText, 'PillText')
 
 export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'pill' | 'text' | 'list'
@@ -227,31 +235,32 @@ export interface ButtonProps {
 /**
  * The light_Button / dark_Button component theme sets `color: white` for
  * primary buttons rendered on the brand-colored background. Non-primary
- * variants (secondary, outline, ghost, text, list) use transparent or no
- * background, so they render with the ambient theme's text color.
- * The `Button` component theme is only bound to primary buttons, preventing
- * non-primary buttons from resolving to primary-button white in Light theme.
+ * variants (secondary, outline, ghost, text, list) keep the single
+ * `ButtonFrame` (`name: 'Button'`) so DOM identity, focus, `.is_Button`,
+ * and `light_Button`/`dark_Button` frame overrides are preserved, while
+ * ambient children (without an explicit `theme` prop) receive the enclosing
+ * readable text color via context + `Theme reset`.
  */
-export function Button({ variant = 'primary', className, children, ...props }: ButtonProps) {
-  // Primary buttons and buttons with an explicit contextual `theme` prop
-  // (e.g. OnboardingSuccessCardSecondary_Button) use ButtonFrame so Tamagui
-  // resolves the `_Button` sub-theme. All other non-primary variants stay on
-  // the ambient theme while preserving the `.is_Button` DOM marker.
-  const useButtonSubTheme = variant === 'primary' || props.theme !== undefined
-  if (useButtonSubTheme) {
-    return (
-      <ButtonFrame variant={variant} className={className} {...props}>
-        {children}
-      </ButtonFrame>
-    )
-  }
-
-  const ambientClassName =
-    typeof className === 'string' && className.length > 0 ? `is_Button ${className}` : 'is_Button'
+export function Button({ variant = 'primary', children, ...props }: ButtonProps) {
+  const ambientTheme = useTheme()
+  const useAmbientChildren = variant !== 'primary' && props.theme === undefined
+  const ambientColor =
+    useAmbientChildren &&
+    ambientTheme?.color &&
+    typeof ambientTheme.color === 'object' &&
+    'val' in ambientTheme.color
+      ? String(ambientTheme.color.val)
+      : undefined
 
   return (
-    <AmbientButtonFrame variant={variant} className={ambientClassName} {...props}>
-      {children}
-    </AmbientButtonFrame>
+    <ButtonFrame variant={variant} {...props}>
+      {useAmbientChildren ? (
+        <AmbientLabelColorContext.Provider value={ambientColor}>
+          <Theme reset>{children}</Theme>
+        </AmbientLabelColorContext.Provider>
+      ) : (
+        children
+      )}
+    </ButtonFrame>
   )
 }
