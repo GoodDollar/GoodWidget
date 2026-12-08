@@ -174,14 +174,23 @@ const AmbientLabelColorContext = React.createContext<string | undefined>(undefin
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function withAmbientButtonColor(StyledLabel: any, displayName: string): any {
-  const LabelWithAmbientColor = React.forwardRef<unknown, Record<string, unknown>>(
-    function LabelWithAmbientColor({ color, ...props }, ref) {
-      const ambientColor = React.useContext(AmbientLabelColorContext)
-      return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
-    },
-  )
-  LabelWithAmbientColor.displayName = displayName
-  return LabelWithAmbientColor
+  const component =
+    typeof StyledLabel.styleable === 'function'
+      ? StyledLabel.styleable(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ({ color, ...props }: Record<string, any>, ref: React.Ref<unknown>) => {
+            const ambientColor = React.useContext(AmbientLabelColorContext)
+            return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
+          },
+        )
+      : React.forwardRef<unknown, Record<string, unknown>>(
+          function LabelWithAmbientColor({ color, ...props }, ref) {
+            const ambientColor = React.useContext(AmbientLabelColorContext)
+            return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
+          },
+        )
+  component.displayName = displayName
+  return component
 }
 
 const StyledButtonText = styled(TamaguiText, {
@@ -234,8 +243,8 @@ export interface ButtonProps {
 
 /**
  * The light_Button / dark_Button component theme sets `color: white` for
- * primary buttons rendered on the brand-colored background. Non-primary
- * variants (secondary, outline, ghost, text, list) keep the single
+ * primary and filled pill buttons rendered on colored backgrounds. Transparent
+ * non-primary variants (secondary, outline, ghost, text, list) keep the single
  * `ButtonFrame` (`name: 'Button'`) so DOM identity, focus, `.is_Button`,
  * and `light_Button`/`dark_Button` frame overrides are preserved, while
  * ambient children (without an explicit `theme` prop) receive the enclosing
@@ -243,7 +252,8 @@ export interface ButtonProps {
  */
 export function Button({ variant = 'primary', children, ...props }: ButtonProps) {
   const ambientTheme = useTheme()
-  const useAmbientChildren = variant !== 'primary' && props.theme === undefined
+  const useAmbientChildren =
+    variant !== 'primary' && variant !== 'pill' && props.theme === undefined
   const ambientColor =
     useAmbientChildren &&
     ambientTheme?.color &&
