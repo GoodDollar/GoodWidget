@@ -11,11 +11,12 @@ const BUYER = '0x0000000000000000000000000000000000000022' as Address
 const VAULT = '0x0000000000000000000000000000000000000033' as Address
 const DEPOSITS = '0x0000000000000000000000000000000000000044' as Address
 
-function celoClient(totalDeposited = 1n): PublicClient {
+function celoClient(totalDeposited = 1n, minFirstDepositUsd = 10n ** 18n): PublicClient {
   return {
     readContract: async ({ functionName, args }: { functionName: string; args?: bigint[] }) => {
       if (functionName === 'totalDepositedGd') return totalDeposited
       if (functionName === 'gdUsdPerToken') return args![0]
+      if (functionName === 'minFirstDepositUsd') return minFirstDepositUsd
       return 10n ** 18n
     },
   } as unknown as PublicClient
@@ -55,6 +56,9 @@ test('repeat payer switching to a zero-balance buyer restores the deposit minimu
   expect((await fetchVaultPaymentMinimums(celoClient(0n), VAULT, PAYER, 1n)).minDepositUsd).toBe(
     '1.00',
   )
+  expect(
+    (await fetchVaultPaymentMinimums(celoClient(1n, 0n), VAULT, PAYER, 0n)).firstDepositUsd,
+  ).toBe('1.00')
 })
 
 test('zero-balance buyer rejects sub-dollar principal but accepts exactly one dollar', async () => {
@@ -74,6 +78,19 @@ test('zero-balance buyer rejects sub-dollar principal but accepts exactly one do
   await expect(
     validateVaultPaymentAmounts({ ...params, depositAmount: '1.01' }),
   ).resolves.toBeUndefined()
+})
+
+test('zero-balance buyer minimum remains $1 when the vault threshold is zero', async () => {
+  await expect(
+    validateVaultPaymentAmounts({
+      publicClient: celoClient(1n, 0n),
+      vault: VAULT,
+      payer: PAYER,
+      buyerBalance: 0n,
+      depositAmount: '0.50',
+      streamAmount: '0',
+    }),
+  ).rejects.toThrow('First deposit must be at least')
 })
 
 test('smallest positive stored balance permits a top-up, but zero at submit rejects it', async () => {
@@ -140,7 +157,7 @@ test.describe('buyer minimum real adapter', () => {
     )
     const root = page.getByTestId('AiCreditsWidget-buyer-minimums')
     await expect(root).toBeVisible()
-    await root.getByText('Buy Credits', { exact: true }).click()
+    await root.getByText('Buy Credits', { exact: true }).first().click()
     await expect(root.getByRole('button', { name: 'Buy AI Credits', exact: true })).toBeEnabled()
   })
 

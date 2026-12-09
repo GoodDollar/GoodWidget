@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Address, PublicClient } from 'viem'
 import type { AiCreditsChainClient } from './chainClient'
 import { fetchVaultPaymentMinimums, type VaultPaymentMinimums } from './vaultMinimums'
@@ -14,12 +14,14 @@ type MinimumsRequest = {
 
 type MinimumsResult = MinimumsRequest & {
   revision: number
+  identityGeneration: number
   minimums: VaultPaymentMinimums | null
   minimumError: string | null
 }
 
 type BalanceResult = MinimumsRequest & {
   revision: number
+  identityGeneration: number
   buyerBalance: bigint | null
   balanceError: string | null
 }
@@ -30,12 +32,37 @@ export function usePaymentMinimums(request: MinimumsRequest) {
   const [revision, setRevision] = useState(0)
   const [minimumsResult, setMinimumsResult] = useState<MinimumsResult | null>(null)
   const [balanceResult, setBalanceResult] = useState<BalanceResult | null>(null)
+  const identityRef = useRef<MinimumsRequest | null>(null)
+  const identityGenerationRef = useRef(0)
+  const previousIdentity = identityRef.current
+  if (
+    !previousIdentity ||
+    previousIdentity.payer !== payer ||
+    previousIdentity.buyer !== buyer ||
+    previousIdentity.chainClient !== chainClient ||
+    previousIdentity.publicClient !== publicClient ||
+    previousIdentity.vault !== vault ||
+    previousIdentity.skipValidation !== skipValidation
+  ) {
+    identityGenerationRef.current += 1
+    identityRef.current = { payer, buyer, chainClient, publicClient, vault, skipValidation }
+  }
+  const identityGeneration = identityGenerationRef.current
   const refresh = useCallback(() => setRevision((previous) => previous + 1), [])
 
   useEffect(() => {
     if (!payer || !buyer) return
     let cancelled = false
-    const identity = { payer, buyer, chainClient, publicClient, vault, skipValidation, revision }
+    const identity = {
+      payer,
+      buyer,
+      chainClient,
+      publicClient,
+      vault,
+      skipValidation,
+      revision,
+      identityGeneration,
+    }
     void Promise.resolve(
       skipValidation
         ? Promise.resolve({ firstDepositUsd: '1.00', minDepositUsd: '1.00', minStreamUsd: '1.00' })
@@ -73,7 +100,7 @@ export function usePaymentMinimums(request: MinimumsRequest) {
     return () => {
       cancelled = true
     }
-  }, [payer, buyer, chainClient, publicClient, vault, skipValidation, revision])
+  }, [payer, buyer, chainClient, publicClient, vault, skipValidation, revision, identityGeneration])
 
   const minimumsCurrent =
     minimumsResult &&
@@ -83,7 +110,8 @@ export function usePaymentMinimums(request: MinimumsRequest) {
     minimumsResult.publicClient === publicClient &&
     minimumsResult.vault === vault &&
     minimumsResult.skipValidation === skipValidation &&
-    minimumsResult.revision === revision
+    minimumsResult.revision === revision &&
+    minimumsResult.identityGeneration === identityGeneration
       ? minimumsResult
       : null
   const balanceCurrent =
@@ -94,7 +122,8 @@ export function usePaymentMinimums(request: MinimumsRequest) {
     balanceResult.publicClient === publicClient &&
     balanceResult.vault === vault &&
     balanceResult.skipValidation === skipValidation &&
-    balanceResult.revision === revision
+    balanceResult.revision === revision &&
+    balanceResult.identityGeneration === identityGeneration
       ? balanceResult
       : null
 

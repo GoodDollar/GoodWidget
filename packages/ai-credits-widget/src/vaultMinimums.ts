@@ -10,6 +10,7 @@ import type { AiCreditsQuote } from './widgetRuntimeContract'
 import { parseAbi, type Address, type PublicClient } from 'viem'
 
 const ONE_G_WEI = 10n ** 18n
+const ONE_USD_18 = 10n ** 18n
 
 const VAULT_MINIMUMS_ABI = parseAbi([
   'function minFirstDepositUsd() view returns (uint256)',
@@ -181,7 +182,8 @@ export async function fetchVaultPaymentMinimums(
     }),
   ])
 
-  let minDepositUsd: string | null = formatUsd18(minFirstDepositUsd)
+  const effectiveFirstDepositUsd = minFirstDepositUsd > ONE_USD_18 ? minFirstDepositUsd : ONE_USD_18
+  let minDepositUsd: string | null = formatUsd18(effectiveFirstDepositUsd)
   if (payer) {
     const totalDeposited = await publicClient.readContract({
       address: vault,
@@ -195,7 +197,7 @@ export async function fetchVaultPaymentMinimums(
   }
 
   return {
-    firstDepositUsd: formatUsd18(minFirstDepositUsd),
+    firstDepositUsd: formatUsd18(effectiveFirstDepositUsd),
     minDepositUsd,
     minStreamUsd: formatUsd18(minMonthlyStreamUsd),
   }
@@ -257,14 +259,20 @@ export async function validateVaultPaymentAmounts(params: {
   if (hasDeposit && (totalDeposited === 0n || params.buyerBalance === 0n)) {
     const depositWei = gToWei(params.depositAmount)
     const depositUsd = await readGdUsd18(params.publicClient, params.vault, depositWei)
-    if (depositUsd < minFirstDepositUsd) {
+    const effectiveFirstDepositUsd =
+      params.buyerBalance === 0n
+        ? minFirstDepositUsd > ONE_USD_18
+          ? minFirstDepositUsd
+          : ONE_USD_18
+        : minFirstDepositUsd
+    if (depositUsd < effectiveFirstDepositUsd) {
       const minWei = await minGdWeiForUsdThreshold(
         params.publicClient,
         params.vault,
-        minFirstDepositUsd,
+        effectiveFirstDepositUsd,
       )
       throw new Error(
-        `First deposit must be at least ${formatMinGDisplay(minWei)} G$ (about ${formatMinUsdDisplay(formatUsd18(minFirstDepositUsd))} at the current G$ price)`,
+        `First deposit must be at least ${formatMinGDisplay(minWei)} G$ (about ${formatMinUsdDisplay(formatUsd18(effectiveFirstDepositUsd))} at the current G$ price)`,
       )
     }
   }
