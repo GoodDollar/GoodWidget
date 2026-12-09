@@ -312,7 +312,9 @@ export function AmountPicker({
       <YStack gap="$1">
         <XStack justifyContent="space-between" alignItems="center">
           <Text variant="label">One-time Deposit (G$)</Text>
-          <BonusLabel label={depositBonusLabel} active={isGoodIdVerified} />
+          {depositBonusPercent > 0 && (
+            <BonusLabel label={depositBonusLabel} active={isGoodIdVerified} />
+          )}
         </XStack>
         <Input
           value={depositAmount}
@@ -341,7 +343,9 @@ export function AmountPicker({
           <Text variant="label">
             {isStreamUpdateFlow ? 'Update Monthly Stream (G$)' : 'Monthly Stream (G$)'}
           </Text>
-          <BonusLabel label={streamBonusLabel} active={isGoodIdVerified} />
+          {streamBonusPercent > 0 && (
+            <BonusLabel label={streamBonusLabel} active={isGoodIdVerified} />
+          )}
         </XStack>
         <Input
           value={streamAmount}
@@ -379,27 +383,29 @@ export function AmountPicker({
             </Text>
           </XStack>
 
-          <XStack justifyContent="space-between" alignItems="center" gap="$2">
-            <Text fontSize="$1" flexShrink={0}>
-              Bonuses
-            </Text>
-            <BonusSummaryValue
-              quote={quote}
-              gdUsdPerToken={gdUsdPerToken}
-              isGoodIdVerified={isGoodIdVerified}
-              depositBonusPercent={depositBonusPercent}
-              streamBonusPercent={streamBonusPercent}
-              isVerifyingGoodId={isVerifyingGoodId}
-              onVerifyGoodId={async () => {
-                setIsVerifyingGoodId(true)
-                try {
-                  await onVerifyGoodId()
-                } finally {
-                  setIsVerifyingGoodId(false)
-                }
-              }}
-            />
-          </XStack>
+          {(depositBonusPercent > 0 || streamBonusPercent > 0) && (
+            <XStack justifyContent="space-between" alignItems="center" gap="$2">
+              <Text fontSize="$1" flexShrink={0}>
+                Bonuses
+              </Text>
+              <BonusSummaryValue
+                quote={quote}
+                gdUsdPerToken={gdUsdPerToken}
+                isGoodIdVerified={isGoodIdVerified}
+                depositBonusPercent={depositBonusPercent}
+                streamBonusPercent={streamBonusPercent}
+                isVerifyingGoodId={isVerifyingGoodId}
+                onVerifyGoodId={async () => {
+                  setIsVerifyingGoodId(true)
+                  try {
+                    await onVerifyGoodId()
+                  } finally {
+                    setIsVerifyingGoodId(false)
+                  }
+                }}
+              />
+            </XStack>
+          )}
         </>
       )}
 
