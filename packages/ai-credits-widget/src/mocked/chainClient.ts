@@ -37,6 +37,7 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
   private operatorAccepted: boolean
   private readonly gdUsdPerToken: number
   private readonly goodIdVerified: boolean
+  private readonly buyerBalances: Record<string, bigint>
   private readonly onChainBalance: AiCreditsOnChainBalance | null
 
   constructor(
@@ -44,6 +45,7 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
       operatorAccepted?: boolean
       gdUsdPerToken?: number
       goodIdVerified?: boolean
+      buyerBalances?: Record<string, bigint>
       /** Balance the deposits contract reports; `null` makes the read fail, as a Base RPC outage would. */
       onChainBalance?: AiCreditsOnChainBalance | null
     } = {},
@@ -51,9 +53,26 @@ export class MockAiCreditsChainClient implements AiCreditsChainClient {
     this.operatorAccepted = options.operatorAccepted ?? false
     this.gdUsdPerToken = options.gdUsdPerToken ?? 0.0015
     this.goodIdVerified = options.goodIdVerified ?? false
+    this.buyerBalances = Object.fromEntries(
+      Object.entries(options.buyerBalances ?? {}).map(([buyer, balance]) => [
+        normalizeAddress(buyer),
+        balance,
+      ]),
+    )
     // `undefined` means "not configured" (empty account); an explicit `null` means "read fails".
     this.onChainBalance =
       options.onChainBalance === undefined ? EMPTY_ON_CHAIN_BALANCE : options.onChainBalance
+  }
+
+  async getBuyerStoredBalance(buyer: string): Promise<bigint> {
+    if (this.onChainBalance === null) {
+      throw new Error('Mock buyer balance read failed')
+    }
+    const normalizedBuyer = normalizeAddress(buyer)
+    if (normalizedBuyer in this.buyerBalances) {
+      return this.buyerBalances[normalizedBuyer]!
+    }
+    return BigInt(this.onChainBalance.availableUsd) + BigInt(this.onChainBalance.lockedUsd)
   }
 
   async isGoodIdVerified(): Promise<boolean> {

@@ -1,5 +1,8 @@
 import { parseAbi, type Address, type Chain, type PublicClient } from 'viem'
-import { createViemFallbackClient, type ViemFallbackStorage } from '@goodwidget/core'
+import {
+  createViemFallbackClient,
+  type ViemFallbackStorage,
+} from '@goodwidget/core/viemFallbackClient'
 import type {
   AiCreditsOnChainBalance,
   AiCreditsQuote,
@@ -39,6 +42,7 @@ const BASE_CHAIN: Chain = {
 const CELO_VAULT_ABI = parseAbi(['function gdUsdPerToken(uint128 amount) view returns (uint256)'])
 
 const DEPOSITS_ABI = parseAbi([
+  'function buyers(address buyer) view returns (uint256 balance, uint256 reserved, uint256 lastActivityAt, uint256 firstChannelAt, address operator, uint256 operatorNonce)',
   'function getOperator(address signer) view returns (address)',
   'function getOperatorNonce(address signer) view returns (uint256)',
   // Verified AntseedDeposits ABI (Base): available and reserved are USDC (6 decimals), i.e. micro-USD.
@@ -110,6 +114,8 @@ export interface AiCreditsChainClient {
     operatorStatus?: SignerOperatorStatus,
   ): Promise<OperatorConsentPayloadResponse>
   getWithdrawableUsd(signer: string): Promise<string>
+  /** Reads the stored balance used by AntseedDeposits to enforce its deposit minimum. */
+  getBuyerStoredBalance(buyer: string): Promise<bigint>
   /** Reads the signer's available and channel-locked balance from AntseedDeposits; rejects when the read fails. */
   getOnChainBalance(signer: string): Promise<AiCreditsOnChainBalance>
   getRemainingCredits?(signer: string): Promise<AiCreditsRemainingCredits>
@@ -176,6 +182,18 @@ export class ProductionAiCreditsChainClient implements AiCreditsChainClient {
       args: [10n ** 18n],
     })
     return Number(usd18) / 1e18
+  }
+
+  async getBuyerStoredBalance(buyer: string): Promise<bigint> {
+    const [balance] = await (
+      await this.baseClient
+    ).readContract({
+      address: this.depositsAddress,
+      abi: DEPOSITS_ABI,
+      functionName: 'buyers',
+      args: [normalizeAddress(buyer) as Address],
+    })
+    return balance
   }
 
   async buildQuote(depositG: string, streamG: string): Promise<AiCreditsQuote> {
