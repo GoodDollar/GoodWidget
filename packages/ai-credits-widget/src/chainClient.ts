@@ -1,5 +1,8 @@
 import { parseAbi, type Address, type Chain, type PublicClient } from 'viem'
-import { createViemFallbackClient, type ViemFallbackStorage } from '@goodwidget/core'
+import {
+  createViemFallbackClient,
+  type ViemFallbackStorage,
+} from '@goodwidget/core/viemFallbackClient'
 import type {
   AiCreditsOnChainBalance,
   AiCreditsQuote,
