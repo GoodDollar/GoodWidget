@@ -12,6 +12,8 @@ import {
   YStack,
 } from '@goodwidget/ui'
 
+import { DEPOSIT_BONUS_PERCENT, STREAM_BONUS_PERCENT } from '../../quoteMath'
+
 /** YouTube id for the getting-started walkthrough. */
 const VIDEO_ID = 'Anb2GkLqs24'
 
@@ -37,40 +39,57 @@ interface SummaryStep {
   description: string
 }
 
-const QUICK_SUMMARY_STEPS: SummaryStep[] = [
-  {
-    index: 1,
-    title: 'Get G$ and connect your wallet',
-    tabLabel: 'Set Up',
-    description:
-      'Any wallet holding G$ works. If your wallet is GoodDollar-verified, the bonus is applied automatically.',
-  },
-  {
-    index: 2,
-    title: 'Complete one-time setup',
-    tabLabel: 'Set Up',
-    description:
-      'Set up your Signer Key and complete the required authorization. Set up how you’ll use your credits with Antseed Desktop or API Setup for advanced users.',
-  },
-  {
-    index: 3,
-    title: 'Buy or stream credits',
-    tabLabel: 'Buy Credits',
-    description:
-      'Deposit once (+10% if verified) or subscribe continuously (+20% if verified), then confirm.',
-  },
-  {
-    index: 4,
-    title: 'Manage and track',
-    tabLabel: 'Manage History',
-    description:
-      'Check your Signer Key and balance under Manage, and view or export your credit history under History.',
-  },
-]
+function buildQuickSummarySteps(
+  depositBonusPercent: number,
+  streamBonusPercent: number,
+): SummaryStep[] {
+  const depositCopy =
+    depositBonusPercent > 0
+      ? `Deposit once (+${depositBonusPercent}% if verified)`
+      : 'Deposit once'
+  const streamCopy =
+    streamBonusPercent > 0
+      ? `subscribe continuously (+${streamBonusPercent}% if verified)`
+      : 'subscribe continuously'
+
+  return [
+    {
+      index: 1,
+      title: 'Get G$ and connect your wallet',
+      tabLabel: 'Set Up',
+      description:
+        'Any wallet holding G$ works. If your wallet is GoodDollar-verified, the bonus is applied automatically.',
+    },
+    {
+      index: 2,
+      title: 'Complete one-time setup',
+      tabLabel: 'Set Up',
+      description:
+        'Set up your Signer Key and complete the required authorization. Set up how you’ll use your credits with Antseed Desktop or API Setup for advanced users.',
+    },
+    {
+      index: 3,
+      title: 'Buy or stream credits',
+      tabLabel: 'Buy Credits',
+      description: `${depositCopy} or ${streamCopy}, then confirm.`,
+    },
+    {
+      index: 4,
+      title: 'Manage and track',
+      tabLabel: 'Manage History',
+      description:
+        'Check your Signer Key and balance under Manage, and view or export your credit history under History.',
+    },
+  ]
+}
 
 interface HowToUseViewProps {
   /** Callback to return to the normal buy view. */
   onBack: () => void
+  /** Bonus applied to one-time deposits, in percent. */
+  depositBonusPercent?: number
+  /** Bonus applied to monthly streams, in percent. */
+  streamBonusPercent?: number
 }
 
 /**
@@ -78,7 +97,12 @@ interface HowToUseViewProps {
  * Provides a video card, a link to the full written guide, and a quick summary
  * of the four-step end-to-end flow.
  */
-export function HowToUseView({ onBack }: HowToUseViewProps) {
+export function HowToUseView({
+  onBack,
+  depositBonusPercent = DEPOSIT_BONUS_PERCENT,
+  streamBonusPercent = STREAM_BONUS_PERCENT,
+}: HowToUseViewProps) {
+  const quickSummarySteps = buildQuickSummarySteps(depositBonusPercent, streamBonusPercent)
   return (
     <YStack gap="$4">
       {/* Back navigation */}
@@ -125,7 +149,7 @@ export function HowToUseView({ onBack }: HowToUseViewProps) {
         </Text>
 
         <YStack gap="$4">
-          {QUICK_SUMMARY_STEPS.map((step) => (
+          {quickSummarySteps.map((step) => (
             <XStack key={step.index} gap="$3" alignItems="flex-start">
               {/* Step number circle */}
               <YStack

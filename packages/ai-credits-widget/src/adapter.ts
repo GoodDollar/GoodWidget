@@ -488,6 +488,7 @@ export function useAiCreditsAdapter({
   const deepLinkApplyInFlightRef = useRef(false)
   // Monotonic id of the newest account read; older reads that finish later are dropped.
   const latestAccountRequestIdRef = useRef(0)
+  const discountConfigRef = useRef(DEFAULT_DISCOUNT_CONFIG)
 
   const celoVault = vaultAddress ?? CELO_GD_ANTSEED_VAULT_FALLBACK
   // Promise, not a client: the fallback resolver may await a cached RPC list or
@@ -600,12 +601,46 @@ export function useAiCreditsAdapter({
     void readGoodIdVerification(address)
   }, [isConnected, address, readGoodIdVerification])
 
+  // Fetch bonus percentages immediately on mount/backend change so disconnected
+  // setup & FAQ views display the backend-configured rates before wallet connect.
+  useEffect(() => {
+    if (configurationError) return
+    let cancelled = false
+    void backendClient
+      .getDiscountConfig()
+      .then((discountConfig) => {
+        if (cancelled) return
+        discountConfigRef.current = discountConfig
+        setState((prev) => {
+          if (
+            prev.depositBonusPercent === discountConfig.depositBonusPercent &&
+            prev.streamBonusPercent === discountConfig.streamBonusPercent
+          ) {
+            return prev
+          }
+          return {
+            ...prev,
+            depositBonusPercent: discountConfig.depositBonusPercent,
+            streamBonusPercent: discountConfig.streamBonusPercent,
+          }
+        })
+      })
+      .catch(() => null)
+    return () => {
+      cancelled = true
+    }
+  }, [backendClient, configurationError])
+
   useEffect(() => {
     if (!isConnected || !address) {
       setState((prev) => {
         if (prev.status === 'connecting') return prev
         if (!prev.address && prev.status === 'disconnected' && prev.error === null) return prev
-        return { ...INITIAL_STATE }
+        return {
+          ...INITIAL_STATE,
+          depositBonusPercent: discountConfigRef.current.depositBonusPercent,
+          streamBonusPercent: discountConfigRef.current.streamBonusPercent,
+        }
       })
       return
     }
@@ -709,6 +744,9 @@ export function useAiCreditsAdapter({
         if (cancelled) return
 
         const gBalance = balanceRead
+        if (discountConfig) {
+          discountConfigRef.current = discountConfig
+        }
 
         const patch: Partial<AiCreditsWidgetAdapterState> = {
           address,
@@ -719,9 +757,9 @@ export function useAiCreditsAdapter({
           minDepositUsd: minimums?.minDepositUsd ?? null,
           minStreamUsd: minimums?.minStreamUsd ?? null,
           depositBonusPercent:
-            discountConfig?.depositBonusPercent ?? DEFAULT_DISCOUNT_CONFIG.depositBonusPercent,
+            discountConfig?.depositBonusPercent ?? discountConfigRef.current.depositBonusPercent,
           streamBonusPercent:
-            discountConfig?.streamBonusPercent ?? DEFAULT_DISCOUNT_CONFIG.streamBonusPercent,
+            discountConfig?.streamBonusPercent ?? discountConfigRef.current.streamBonusPercent,
         }
 
         // `deriveStatus` parks on 'connecting' while the balance is null, so an
@@ -1734,6 +1772,9 @@ export function useAiCreditsAdapter({
             .then((client) => readGBalance(client, currentState.address!))
             .catch(() => null),
         ])
+        if (discountConfig) {
+          discountConfigRef.current = discountConfig
+        }
 
         const accountPatch = account
           ? viewToStatePatch(account.view, account.enriched, INITIAL_STATE, {

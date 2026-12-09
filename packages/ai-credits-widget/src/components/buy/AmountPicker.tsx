@@ -282,7 +282,9 @@ export function AmountPicker({
       <YStack gap="$1">
         <XStack justifyContent="space-between" alignItems="center">
           <Text variant="label">One-time Deposit (G$)</Text>
-          <BonusLabel label={depositBonusLabel} active={isGoodIdVerified} />
+          {depositBonusPercent > 0 && (
+            <BonusLabel label={depositBonusLabel} active={isGoodIdVerified} />
+          )}
         </XStack>
         <Input
           value={depositAmount}
@@ -311,7 +313,9 @@ export function AmountPicker({
           <Text variant="label">
             {isStreamUpdateFlow ? 'Update Monthly Stream (G$)' : 'Monthly Stream (G$)'}
           </Text>
-          <BonusLabel label={streamBonusLabel} active={isGoodIdVerified} />
+          {streamBonusPercent > 0 && (
+            <BonusLabel label={streamBonusLabel} active={isGoodIdVerified} />
+          )}
         </XStack>
         <Input
           value={streamAmount}
