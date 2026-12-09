@@ -355,27 +355,29 @@ export function AmountPicker({
             </Text>
           </XStack>
 
-          <XStack justifyContent="space-between" alignItems="center" gap="$2">
-            <Text fontSize="$1" flexShrink={0}>
-              Bonuses
-            </Text>
-            <BonusSummaryValue
-              quote={quote}
-              gdUsdPerToken={gdUsdPerToken}
-              isGoodIdVerified={isGoodIdVerified}
-              depositBonusPercent={depositBonusPercent}
-              streamBonusPercent={streamBonusPercent}
-              isVerifyingGoodId={isVerifyingGoodId}
-              onVerifyGoodId={async () => {
-                setIsVerifyingGoodId(true)
-                try {
-                  await onVerifyGoodId()
-                } finally {
-                  setIsVerifyingGoodId(false)
-                }
-              }}
-            />
-          </XStack>
+          {(depositBonusPercent > 0 || streamBonusPercent > 0) && (
+            <XStack justifyContent="space-between" alignItems="center" gap="$2">
+              <Text fontSize="$1" flexShrink={0}>
+                Bonuses
+              </Text>
+              <BonusSummaryValue
+                quote={quote}
+                gdUsdPerToken={gdUsdPerToken}
+                isGoodIdVerified={isGoodIdVerified}
+                depositBonusPercent={depositBonusPercent}
+                streamBonusPercent={streamBonusPercent}
+                isVerifyingGoodId={isVerifyingGoodId}
+                onVerifyGoodId={async () => {
+                  setIsVerifyingGoodId(true)
+                  try {
+                    await onVerifyGoodId()
+                  } finally {
+                    setIsVerifyingGoodId(false)
+                  }
+                }}
+              />
+            </XStack>
+          )}
         </>
       )}
 

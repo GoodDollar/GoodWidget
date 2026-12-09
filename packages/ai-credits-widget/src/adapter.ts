@@ -488,6 +488,7 @@ export function useAiCreditsAdapter({
   const deepLinkApplyInFlightRef = useRef(false)
   // Monotonic id of the newest account read; older reads that finish later are dropped.
   const latestAccountRequestIdRef = useRef(0)
+  const latestDiscountConfigRequestIdRef = useRef(0)
   const discountConfigRef = useRef(DEFAULT_DISCOUNT_CONFIG)
 
   const celoVault = vaultAddress ?? CELO_GD_ANTSEED_VAULT_FALLBACK
@@ -606,10 +607,13 @@ export function useAiCreditsAdapter({
   useEffect(() => {
     if (configurationError) return
     let cancelled = false
+    const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
     void backendClient
       .getDiscountConfig()
       .then((discountConfig) => {
-        if (cancelled) return
+        if (cancelled || discountConfigRequestId !== latestDiscountConfigRequestIdRef.current) {
+          return
+        }
         discountConfigRef.current = discountConfig
         setState((prev) => {
           if (
@@ -716,6 +720,7 @@ export function useAiCreditsAdapter({
         : fetchVaultPaymentMinimums(publicClient, celoVault, address as Address).catch(() => null)
 
       const gdUsdPerTokenPromise = chainClient.fetchGdUsdPerToken().catch(() => null)
+      const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
       const discountConfigPromise = backendClient.getDiscountConfig().catch(() => null)
       const signersPromise = pendingDeepLink
         ? Promise.resolve(
@@ -744,8 +749,12 @@ export function useAiCreditsAdapter({
         if (cancelled) return
 
         const gBalance = balanceRead
-        if (discountConfig) {
-          discountConfigRef.current = discountConfig
+        const freshDiscountConfig =
+          discountConfig && discountConfigRequestId === latestDiscountConfigRequestIdRef.current
+            ? discountConfig
+            : null
+        if (freshDiscountConfig) {
+          discountConfigRef.current = freshDiscountConfig
         }
 
         const patch: Partial<AiCreditsWidgetAdapterState> = {
@@ -757,9 +766,11 @@ export function useAiCreditsAdapter({
           minDepositUsd: minimums?.minDepositUsd ?? null,
           minStreamUsd: minimums?.minStreamUsd ?? null,
           depositBonusPercent:
-            discountConfig?.depositBonusPercent ?? discountConfigRef.current.depositBonusPercent,
+            freshDiscountConfig?.depositBonusPercent ??
+            discountConfigRef.current.depositBonusPercent,
           streamBonusPercent:
-            discountConfig?.streamBonusPercent ?? discountConfigRef.current.streamBonusPercent,
+            freshDiscountConfig?.streamBonusPercent ??
+            discountConfigRef.current.streamBonusPercent,
         }
 
         // `deriveStatus` parks on 'connecting' while the balance is null, so an
@@ -1757,6 +1768,7 @@ export function useAiCreditsAdapter({
         const preferredSigner = currentState.signerPubKey
         const signerList = resolveSignerList(currentState.address, preferredSigner)
         const requestId = ++latestAccountRequestIdRef.current
+        const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
 
         // Each read stands alone: a failed credit read should not also discard a
         // G$ balance or discount config that came back fine, and vice versa.
@@ -1772,9 +1784,6 @@ export function useAiCreditsAdapter({
             .then((client) => readGBalance(client, currentState.address!))
             .catch(() => null),
         ])
-        if (discountConfig) {
-          discountConfigRef.current = discountConfig
-        }
 
         const accountPatch = account
           ? viewToStatePatch(account.view, account.enriched, INITIAL_STATE, {
@@ -1796,6 +1805,13 @@ export function useAiCreditsAdapter({
 
         // A newer refresh superseded this one, or the payer/signer changed while it ran.
         if (requestId !== latestAccountRequestIdRef.current) return
+        const freshDiscountConfig =
+          discountConfig && discountConfigRequestId === latestDiscountConfigRequestIdRef.current
+            ? discountConfig
+            : null
+        if (freshDiscountConfig) {
+          discountConfigRef.current = freshDiscountConfig
+        }
         const refreshedAddress = currentState.address
         setState((prev) => {
           if (!isStateForAccount(prev, refreshedAddress, preferredSigner)) return prev
@@ -1822,8 +1838,10 @@ export function useAiCreditsAdapter({
                     status: 'backend_unavailable' as const,
                     error: 'Could not reach backend — check your connection',
                   }),
-              depositBonusPercent: discountConfig?.depositBonusPercent ?? prev.depositBonusPercent,
-              streamBonusPercent: discountConfig?.streamBonusPercent ?? prev.streamBonusPercent,
+              depositBonusPercent:
+                freshDiscountConfig?.depositBonusPercent ?? prev.depositBonusPercent,
+              streamBonusPercent:
+                freshDiscountConfig?.streamBonusPercent ?? prev.streamBonusPercent,
             },
             true,
           )
