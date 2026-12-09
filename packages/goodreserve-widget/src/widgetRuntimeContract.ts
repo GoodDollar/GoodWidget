@@ -2,6 +2,9 @@ import type { GoodWidgetConfig, GoodWidgetThemeOverrides } from '@goodwidget/ui'
 
 export type ReserveSwapDirection = 'buy' | 'sell'
 
+/** Reserve contract deployment set the widget talks to on every supported chain. */
+export type ReserveWidgetEnvironment = 'development' | 'production'
+
 export type ReserveSwapWidgetStatus =
   | 'no_provider'
   | 'unsupported_chain'
@@ -64,6 +67,7 @@ export interface ReserveSwapWidgetAdapterActions {
   openConfirm: () => void
   closeConfirm: () => void
   executeSwap: () => Promise<void>
+  refreshExpiredQuote: () => void
   refreshBalances: () => Promise<void>
   refresh: () => Promise<void>
 }
@@ -71,6 +75,10 @@ export interface ReserveSwapWidgetAdapterActions {
 export interface ReserveSwapWidgetAdapterResult {
   state: ReserveSwapWidgetAdapterState
   actions: ReserveSwapWidgetAdapterActions
+  /** Wallet confirmation in progress; the active chain is still state.chainId. */
+  targetChainId?: number | null
+  networkError?: string | null
+  environment?: ReserveWidgetEnvironment
 }
 
 export interface ReserveSwapSuccessDetail {
@@ -97,6 +105,13 @@ export interface ReserveSwapWidgetProps {
   defaultTheme?: 'light' | 'dark'
   /** Chain proposed by the unsupported-chain CTA. Defaults to Celo (42220). */
   preferredChainId?: number
+  /**
+   * Reserve contract environment used on both Celo and XDC. Defaults to
+   * 'production'; 'development' targets the test deployments.
+   */
+  environment?: ReserveWidgetEnvironment
+  /** Optional public XDC RPC URL for reserve reads; does not change the wallet signer. */
+  xdcRpcUrl?: string
   onSwapSuccess?: (detail: ReserveSwapSuccessDetail) => void
   onSwapError?: (detail: ReserveSwapErrorDetail) => void
   mockState?: Partial<ReserveSwapWidgetAdapterState>

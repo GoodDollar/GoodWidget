@@ -8,6 +8,7 @@ import {
   AiCreditsDashboardDemoStory,
   AiCreditsDashboardLiveUnavailableStory,
   AiCreditsDashboardEmptyStory,
+  AiCreditsDashboardRealisticVolumeStory,
 } from '../helpers/goodDataWidgetStories'
 
 registerDashboard({
@@ -18,7 +19,7 @@ registerDashboard({
 })
 
 const meta: Meta<typeof AiCreditsDashboard> = {
-  title: 'QA/AiCreditsDashboard/Runtime Fixtures',
+  title: 'QA/GoodDataWidget/Runtime Fixtures',
   component: AiCreditsDashboard,
   tags: ['autodocs', 'qa'],
   args: {},
@@ -40,6 +41,11 @@ export const Live: Story = {
 
 export const Demo: Story = {
   render: () => <AiCreditsDashboardDemoStory />,
+}
+
+/** 30-day fixture shaped after real production magnitudes (sparse large deposit spikes vs a narrow, independently-moving streamed band) — exercises the G$ Volume chart's secondaryYAxis beyond the smooth demo ramp. */
+export const RealisticVolume: Story = {
+  render: () => <AiCreditsDashboardRealisticVolumeStory />,
 }
 
 export const LiveUnavailable: Story = {

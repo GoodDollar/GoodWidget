@@ -188,6 +188,9 @@ export function SignerOperatorCard({ state, actions }: SignerOperatorCardProps) 
   // Revoking is signed locally by the signer key, so a deep-link signer that only carries
   // an operator signature cannot revoke even though it can consent.
   const signerCanRevoke = Boolean(signerPrvKey)
+  const withdrawalUnlockAt = Number(state.remainingCredits?.withdrawalUnlockAt ?? '0')
+  const withdrawalsLocked =
+    Number.isFinite(withdrawalUnlockAt) && withdrawalUnlockAt * 1000 > Date.now()
 
   // revokeOperatorConsent reports failure through state.error rather than by rejecting,
   // so the sheet closes on consent actually dropping — not on the promise settling.
@@ -276,7 +279,7 @@ export function SignerOperatorCard({ state, actions }: SignerOperatorCardProps) 
                     variant="outline"
                     borderColor="$error"
                     {...compactButtonProps}
-                    disabled={operatorConsentPending}
+                    disabled={operatorConsentPending || withdrawalsLocked}
                     onPress={() => {
                       setRevokeAttempted(false)
                       setShowRevokeDrawer(true)
@@ -368,6 +371,7 @@ export function SignerOperatorCard({ state, actions }: SignerOperatorCardProps) 
             <RevokeConsentStep
               signerPubKey={signerPubKey}
               operatorConsentPending={operatorConsentPending}
+              withdrawalsLocked={withdrawalsLocked}
               error={revokeAttempted ? (state.error ?? null) : null}
               onConfirm={handleConfirmRevoke}
               onCancel={() => setShowRevokeDrawer(false)}

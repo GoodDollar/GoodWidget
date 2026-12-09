@@ -9,13 +9,14 @@ import type { AnalyticsResponse } from './connector'
  */
 export type AiCreditsDashboardMockState =
   | { kind: 'loading' }
-  | { kind: 'live'; response: AnalyticsResponse }
+  | { kind: 'live'; response: AnalyticsResponse; gdUsdPrice?: number }
   | { kind: 'demo'; response: AnalyticsResponse }
   | { kind: 'liveUnavailable' }
   | { kind: 'empty' }
 
 export interface AiCreditsDashboardViewProps {
   data: AnalyticsResponse | null
+  gdUsdPrice?: number | null
   source: AnalyticsDataSource
   isInitialLoadComplete: boolean
   isRefreshing: boolean
@@ -48,7 +49,7 @@ export function buildMockViewProps(
     case 'loading':
       return { data: null, source: 'demo', isInitialLoadComplete: false, isRefreshing: false, isLiveUnavailable: false }
     case 'live':
-      return { data: mockState.response, source: 'live', isInitialLoadComplete: true, isRefreshing: false, isLiveUnavailable: false }
+      return { data: mockState.response, gdUsdPrice: mockState.gdUsdPrice, source: 'live', isInitialLoadComplete: true, isRefreshing: false, isLiveUnavailable: false }
     case 'demo':
       return { data: mockState.response, source: 'demo', isInitialLoadComplete: true, isRefreshing: false, isLiveUnavailable: false }
     case 'liveUnavailable':

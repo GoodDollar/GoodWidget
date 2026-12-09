@@ -119,6 +119,12 @@ export const Playground: Story = {
     const themeOverrides = buildThemeOverrides(args)
     return (
       <div style={{ display: 'grid', gap: 24, maxWidth: 560, margin: '0 auto' }}>
+        <ClaimWidgetStoryCanvas
+          dataTestId="ClaimWidget-theme-overrides"
+          defaultTheme="dark"
+          themeOverrides={themeOverrides}
+        />
+
         <CodeBlock>
           {`<ClaimWidget\n  themeOverrides={${JSON.stringify(themeOverrides, null, 2)}}\n/>`}
         </CodeBlock>
@@ -152,12 +158,6 @@ export const Playground: Story = {
             ))}
           </DocsList>
         </DocsCallout>
-
-        <ClaimWidgetStoryCanvas
-          dataTestId="ClaimWidget-theme-overrides"
-          defaultTheme="dark"
-          themeOverrides={themeOverrides}
-        />
       </div>
     )
   },

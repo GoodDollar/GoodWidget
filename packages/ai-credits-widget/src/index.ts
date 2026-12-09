@@ -14,6 +14,7 @@ export type {
   AiCreditsPaySuccessDetail,
   AiCreditsPayErrorDetail,
   AiCreditsQuote,
+  AiCreditsOnChainBalance,
   SignerKeyEntry,
 } from './widgetRuntimeContract'
 

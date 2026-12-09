@@ -93,25 +93,69 @@ function createDemoHistory(account: string): GdCreditEntry[] {
   ]
 }
 
+type MockAccountState = {
+  principalUsd: bigint
+  bonusUsd: bigint
+  transactions: GdCreditEntry[]
+  rootAccount: string
+}
+
+/** Fresh account state: no purchased credits yet, seeded with the demo credit history. */
+function createInitialAccountState(account: string): MockAccountState {
+  return {
+    principalUsd: 0n,
+    bonusUsd: 0n,
+    transactions: createDemoHistory(account),
+    rootAccount: normalizeAddress(account),
+  }
+}
+
+/** Sums the G$ of funded history entries; `onlyStreamed` keeps just the stream-sourced ones. */
+function sumFundedGdWei(entries: GdCreditEntry[], onlyStreamed: boolean): bigint {
+  return entries
+    .filter((entry) => entry.fundingStatus === 'funded')
+    .filter((entry) => !onlyStreamed || entry.source !== 'deposit')
+    .reduce((sum, entry) => sum + BigInt(entry.gdAmountWei), 0n)
+}
+
+/**
+ * Builds the profile the backend would serve for this account state. Deposited and
+ * streamed G$ are derived from the funded history, so the streamed share is always a
+ * subset of the deposited total, like a real backend profile.
+ */
+function buildUserCreditProfile(payer: string, state: MockAccountState): UserCreditProfile {
+  const now = new Date().toISOString()
+  const outstanding = state.transactions
+    .filter((entry) => entry.fundingStatus === 'pending' || entry.fundingStatus === 'failed')
+    .reduce((sum, entry) => sum + BigInt(entry.totalCreditUsd), 0n)
+  return {
+    account: normalizeAddress(payer),
+    rootAccount: state.rootAccount,
+    createdAt: now,
+    updatedAt: now,
+    totalGdDepositedWei: sumFundedGdWei(state.transactions, false).toString(),
+    totalPrincipalUsd: state.principalUsd.toString(),
+    totalBonusUsd: state.bonusUsd.toString(),
+    totalGDStreamedWei: sumFundedGdWei(state.transactions, true).toString(),
+    totalOutstandingFundingUsd: outstanding.toString(),
+    streamFlowRateWeiPerSecond: '0',
+  }
+}
+
+/** Profile of a freshly seen demo account, for fixtures that need the mock backend's data without its async client. */
+export function buildDemoUserCreditProfile(payer: string): UserCreditProfile {
+  return buildUserCreditProfile(payer, createInitialAccountState(payer))
+}
+
 export class MockAiCreditsBackendClient implements AiCreditsBackendClient {
   private activeRef: AccountRef | null = null
   private lastCreditUsd = 0n
-  private readonly accountStates = new Map<string, {
-    principalUsd: bigint
-    bonusUsd: bigint
-    transactions: GdCreditEntry[]
-    rootAccount: string
-  }>()
+  private readonly accountStates = new Map<string, MockAccountState>()
 
   private getState(payer: string) {
     const key = normalizeAddress(payer)
     if (!this.accountStates.has(key)) {
-      this.accountStates.set(key, {
-        principalUsd: 0n,
-        bonusUsd: 0n,
-        transactions: createDemoHistory(key),
-        rootAccount: key,
-      })
+      this.accountStates.set(key, createInitialAccountState(key))
     }
     return this.accountStates.get(key)!
   }
@@ -122,23 +166,7 @@ export class MockAiCreditsBackendClient implements AiCreditsBackendClient {
   }
 
   private buildProfile(payer: string): UserCreditProfile {
-    const state = this.getState(payer)
-    const now = new Date().toISOString()
-    const outstanding = state.transactions
-      .filter((entry) => entry.fundingStatus === 'pending' || entry.fundingStatus === 'failed')
-      .reduce((sum, entry) => sum + BigInt(entry.totalCreditUsd), 0n)
-    return {
-      account: normalizeAddress(payer),
-      rootAccount: state.rootAccount,
-      createdAt: now,
-      updatedAt: now,
-      totalGdDepositedWei: '0',
-      totalPrincipalUsd: state.principalUsd.toString(),
-      totalBonusUsd: state.bonusUsd.toString(),
-      totalGDStreamedWei: '0',
-      totalOutstandingFundingUsd: outstanding.toString(),
-      streamFlowRateWeiPerSecond: '0',
-    }
+    return buildUserCreditProfile(payer, this.getState(payer))
   }
 
   async getAccountCredit(payer: string): Promise<AccountCreditResponse> {

@@ -109,7 +109,7 @@ const SETUP_FAQ_ITEMS = [
     question: 'Do I need to know how to code?',
     answer: [
       'No. You can set up your Signer Key and buy credits directly in this widget. Then use your ' +
-        '**Signer Private Key** in the Antseed Desktop App to access your credits.',
+        '**Signer Private Key** in Antseed Desktop to access your credits.',
       'Advanced users can also use the API.',
     ],
   },
@@ -140,6 +140,14 @@ const SETUP_FAQ_ITEMS = [
       'Yes. The **Withdrawable** amount shown in the Manage section can be withdrawn back to your ' +
         'connected wallet.',
       'Bonus credits received through GoodID are not withdrawable and can only be used for AI usage.',
+    ],
+  },
+  {
+    id: 'why-cant-withdraw',
+    question: 'Why can’t I withdraw my balance?',
+    answer: [
+      'Principal withdrawals and unauthorizing credit management will be unavailable for 14 days ' +
+        'after this deposit to prevent abuse. Credits remain available for AI usage.',
     ],
   },
   {

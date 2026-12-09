@@ -78,7 +78,7 @@ test.describe('live data', () => {
   test.beforeEach(async ({ page }) => {
     await mockAnalyticsSuccess(page, buildMockAnalyticsResponse(15))
     await mockRefreshSuccess(page)
-    await page.goto('/')
+    await page.goto('/ai-credits')
   })
 
   test('renders scorecards, charts, and the daily table without the demo banner', async ({ page }) => {
@@ -103,10 +103,46 @@ test.describe('live data', () => {
   })
 })
 
+test.describe('current vault valuation', () => {
+  test('uses the read-only Celo vault quote only for the live G$ total', async ({ page }) => {
+    await mockAnalyticsSuccess(page, buildMockAnalyticsResponse(15))
+    await page.route('https://forno.celo.org/', route => {
+      const call = route.request().postDataJSON()
+      expect(call.method).toBe('eth_call')
+      expect(call.params).toEqual([{
+        to: '0x4Dd0136b9aabD5823cf0F65d89e8fB882C660885',
+        data: '0x06a695c1' + (10n ** 18n).toString(16).padStart(64, '0'),
+      }, 'latest'])
+      return route.fulfill({
+        json: { jsonrpc: '2.0', id: 1, result: '0x' + (2n * 10n ** 14n).toString(16).padStart(64, '0') },
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    })
+    await page.goto('/ai-credits')
+    const total = page.getByTestId('scorecard-total-gd')
+    await expect(total).toContainText('≈ 3.00 USD at current rate')
+    await expect(page.getByTestId('scorecard-ai-credits')).not.toContainText('at current rate')
+    await page.getByTestId('toggle-demo').click()
+    await expect(total).not.toContainText('USD at current rate')
+  })
+
+  test('keeps the live G$ total without inventing a price on an RPC error', async ({ page }) => {
+    await mockAnalyticsSuccess(page, buildMockAnalyticsResponse(15))
+    await page.route('https://forno.celo.org/', route => route.fulfill({
+      json: { jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'unavailable' } },
+      headers: { 'access-control-allow-origin': '*' },
+    }))
+    await page.goto('/ai-credits')
+    await expect(page.getByTestId('scorecard-total-gd')).toContainText('15,000')
+    await expect(page.getByTestId('scorecard-total-gd')).not.toContainText('USD at current rate')
+    await expect(page.getByTestId('demo-banner')).toBeHidden()
+  })
+})
+
 test.describe('demo fallback', () => {
   test.beforeEach(async ({ page }) => {
     await mockAnalyticsFailure(page)
-    await page.goto('/')
+    await page.goto('/ai-credits')
   })
 
   test('falls back to demo data and shows the demo banner when the live endpoint fails', async ({ page }) => {
@@ -136,7 +172,7 @@ test.describe('demo fallback', () => {
 test.describe('empty state', () => {
   test.beforeEach(async ({ page }) => {
     await mockAnalyticsSuccess(page, buildMockAnalyticsResponse(0, []))
-    await page.goto('/')
+    await page.goto('/ai-credits')
   })
 
   test('shows placeholders when there are no daily records', async ({ page }) => {
@@ -148,7 +184,7 @@ test.describe('empty state', () => {
 test.describe('table pagination', () => {
   test.beforeEach(async ({ page }) => {
     await mockAnalyticsSuccess(page, buildMockAnalyticsResponse(25))
-    await page.goto('/')
+    await page.goto('/ai-credits')
   })
 
   test('pages through the daily summary table 10 rows at a time', async ({ page }) => {

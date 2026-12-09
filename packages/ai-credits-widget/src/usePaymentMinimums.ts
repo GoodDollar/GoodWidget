@@ -15,66 +15,101 @@ type MinimumsRequest = {
 type MinimumsResult = MinimumsRequest & {
   revision: number
   minimums: VaultPaymentMinimums | null
+  minimumError: string | null
+}
+
+type BalanceResult = MinimumsRequest & {
+  revision: number
   buyerBalance: bigint | null
-  error: string | null
+  balanceError: string | null
 }
 
 /** Loads payment minimums without letting a prior buyer's exemption survive selection changes. */
 export function usePaymentMinimums(request: MinimumsRequest) {
   const { payer, buyer, chainClient, publicClient, vault, skipValidation } = request
   const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<MinimumsResult | null>(null)
+  const [minimumsResult, setMinimumsResult] = useState<MinimumsResult | null>(null)
+  const [balanceResult, setBalanceResult] = useState<BalanceResult | null>(null)
   const refresh = useCallback(() => setRevision((previous) => previous + 1), [])
 
   useEffect(() => {
     if (!payer || !buyer) return
     let cancelled = false
     const identity = { payer, buyer, chainClient, publicClient, vault, skipValidation, revision }
-    void Promise.allSettled([
+    void Promise.resolve(
       skipValidation
         ? Promise.resolve({ firstDepositUsd: '1.00', minDepositUsd: '1.00', minStreamUsd: '1.00' })
         : publicClient.then((client) => fetchVaultPaymentMinimums(client, vault, payer as Address)),
+    ).then(
+      (minimums) => {
+        if (cancelled) return
+        setMinimumsResult({ ...identity, minimums, minimumError: null })
+      },
+      () => {
+        if (cancelled) return
+        setMinimumsResult({
+          ...identity,
+          minimums: null,
+          minimumError: 'Could not load vault minimums. Refresh to try again.',
+        })
+      },
+    )
+    void Promise.resolve(
       skipValidation ? Promise.resolve(0n) : chainClient.getBuyerStoredBalance(buyer),
-    ]).then(([minimums, balance]) => {
-      if (cancelled) return
-      setResult({
-        ...identity,
-        minimums: minimums.status === 'fulfilled' ? minimums.value : null,
-        buyerBalance: balance.status === 'fulfilled' ? balance.value : null,
-        error:
-          minimums.status === 'rejected'
-            ? 'Could not load vault minimums. Refresh to try again.'
-            : balance.status === 'rejected'
-              ? 'Could not check buyer balance. Refresh to try again.'
-              : null,
-      })
-    })
+    ).then(
+      (buyerBalance) => {
+        if (cancelled) return
+        setBalanceResult({ ...identity, buyerBalance, balanceError: null })
+      },
+      () => {
+        if (cancelled) return
+        setBalanceResult({
+          ...identity,
+          buyerBalance: null,
+          balanceError: 'Could not check buyer balance. Refresh to try again.',
+        })
+      },
+    )
     return () => {
       cancelled = true
     }
   }, [payer, buyer, chainClient, publicClient, vault, skipValidation, revision])
 
-  const current =
-    result &&
-    result.payer === payer &&
-    result.buyer === buyer &&
-    result.chainClient === chainClient &&
-    result.publicClient === publicClient &&
-    result.vault === vault &&
-    result.skipValidation === skipValidation &&
-    result.revision === revision
-      ? result
+  const minimumsCurrent =
+    minimumsResult &&
+    minimumsResult.payer === payer &&
+    minimumsResult.buyer === buyer &&
+    minimumsResult.chainClient === chainClient &&
+    minimumsResult.publicClient === publicClient &&
+    minimumsResult.vault === vault &&
+    minimumsResult.skipValidation === skipValidation &&
+    minimumsResult.revision === revision
+      ? minimumsResult
+      : null
+  const balanceCurrent =
+    balanceResult &&
+    balanceResult.payer === payer &&
+    balanceResult.buyer === buyer &&
+    balanceResult.chainClient === chainClient &&
+    balanceResult.publicClient === publicClient &&
+    balanceResult.vault === vault &&
+    balanceResult.skipValidation === skipValidation &&
+    balanceResult.revision === revision
+      ? balanceResult
       : null
 
   return {
     minDepositUsd:
-      current?.buyerBalance === 0n
-        ? (current.minimums?.firstDepositUsd ?? null)
-        : (current?.minimums?.minDepositUsd ?? null),
-    minStreamUsd: current?.minimums?.minStreamUsd ?? null,
+      balanceCurrent?.buyerBalance === 0n
+        ? (minimumsCurrent?.minimums?.firstDepositUsd ?? null)
+        : (minimumsCurrent?.minimums?.minDepositUsd ?? null),
+    minStreamUsd: minimumsCurrent?.minimums?.minStreamUsd ?? null,
     depositBlockedReason:
-      current?.error ??
-      (!current || current.buyerBalance === null ? 'Checking buyer balance...' : null),
+      minimumsCurrent?.minimumError ??
+      balanceCurrent?.balanceError ??
+      (!balanceCurrent || balanceCurrent.buyerBalance === null
+        ? 'Checking buyer balance...'
+        : null),
     refresh,
   }
 }
