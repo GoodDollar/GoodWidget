@@ -22,6 +22,13 @@ import { createComponent } from '../createComponent'
  * Default radius uses $full (pill) to match GoodWalletV2 brand language.
  * Override per-instance with explicit borderRadius prop if needed.
  */
+const transparentInteractionStyles = {
+  hoverStyle: { opacity: 0.8, backgroundColor: '$backgroundTransparent' },
+  pressStyle: { opacity: 0.6, backgroundColor: '$backgroundTransparent' },
+  // Keep the focus ring from ButtonFrame without filling the background.
+  focusStyle: { backgroundColor: '$backgroundTransparent' },
+} as const
+
 export const ButtonFrame = createComponent(Stack, {
   name: 'Button',
   tag: 'button',
@@ -62,16 +69,19 @@ export const ButtonFrame = createComponent(Stack, {
         backgroundColor: '$backgroundTransparent',
         borderWidth: 1,
         borderColor: '$borderColor',
+        ...transparentInteractionStyles,
       },
       // Transparent with colored border — inherits $full pill radius.
       outline: {
         backgroundColor: '$backgroundTransparent',
         borderWidth: 1,
         borderColor: '$borderColor',
+        ...transparentInteractionStyles,
       },
-      // Transparent, no border — inherits $full pill radius; hover changes bg only.
+      // Transparent, no border — inherits $full pill radius; hover changes opacity only.
       ghost: {
         backgroundColor: '$backgroundTransparent',
+        ...transparentInteractionStyles,
       },
       // Badge/chip style — explicit $full radius, muted bg, colored text
       pill: {
@@ -104,8 +114,7 @@ export const ButtonFrame = createComponent(Stack, {
         minHeight: 42,
         paddingHorizontal: '$3',
         gap: '$3',
-        hoverStyle: { backgroundColor: '$backgroundHover' },
-        pressStyle: { backgroundColor: '$backgroundPress', opacity: 1 },
+        ...transparentInteractionStyles,
       },
     },
 
