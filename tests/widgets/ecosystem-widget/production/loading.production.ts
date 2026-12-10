@@ -90,3 +90,57 @@ test('shows a skeleton while a widget chunk loads, then replaces it with the wid
   await expect(page.getByText(/^GoodReserve v/)).toBeVisible()
   await expect(skeleton).toHaveCount(0)
 })
+
+test('selecting a tab before connect keeps the connect screen and requests no widget code; connect then loads the selected widget', async ({ page }) => {
+  const chunks: Chunk[] = JSON.parse(readFileSync(resolve(__dirname, 'dist/widget-chunks.json'), 'utf8'))
+  const widgetCode = (id: WidgetId) => chunks.filter((chunk) => chunk.owners.includes(id)).map((chunk) => chunk.file)
+  for (const id of all) expect(widgetCode(id), `no widget-owned chunk for ${id}`).not.toEqual([])
+
+  const requested = new Set<string>()
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.origin === 'http://127.0.0.1:4178') requested.add(url.pathname.replace(/^\//, ''))
+  })
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === 'http://127.0.0.1:4178' ? route.continue() : route.abort(),
+  )
+
+  await page.goto('/element.html')
+  await page.evaluate((ids) => {
+    type Mock = { request(args: { method: string }): Promise<unknown> }
+    const base = (window as unknown as { productionProvider: Mock }).productionProvider
+    let connected = false
+    const provider = Object.assign(Object.create(base), {
+      request: async (args: { method: string }) => {
+        if (args.method === 'eth_accounts' && !connected) return []
+        if (args.method === 'eth_requestAccounts') connected = true
+        return base.request(args)
+      },
+    })
+    const widget = document.querySelector('gw-ecosystem-widget') as HTMLElement & Record<string, unknown>
+    widget.widgets = ids
+    widget.provider = provider
+  }, all)
+
+  const element = page.locator('gw-ecosystem-widget')
+  const navigation = element.getByRole('navigation')
+  await expect(element.getByText('Connect your wallet to continue.')).toBeVisible()
+  await expect(navigation.getByRole('button', { name: 'Claim', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  await navigation.getByRole('button', { name: 'Reserve', exact: true }).click()
+  await expect(navigation.getByRole('button', { name: 'Reserve', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(element.getByText('Connect your wallet to continue.')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  for (const id of all) {
+    expect(widgetCode(id).filter((file) => requested.has(file)), `${id} requested before connect`).toEqual([])
+  }
+
+  await element.getByRole('button', { name: 'Connect to continue' }).click()
+  await expect(element.getByText(/^GoodReserve v/)).toBeVisible()
+  await expect(element.getByText('Connect your wallet to continue.')).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(widgetCode('goodreserve').some((file) => requested.has(file))).toBe(true)
+  for (const id of all.filter((id) => id !== 'goodreserve')) {
+    expect(widgetCode(id).filter((file) => requested.has(file)), `${id} requested without selection`).toEqual([])
+  }
+})

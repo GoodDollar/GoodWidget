@@ -61,6 +61,19 @@ existing `packages/ui` components and tokens (`ConnectPrompt`); PR #300's
 design spec does not draw this state, so it is a documented design gap pending
 a drawn frame.
 
+Intentional behaviour:
+
+- Both connect buttons are intended: the header button gives persistent access
+  to connection, and the main-screen button is the primary call to action when
+  disconnected. Both trigger the same wrapper-level connection flow.
+- The bottom bar stays enabled before connect. Selecting a tab only changes the
+  highlighted widget; the connect screen stays and no widget code is requested
+  until a wallet connects, then the selected widget loads.
+- "More" is disabled when four or fewer widgets are enabled. The wrapper
+  supports exactly four widgets, so the drawer cannot be opened from the
+  wrapper today; it is covered with mock entries on the `WidgetDrawer`
+  primitive (Drawer Scroll story).
+
 Known design notes against the PR #300 spec:
 
 - `input.disabledOpacity` is referenced for the disabled BottomBarItem but is
@@ -102,3 +115,18 @@ Importing `@goodwidget/ecosystem-widget/register` registers the default tag.
 Widget-specific callbacks are supplied through `widgetProps`. The custom
 element also accepts `themeOverrides` and `config`, including the shared CSS
 custom-property bridge from `@goodwidget/embed`.
+
+## Outstanding human-only checks
+
+Automated and simulated-wallet checks do not cover these:
+
+- Live wallets: an injected wallet (MetaMask) connecting once and switching all
+  four widgets; an AppKit/Reown session where the chip opens network settings;
+  a native provider with `nativeMode`.
+- Account change: the header chip follows an account change in simulated tests,
+  but each widget's own data follows it only with live RPC. Confirm per widget
+  with a real provider.
+- Visual review of light and dark against the PR #300 reference, including
+  contrast inside the widgets: AI Credits link pills look faint in light mode
+  and the GoodReserve XDC chip has low contrast in light mode. Both are inside
+  the widgets, outside the wrapper's scope, and unchanged here.
