@@ -10,16 +10,16 @@ import {
   Repeat,
   Spinner,
   Text,
-  TrendingUp,
   Wallet,
   XStack,
   YStack,
 } from '@goodwidget/ui'
 import type {
+  AiCreditsOnChainBalance,
   AiCreditsWidgetAdapterActions,
   AiCreditsWidgetAdapterState,
 } from '../../widgetRuntimeContract'
-import { quoteTotalUsdMicro } from '../../quoteMath'
+import { bonusForfeitMicro, quoteTotalUsdMicro, usdDisplayToMicro } from '../../quoteMath'
 import {
   formatExactGAmount,
   formatGValue,
@@ -34,6 +34,9 @@ import {
 } from '../shared/constants'
 import { HoverTooltip, InfoTooltip } from '../shared/tooltips'
 import { compactButtonProps } from '../shared/styles'
+import { AiCreditsStatusNotice } from '../theme/cards'
+import { CreditBalanceCard, type CreditBalanceDisplay } from './CreditBalanceCard'
+import { StatValue } from './StatValue'
 
 interface CreditsManagementCardProps {
   state: AiCreditsWidgetAdapterState
@@ -94,73 +97,15 @@ function StatRow({ children }: { children: React.ReactNode }) {
   )
 }
 
-function StatValueText({
-  children,
-  color,
-  fontSize = '$2',
-}: {
-  children: React.ReactNode
-  color?: string
-  /** `$5` matches Heading level 5, used by the two headline stats. */
-  fontSize?: string
-}) {
-  return (
-    <Text fontSize={fontSize} fontWeight="700" color={color}>
-      {children}
-    </Text>
-  )
-}
-
 /**
- * A stat's number with its unit alongside, the unit set smaller and softer so
- * the digits stay the thing you read first.
+ * Wraps a G$ amount's rendering with a hover/focus/press tooltip showing the exact
+ * value. Only abbreviated amounts hide digits, so any other amount renders untouched.
  */
-function StatValue({
-  value,
-  unit,
-  unitPosition,
-  fontSize = '$2',
-  unitFontSize = '$1',
-  color,
-}: {
-  value: string
-  unit: string
-  unitPosition: 'prefix' | 'suffix'
-  fontSize?: string
-  unitFontSize?: string
-  color?: string
-}) {
-  // Dust amounts format as `<0.01`. With a prefixed symbol the marker has to
-  // travel with the unit so it reads `<US$0.01`, never `US$<0.01`. A suffixed
-  // unit already keeps them adjacent (`<0.01 G$`).
-  const hoistMarker = unitPosition === 'prefix' && value.startsWith('<')
-  const unitLabel = hoistMarker ? `<${unit}` : unit
-  const digits = hoistMarker ? value.slice(1) : value
-
-  const unitText = (
-    <Text fontSize={unitFontSize} fontWeight="700" tone="soft">
-      {unitLabel}
-    </Text>
-  )
-
-  return (
-    <XStack alignItems="baseline" gap="$1">
-      {unitPosition === 'prefix' ? unitText : null}
-      <StatValueText fontSize={fontSize} color={color}>
-        {digits}
-      </StatValueText>
-      {unitPosition === 'suffix' ? unitText : null}
-    </XStack>
-  )
-}
-
-function CompactGStatValue({ amount }: { amount: string }) {
+function ExactGAmountHover({ amount, children }: { amount: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
-  const display = formatGValue(amount)
   const exact = formatExactGAmount(amount)
-  // Only abbreviated amounts hide digits, so only those need the exact value.
   if (!isGValueCompacted(amount)) {
-    return <StatValue value={display} unit="G$" unitPosition="suffix" />
+    return <>{children}</>
   }
 
   return (
@@ -176,7 +121,7 @@ function CompactGStatValue({ amount }: { amount: string }) {
       onBlur={() => setOpen(false)}
       onPress={() => setOpen((prev) => !prev)}
     >
-      <StatValue value={display} unit="G$" unitPosition="suffix" />
+      {children}
       {open && (
         <YStack
           position="absolute"
@@ -200,58 +145,60 @@ function CompactGStatValue({ amount }: { amount: string }) {
   )
 }
 
+function CompactGStatValue({ amount }: { amount: string }) {
+  return (
+    <ExactGAmountHover amount={amount}>
+      <StatValue value={formatGValue(amount)} unit="G$" unitPosition="suffix" />
+    </ExactGAmountHover>
+  )
+}
+
 /** Stat cells render the currency beside the number, so the value stays bare. */
 function formatUsdAmount(usdMicro: string): string {
   return formatUsdMicroValue(usdMicro)
 }
 
 /**
- * Headline balance: full width, with the monthly credit as a pill underneath
- * rather than its own cell, so the number you check most has the whole row.
+ * Deposited G$ with, when part of it came from streaming, the streamed share
+ * beside it (`38K G$ (37K streamed)`). The parenthesis is hidden for a zero or
+ * missing streamed amount. Like the deposited amount, an abbreviated streamed amount
+ * reveals its exact value on hover.
  */
-function CreditBalanceCard({
-  balance,
-  monthlyCredit,
+function DepositedStatValue({
+  depositedG,
+  streamedG,
 }: {
-  balance: string | null
-  /** Already carries its `US$` symbol — the pill sets it inline, not alongside. */
-  monthlyCredit: string | null
+  depositedG: string
+  streamedG: string | null
 }) {
+  const hasStreamedAmount = streamedG !== null && Number.parseFloat(streamedG) > 0
   return (
-    <Card raised borderWidth={0} width="100%" gap="$2">
-      <Text fontSize="$1" tone="soft">
-        Credit balance
-      </Text>
-      {balance !== null ? (
-        <StatValue
-          value={balance}
-          unit="US$"
-          unitPosition="prefix"
-          fontSize="$8"
-          unitFontSize="$5"
-        />
-      ) : (
-        <Spinner size="sm" />
-      )}
-      {monthlyCredit ? (
-        <XStack
-          alignSelf="flex-start"
-          alignItems="center"
-          gap="$1"
-          paddingHorizontal="$2"
-          paddingVertical="$1"
-          borderRadius="$full"
-          backgroundColor="$infoMuted"
-        >
-          <TrendingUp size={14} color="$primary" />
-          <Text fontSize="$1" fontWeight="700" color="$primary">
-            {/* `<US$0.01` is already an approximation; a `~` on top reads as noise. */}
-            {monthlyCredit.startsWith('<') ? monthlyCredit : `~${monthlyCredit}`} / month
+    <XStack alignItems="baseline" flexWrap="wrap" columnGap="$1">
+      <CompactGStatValue amount={depositedG} />
+      {hasStreamedAmount ? (
+        <ExactGAmountHover amount={streamedG}>
+          <Text fontSize="$1" tone="soft" data-testid="deposited-streamed">
+            ({formatGValue(streamedG)} streamed)
           </Text>
-        </XStack>
+        </ExactGAmountHover>
       ) : null}
-    </Card>
+    </XStack>
   )
+}
+
+/**
+ * Formats the on-chain balance for the headline card. The total is available plus
+ * locked, summed in micro-USD so no precision is lost before formatting.
+ */
+function formatCreditBalance(onChainBalance: AiCreditsOnChainBalance): CreditBalanceDisplay {
+  const totalUsdMicro = BigInt(onChainBalance.availableUsd) + BigInt(onChainBalance.lockedUsd)
+  return {
+    total: formatUsdAmount(totalUsdMicro.toString()),
+    breakdown: {
+      available: formatUsdAmount(onChainBalance.availableUsd),
+      locked: formatUsdAmount(onChainBalance.lockedUsd),
+    },
+  }
 }
 
 export function CreditsManagementCard({ state, actions }: CreditsManagementCardProps) {
@@ -260,12 +207,16 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
   const [channelId, setChannelId] = useState('')
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const {
+    onChainBalance,
+    signerPubKey,
     totalCreditUsd,
     totalGdDepositedG,
+    totalGdStreamedG,
     monthlyStreamG,
     gdUsdPerToken,
     isGoodIdVerified,
     withdrawableUsd,
+    remainingCredits,
     totalBonusUsd,
     signerPrvKey,
   } = state
@@ -288,20 +239,51 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
     state.streamBonusPercent,
   ])
 
-  const totalCreditDisplay =
-    totalCreditUsd && BigInt(totalCreditUsd) > 0n
-      ? formatUsdAmount(totalCreditUsd)
-      : totalCreditUsd !== null
-        ? formatUsdAmount('0')
-        : null
+  // With a signer, a null on-chain balance (loading or failed read) is passed through
+  // untouched: the card shows a spinner rather than falling back to the backend's credit
+  // total. Without a signer there is nothing to read on-chain, so the backend total shows.
+  const onChainCreditBalanceDisplay = onChainBalance ? formatCreditBalance(onChainBalance) : null
+  const backendCreditBalanceDisplay: CreditBalanceDisplay | null =
+    totalCreditUsd !== null ? { total: formatUsdAmount(totalCreditUsd), breakdown: null } : null
+  const creditBalanceDisplay = signerPubKey
+    ? onChainCreditBalanceDisplay
+    : backendCreditBalanceDisplay
 
   const withdrawableDisplay = withdrawableUsd !== null ? formatUsdAmount(withdrawableUsd) : null
   const totalBonusDisplay = totalBonusUsd !== null ? formatUsdAmount(totalBonusUsd) : null
   const hasWithdrawableBalance = withdrawableUsd !== null && BigInt(withdrawableUsd) > 0n
+  const withdrawalUnlockAt = Number(remainingCredits?.withdrawalUnlockAt ?? '0')
+  const withdrawalsLocked =
+    Number.isFinite(withdrawalUnlockAt) && withdrawalUnlockAt * 1000 > Date.now()
+  const withdrawalUnlockLabel = withdrawalsLocked
+    ? new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(withdrawalUnlockAt * 1000))
+    : null
+  const bonusForfeitDisplay = useMemo(() => {
+    if (!remainingCredits || !withdrawAmount.trim()) return null
+    let amountMicro: bigint
+    try {
+      amountMicro = BigInt(usdDisplayToMicro(withdrawAmount.trim()))
+    } catch {
+      return null
+    }
+    const forfeit = bonusForfeitMicro(
+      BigInt(remainingCredits.principalUsd),
+      BigInt(remainingCredits.lockedBonusUsd ?? remainingCredits.bonusUsd),
+      amountMicro,
+    )
+    return forfeit > 0n ? formatUsdMicroAmount(forfeit.toString()) : null
+  }, [remainingCredits, withdrawAmount])
   const canClose = Boolean(signerPrvKey) && Boolean(channelId.trim()) && !isClosing
   const canWithdraw =
     Boolean(signerPrvKey) &&
     hasWithdrawableBalance &&
+    !withdrawalsLocked &&
     Boolean(withdrawAmount.trim()) &&
     !isWithdrawing
 
@@ -311,11 +293,14 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
 
       {/* The stat grid keeps its own tighter rhythm than the form sections below. */}
       <YStack gap="$2" width="100%">
-        <CreditBalanceCard balance={totalCreditDisplay} monthlyCredit={monthlyStreamUsdDisplay} />
+        <CreditBalanceCard balance={creditBalanceDisplay} monthlyCredit={monthlyStreamUsdDisplay} />
 
         <StatRow>
           <StatCell label="Deposited" icon={Coins}>
-            <CompactGStatValue amount={totalGdDepositedG ?? '0.00'} />
+            <DepositedStatValue
+              depositedG={totalGdDepositedG ?? '0.00'}
+              streamedG={totalGdStreamedG}
+            />
           </StatCell>
           <StatCell label="Monthly Streaming" icon={Repeat}>
             <CompactGStatValue amount={monthlyStreamG ?? '0.00'} />
@@ -339,6 +324,15 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
           </StatCell>
         </StatRow>
       </YStack>
+
+      {withdrawalsLocked && (
+        <AiCreditsStatusNotice borderColor="$warning" data-testid="withdrawal-lock-notice">
+          <Text color="$warning" fontSize="$2" lineHeight="$3">
+            Principal withdrawals and unauthorizing credit management are locked for 14 days after
+            your latest deposit. Available {withdrawalUnlockLabel}.
+          </Text>
+        </AiCreditsStatusNotice>
+      )}
 
       <YStack gap="$1" width="100%">
         <XStack gap="$1" alignItems="center">
@@ -380,6 +374,13 @@ export function CreditsManagementCard({ state, actions }: CreditsManagementCardP
             </Button>
           </HoverTooltip>
         </XStack>
+        {bonusForfeitDisplay && (
+          <AiCreditsStatusNotice borderColor="$warning" data-testid="withdraw-bonus-forfeit">
+            <Text color="$warning" fontSize="$2">
+              This withdrawal forfeits {bonusForfeitDisplay} of your unused bonus.
+            </Text>
+          </AiCreditsStatusNotice>
+        )}
       </YStack>
 
       <YStack gap="$1">

@@ -1,5 +1,6 @@
 import { Canvas, Meta, Source } from '@storybook/blocks';
 import * as ShowcaseStories from './CitizenClaimWidgetShowcase.stories';
+import * as ThemeOverridesStories from './CitizenClaimWidgetThemeOverrides.stories';
 import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/DocsLayout';
 
 <Meta of={ShowcaseStories} />
@@ -11,9 +12,16 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
 >
   <DocsSection
     title="Manual wallet showcase"
-    description="Use this story when reviewing the widget in a browser that has an injected wallet available. Use the Controls panel below the canvas to preview `defaultTheme` and a sample `themeOverrides` brand preset."
+    description="Use this story when reviewing the widget in a browser that has an injected wallet available. Use the Controls panel below the canvas to preview `defaultTheme`, a sample `themeOverrides` brand preset, and the deployed `environment` (development/production only — staging is never offered)."
   >
     <Canvas of={ShowcaseStories.InjectedWallet} />
+  </DocsSection>
+
+  <DocsSection
+    title="Theme overrides"
+    description="Play around with the primitive Card/Button theme overrides using the controls below. Both are demonstrated on surfaces confirmed to actually render through the plain primitive, not the widget's own named ClaimCard/ClaimActionButton sub-themes — see the callout below the code for why those need a dedicated preset instead."
+  >
+    <Canvas of={ThemeOverridesStories.Playground} />
   </DocsSection>
 
   <DocsSection
@@ -38,6 +46,42 @@ export function ClaimPanel({ provider }: { provider?: unknown }) {
   )
 }`}
     />
+  </DocsSection>
+
+  <DocsSection
+    title="Next task recommendation (nextTaskContent)"
+    description="Show an opt-in next action bottom sheet after a successful claim. When omitted or null, no sheet is shown."
+  >
+    <Source
+      dark
+      language="tsx"
+      code={`<CitizenClaimWidget
+  provider={provider}
+  environment="production"
+  defaultTheme="dark"
+  nextTaskContent={{
+    title: 'Stake your G$ and earn',
+    description: 'Put your claimed G$ to work by staking it for rewards.',
+    ctaLabel: 'Explore staking',
+    ctaTarget: 'https://gooddollar.org/stake',
+    imageUrl: 'https://placehold.co/96x96',
+    contentId: 'stake-prompt',
+  }}
+  onNextTaskShown={({ contentId }) => console.log('Shown', contentId)}
+  onNextTaskClicked={({ ctaTarget }) => console.log('Clicked', ctaTarget)}
+  onNextTaskDismissed={({ reason }) => console.log('Dismissed', reason)}
+/>`}
+    />
+    <DocsGrid>
+      <DocsCard title="Configurable copy fields">
+        \`headline\`, \`supportingCopy\`, \`recommendedLabel\`, and \`skipLabel\` customize sheet copy,
+        defaulting to standard fallback copy strings when omitted.
+      </DocsCard>
+      <DocsCard title="Status label precedence">
+        \`content.statusLabel\` takes precedence over the modal's \`statusLabel\` prop. When neither
+        is provided, no status pill is rendered.
+      </DocsCard>
+    </DocsGrid>
   </DocsSection>
 
   <DocsSection

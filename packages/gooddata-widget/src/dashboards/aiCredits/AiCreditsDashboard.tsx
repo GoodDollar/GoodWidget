@@ -7,7 +7,7 @@
  * container, background) lives in GoodDataWidget — this component owns only
  * the dashboard's own content.
  */
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   BarChart,
   Button,
@@ -22,7 +22,7 @@ import {
   YStack,
 } from '@goodwidget/ui'
 import type { DataTableColumnDef } from '@goodwidget/ui'
-import { flowRateToDaily, weiToGd, weiToUsd } from './analyticsConversions'
+import { flowRateToMonthly, weiToGd, weiToUsd } from './analyticsConversions'
 import type { DailyAnalyticsRecord } from './connector'
 import { useAiCreditsDashboardData, type AnalyticsDataSource } from './useAiCreditsDashboardData'
 import {
@@ -32,6 +32,7 @@ import {
 } from './mockState'
 import { DataSourceToggle } from './components/DataSourceToggle'
 import { PaginatedDataTable } from './components/PaginatedDataTable'
+import { fetchVaultGdUsdPrice } from './vaultPrice'
 
 /** One row of the daily summary table, pre-computed from a DailyAnalyticsRecord so DataTable's columns can render plain numbers/strings without re-deriving them per cell. */
 interface TableRow extends Record<string, unknown> {
@@ -78,7 +79,10 @@ const TABLE_COLUMNS: Array<DataTableColumnDef<TableRow>> = [
     key: 'aiCreditsUsd',
     label: 'AI Credits (USD)',
     type: 'currency',
-    formatter: (value) => `$${(value as number).toFixed(2)}`,
+    // 3 decimal places, not 2 — per-day AI Credits USD amounts are small enough
+    // that 2 decimals rounded most rows to $0.00, per CEO feedback after the
+    // PR #179 production deploy.
+    formatter: (value) => `$${(value as number).toFixed(3)}`,
     sortable: true,
     description: 'AI Credits consumed this day, converted to USD.',
   },
@@ -222,6 +226,7 @@ function DashboardHeader({
 function AiCreditsDashboardView({
   data,
   source,
+  gdUsdPrice,
   isInitialLoadComplete,
   isRefreshing,
   isLiveUnavailable,
@@ -239,12 +244,22 @@ function AiCreditsDashboardView({
   const dailyRecords = data ? filterCompleteRecords(data.daily) : []
   const hasDailyData = dailyRecords.length > 0
 
-  // Scorecards derive straight from `global`, matching the reference dashboard's renderHero().
-  const totalGdSpent = data
-    ? weiToGd(data.global.gdOneTimeDepositsWei) + weiToGd(data.global.gdStreamedWei)
-    : 0
+  // Scorecards derive straight from `global`, matching the reference dashboard's renderHero() —
+  // except the flow rate below, which can't safely use `global` as-is (see comment there).
+  const gdStreamedTotal = data ? weiToGd(data.global.gdStreamedWei) : 0
+  const totalGdSpent = data ? weiToGd(data.global.gdOneTimeDepositsWei) + gdStreamedTotal : 0
+  const estimatedUsd = data && source === 'live' && gdUsdPrice != null ? totalGdSpent * gdUsdPrice : null
   const aiCreditsUsedUsd = data ? weiToUsd(data.global.aiCreditsUsedWei) : 0
-  const gdFlowRatePerDay = data ? flowRateToDaily(data.global.gdTotalFlowRateWeiPerSecond) : 0
+  // `data.global.gdTotalFlowRateWeiPerSecond` mirrors whatever the Worker's most recent daily
+  // record is, even when that record is today's still-accumulating, `missing: true` snapshot —
+  // right after a day boundary this reads as "0" until the new day's first streaming event
+  // lands, understating the real current rate. `dailyRecords` above already filters out
+  // incomplete records for the chart/table, so reuse its latest entry here too instead of
+  // reading `global` directly.
+  const latestCompleteDailyRecord = dailyRecords[dailyRecords.length - 1]
+  const gdFlowRatePerMonth = latestCompleteDailyRecord
+    ? flowRateToMonthly(latestCompleteDailyRecord.gdTotalFlowRateWeiPerSecond)
+    : 0
 
   const volumeChartData = dailyRecords.flatMap((record) => [
     { x: record.date, y: weiToGd(record.gdOneTimeDepositsWei), series: 'deposits' },
@@ -278,9 +293,11 @@ function AiCreditsDashboardView({
         <Scorecard
           variant="card"
           value={totalGdSpent}
-          label="Total G$ Spent"
+          label="Total Credits Bought in G$"
           prefix="G$"
+          suffix={estimatedUsd === null ? undefined : `(≈ ${formatMetricValue(estimatedUsd, 'decimal', 2)} USD at current rate)`}
           format="decimal"
+          subtitle={`out of ${formatMetricValue(gdStreamedTotal, 'decimal', 2)} G$ in subscription (streaming)`}
           testID="scorecard-total-gd"
         />
         <Scorecard
@@ -293,10 +310,9 @@ function AiCreditsDashboardView({
         />
         <Scorecard
           variant="card"
-          value={gdFlowRatePerDay}
-          label="G$ Flow Rate"
+          value={gdFlowRatePerMonth}
+          label="Total Monthly Subscriptions"
           prefix="G$"
-          suffix="/day"
           format="decimal"
           testID="scorecard-flow-rate"
         />
@@ -388,10 +404,21 @@ function AiCreditsDashboardLive() {
     refresh,
   } = useAiCreditsDashboardData()
 
+  const [quote, setQuote] = useState<{ data: typeof data; usd: number | null } | null>(null)
+  useEffect(() => {
+    if (source !== 'live' || !data) return
+    const controller = new AbortController()
+    void fetchVaultGdUsdPrice(controller.signal).then(usd => {
+      if (!controller.signal.aborted) setQuote({ data, usd })
+    })
+    return () => controller.abort()
+  }, [data, source])
+
   return (
     <AiCreditsDashboardView
       data={data}
       source={source}
+      gdUsdPrice={quote?.data === data ? quote?.usd : null}
       isInitialLoadComplete={isInitialLoadComplete}
       isRefreshing={isRefreshing}
       isLiveUnavailable={isLiveUnavailable}

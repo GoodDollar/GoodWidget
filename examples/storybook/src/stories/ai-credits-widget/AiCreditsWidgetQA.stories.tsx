@@ -10,6 +10,15 @@ import {
   PaymentPendingStory,
   PaymentConfirmedStory,
   CreditsManagementStory,
+  CreditsManagementWithdrawStory,
+  CreditsManagementWithdrawalLockedStory,
+  ManageBalanceLockedStory,
+  ManageBalanceNoLockedStory,
+  ManageBalanceLoadingStory,
+  ManageBalanceNoSignerStory,
+  ManageBalanceReadFailedStory,
+  ManageBalanceTinyStreamedStory,
+  ManageBalanceZeroStreamedStory,
   HistoryTabStory,
   SetupTabStory,
   InsufficientGBalanceStory,
@@ -17,6 +26,7 @@ import {
   PaymentFailedStory,
   BackendUnavailableStory,
   UnsupportedChainStory,
+  MockBackendStory,
   AppKitConnectWalletStory,
   MultiSignerManageStory,
   WalletControlsStory,
@@ -63,6 +73,12 @@ export const PurchaseSetup: Story = {
 
 export const QuoteReady: Story = {
   render: () => <QuoteReadyStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Buy AI Credits' })).toBeVisible()
+    // The withdrawal-lock explanation lives in the FAQ now, not on the Buy screen.
+    await expect(canvas.queryByText(/14 days after this deposit/i)).not.toBeInTheDocument()
+  },
 }
 
 export const QuoteReadyGoodId: Story = {
@@ -79,6 +95,113 @@ export const PaymentConfirmed: Story = {
 
 export const CreditsManagement: Story = {
   render: () => <CreditsManagementStory />,
+}
+
+export const CreditsManagementWithdraw: Story = {
+  render: () => <CreditsManagementWithdrawStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const input = await canvas.findByPlaceholderText(/Max .* US\$/)
+    await userEvent.type(input, '50')
+    // 6 locked bonus * 50 / 100 principal (4 earned bonus is not forfeited)
+    await waitFor(() =>
+      expect(canvas.getByText(/forfeits .*3\.00 of your unused bonus/)).toBeInTheDocument(),
+    )
+  },
+}
+
+export const CreditsManagementWithdrawalLocked: Story = {
+  render: () => <CreditsManagementWithdrawalLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() =>
+      expect(canvas.getByTestId('withdrawal-lock-notice')).toHaveTextContent(
+        /locked for 14 days after your latest deposit/i,
+      ),
+    )
+    await expect(canvas.getByRole('button', { name: 'Withdraw' })).toBeDisabled()
+  },
+}
+
+/**
+ * Headline is the on-chain available + locked sum (110.00), not the backend total
+ * (999.00), with both sub-lines and the streamed share of the deposit.
+ */
+export const BalanceWithLockedCredits: Story = {
+  render: () => <ManageBalanceLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-available')).toHaveTextContent('80.00'))
+    await expect(canvas.getByTestId('balance-locked')).toHaveTextContent('30.00')
+    await expect(canvas.getByText('110.00')).toBeInTheDocument()
+    await expect(canvas.queryByText('999.00')).not.toBeInTheDocument()
+    await expect(canvas.getByTestId('deposited-streamed')).toHaveTextContent('(37K streamed)')
+  },
+}
+
+/** Nothing locked: total equals available and the streamed share is hidden when it is missing. */
+export const BalanceWithoutLockedCredits: Story = {
+  render: () => <ManageBalanceNoLockedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-locked')).toHaveTextContent('0.00'))
+    await expect(canvas.getByTestId('balance-available')).toHaveTextContent('80.00')
+    await expect(canvas.queryByTestId('deposited-streamed')).not.toBeInTheDocument()
+  },
+}
+
+/** An explicit streamed '0' (not missing) hides the streamed share just like null. */
+export const BalanceWithZeroStreamed: Story = {
+  render: () => <ManageBalanceZeroStreamedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-available')).toHaveTextContent('80.00'))
+    await expect(canvas.queryByTestId('deposited-streamed')).not.toBeInTheDocument()
+  },
+}
+
+/** A streamed amount below one cent still shows, as "<0.01 streamed". */
+export const BalanceWithTinyStreamed: Story = {
+  render: () => <ManageBalanceTinyStreamedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() =>
+      expect(canvas.getByTestId('deposited-streamed')).toHaveTextContent('(<0.01 streamed)'),
+    )
+  },
+}
+
+/** On-chain balance still loading: spinner, and the backend total must not leak into the card. */
+export const BalanceLoading: Story = {
+  render: () => <ManageBalanceLoadingStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-loading')).toBeInTheDocument())
+    await expect(canvas.queryByText('999.00')).not.toBeInTheDocument()
+    await expect(canvas.queryByTestId('balance-available')).not.toBeInTheDocument()
+  },
+}
+
+/** The mock chain client's on-chain read fails: same spinner, no backend number. */
+export const BalanceReadFailed: Story = {
+  render: () => <ManageBalanceReadFailedStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByTestId('balance-loading')).toBeInTheDocument())
+    await expect(canvas.queryByTestId('balance-available')).not.toBeInTheDocument()
+    await expect(canvas.queryByTestId('balance-locked')).not.toBeInTheDocument()
+  },
+}
+
+/** No signer selected: the backend total shows, with no on-chain breakdown or spinner. */
+export const BalanceWithoutSigner: Story = {
+  render: () => <ManageBalanceNoSignerStory />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByText('999.00')).toBeInTheDocument())
+    await expect(canvas.queryByTestId('balance-available')).not.toBeInTheDocument()
+    await expect(canvas.queryByTestId('balance-loading')).not.toBeInTheDocument()
+  },
 }
 
 export const HistoryTab: Story = {
@@ -103,6 +226,12 @@ export const BackendUnavailable: Story = {
 
 export const UnsupportedChain: Story = {
   render: () => <UnsupportedChainStory />,
+}
+
+/** Backend mocked, wallet is whatever EIP-1193 extension is injected in the browser. */
+export const MockBackend: Story = {
+  name: 'Mock Backend (browser wallet)',
+  render: () => <MockBackendStory />,
 }
 
 /** Multi-signer manage tab: signer selector and private-key reveal. */
@@ -189,6 +318,10 @@ export const GuidanceCardFaq: Story = {
     const faqButton = within(root).getByRole('button', { name: /faqs/i })
     await userEvent.click(faqButton)
     await expect(within(root).getByText(/Back to setup/i)).toBeVisible()
+    await userEvent.click(within(root).getByText('Why can’t I withdraw my balance?'))
+    await expect(
+      within(root).getByText(/Principal withdrawals and unauthorizing credit management/i),
+    ).toBeVisible()
   },
 }
 

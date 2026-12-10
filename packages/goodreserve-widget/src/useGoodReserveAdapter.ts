@@ -3,9 +3,11 @@ import type {
   ReserveSwapDirection,
   ReserveSwapWidgetAdapterResult,
   ReserveSwapWidgetAdapterState,
+  ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
 import {
   DEFAULT_SLIPPAGE_PERCENT,
+  QUOTE_REFRESHED_NOTICE,
 } from './constants'
 
 import {
@@ -50,6 +52,8 @@ const initialState: ReserveSwapWidgetAdapterState = {
 // ---------------------------------------------------------------------------
 export function useGoodReserveAdapter(
   mockState?: Partial<ReserveSwapWidgetAdapterState>,
+  environment: ReserveWidgetEnvironment = 'production',
+  xdcRpcUrl?: string,
 ): ReserveSwapWidgetAdapterResult {
   const [state, setState] = useState<ReserveSwapWidgetAdapterState>({
     ...initialState,
@@ -88,9 +92,20 @@ export function useGoodReserveAdapter(
     [refs],
   )
 
+  const refreshExpiredQuote = useCallback(() => {
+    // Keep the amount and force the quote effect to run for the same inputs.
+    applyStatePatch({
+      status: 'amount_editing',
+      quote: null,
+      quoteExpiresAt: null,
+      warning: QUOTE_REFRESHED_NOTICE,
+    })
+    requestQuoteRefresh(QUOTE_REFRESHED_NOTICE)
+  }, [applyStatePatch, requestQuoteRefresh])
+
   // 1. Bootstrap: wallet connection, SDK construction, chain handling.
-  const { chainId, chainSupported, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk } =
-    useReserveBootstrap(refs, applyStatePatch, mockState)
+  const { chainId, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk, targetChainId, networkError } =
+    useReserveBootstrap(refs, applyStatePatch, mockState, environment, requestQuoteRefresh, xdcRpcUrl)
 
   // 2. Quote pipeline: debounced input → SDK quote → display derivation.
   useReserveQuote(refs, state, applyStatePatch, mockState, quoteRefreshNonce)
@@ -100,10 +115,9 @@ export function useGoodReserveAdapter(
     refs,
     state,
     applyStatePatch,
-    chainSupported,
     readActiveChainId,
     refreshBalances,
-    requestQuoteRefresh,
+    refreshExpiredQuote,
   )
 
   // 4. UI action adapters — direction, amount, overlay, slippage, refresh.
@@ -112,19 +126,7 @@ export function useGoodReserveAdapter(
       connect: async () => {
         await connect()
       },
-      switchChain: async (targetChainId: number) => {
-        try {
-          await switchChain(targetChainId)
-        } catch (err: unknown) {
-          const e = err as { code?: number; message?: string }
-          applyStatePatch({
-            error:
-              e?.code === 4902
-                ? 'Network not added to your wallet. Add it and retry.'
-                : (e?.message ?? 'Could not switch network.'),
-          })
-        }
-      },
+      switchChain,
       setDirection: (direction: ReserveSwapDirection) => {
         // Any pending stale-quote notice is about the previous leg — drop it.
         refs.quoteRefreshNoticeRef.current = null
@@ -145,24 +147,44 @@ export function useGoodReserveAdapter(
         })
       },
       setInputAmount: (value: string) => {
+        if (value === state.inputAmount) return
         // The user re-entered an amount, so the stale-quote notice no longer applies.
         refs.quoteRefreshNoticeRef.current = null
-        applyStatePatch({ inputAmount: value, status: value ? 'amount_editing' : 'idle' })
+        // Drop the previous quote immediately: it was computed for the old
+        // amount and must not be reviewable while the new quote is pending.
+        applyStatePatch({
+          inputAmount: value,
+          quote: null,
+          quoteExpiresAt: null,
+          status: value ? 'amount_editing' : 'idle',
+        })
       },
       setMaxAmount: () => {
+        if (state.inputAmount === state.tokenInBalance) return
         refs.quoteRefreshNoticeRef.current = null
         // Full precision on purpose: rounding here would leave dust behind and
         // stop MAX from actually spending the whole balance. The view formats
         // the display separately.
         applyStatePatch({
           inputAmount: state.tokenInBalance,
+          quote: null,
+          quoteExpiresAt: null,
           status: 'amount_editing',
         })
       },
       setSlippagePercent: (value: number) => {
-        // Restore the pre-overlay status so closing slippage returns to the
-        // correct context (e.g. quote_ready, not idle).
-        applyStatePatch({ slippagePercent: value, status: refs.previousStatusRef.current })
+        if (value === state.slippagePercent) return
+        // The quote's minimum received depends on slippage, so it is dropped and
+        // re-fetched. The overlay returns to a quote-less editing status rather
+        // than the pre-overlay quote_ready, which would re-enable Review early.
+        const statusAfterSlippageChange = state.inputAmount ? 'amount_editing' : 'idle'
+        refs.previousStatusRef.current = statusAfterSlippageChange
+        applyStatePatch({
+          slippagePercent: value,
+          quote: null,
+          quoteExpiresAt: null,
+          status: statusAfterSlippageChange,
+        })
       },
       openSlippage: () => {
         if (state.status !== 'slippage_selection' && state.status !== 'confirm_dialog') {
@@ -174,18 +196,19 @@ export function useGoodReserveAdapter(
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       openConfirm: () => {
-        if (state.status !== 'confirm_dialog' && state.status !== 'slippage_selection') {
-          refs.previousStatusRef.current = state.status
-        }
+        if (refs.networkSwitchRef.current || refs.swapRequestRef.current || state.status !== 'quote_ready' || !state.quote) return
+        refs.previousStatusRef.current = state.status
         applyStatePatch({ status: 'confirm_dialog' })
       },
       closeConfirm: () => {
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       executeSwap,
+      refreshExpiredQuote,
       refreshBalances,
       refresh: async () => {
         if (mockState) return
+        // Rebuilding the SDK clears the quote and re-quotes the entered amount.
         await bootstrapSdk()
       },
     }),
@@ -199,10 +222,14 @@ export function useGoodReserveAdapter(
       switchChain,
       refs,
       refreshBalances,
+      refreshExpiredQuote,
+      state.inputAmount,
+      state.quote,
       state.status,
+      state.slippagePercent,
       state.tokenInBalance,
     ],
   )
 
-  return { state: { ...state, ...(mockState ?? {}) }, actions }
+  return { state: { ...state, ...(mockState ?? {}) }, actions, targetChainId, networkError, environment }
 }

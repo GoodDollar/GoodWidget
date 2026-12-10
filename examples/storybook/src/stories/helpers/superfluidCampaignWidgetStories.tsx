@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import {
   SuperfluidCampaignWidget,
   type CampaignActionLinkOverrides,
@@ -17,7 +17,7 @@ import {
   isInjectedProviderUsable,
 } from '../../fixtures/injectedEip1193'
 
-/** Integrator link sets reviewed in Storybook; disabled actions intentionally carry no link. */
+/** Integrator link sets reviewed in Storybook. */
 export const STANDALONE_STORY_LINKS: {
   actionLinks: CampaignActionLinkOverrides
   claimRewardsUrl: string
@@ -25,6 +25,9 @@ export const STANDALONE_STORY_LINKS: {
   claimRewardsUrl: 'https://ubi.gd/4iN7RhK',
   actionLinks: {
     'claim-ubi': 'https://ubi.gd/4BTD7Vb',
+    'invite-users': 'https://ubi.gd/4BPMGod',
+    'flow-state-vote': 'https://ubi.gd/4eXzuUh',
+    'flow-state-funding': 'https://ubi.gd/3Xp2vSQ',
     'gardens-donation': 'https://ubi.gd/4eunQAd',
     'gardens-funding': 'https://ubi.gd/4zEWvDW',
     'ai-credits-purchase': 'https://ubi.gd/3UFIqH3',
@@ -36,6 +39,9 @@ export const GOODWALLET_STORY_LINKS: typeof STANDALONE_STORY_LINKS = {
   claimRewardsUrl: 'https://ubi.gd/4sR6vY1',
   actionLinks: {
     'claim-ubi': 'https://ubi.gd/3UuQxWV',
+    'invite-users': 'https://ubi.gd/4j8IOXN',
+    'flow-state-vote': 'https://ubi.gd/4j9NDiC',
+    'flow-state-funding': 'https://ubi.gd/4AV2oNx',
     'gardens-donation': 'https://ubi.gd/4zzqRrj',
     'gardens-funding': 'https://ubi.gd/4C02hl6',
     'ai-credits-purchase': 'https://ubi.gd/4sRkCwz',
@@ -58,6 +64,7 @@ function StoryShell({ children, dataTestId }: { children: React.ReactNode; dataT
 
 interface MockStoryProps {
   defaultTheme?: 'light' | 'dark'
+  themeOverrides?: GoodWidgetThemeOverrides
   initialView?: SuperfluidCampaignView
   leaderboardScenario?: MockLeaderboardScenario
   programSupTotalsScenario?: MockProgramSupTotalsScenario
@@ -67,6 +74,7 @@ interface MockStoryProps {
 
 function MockSuperfluidCampaignWidgetStoryShell({
   defaultTheme,
+  themeOverrides,
   provider,
   dataTestId,
   initialView = 'content',
@@ -80,6 +88,7 @@ function MockSuperfluidCampaignWidgetStoryShell({
       <MockSuperfluidCampaignWidget
         provider={provider}
         defaultTheme={defaultTheme}
+        themeOverrides={themeOverrides}
         initialView={initialView}
         leaderboardScenario={leaderboardScenario}
         programSupTotalsScenario={programSupTotalsScenario}
@@ -87,6 +96,28 @@ function MockSuperfluidCampaignWidgetStoryShell({
         claimRewardsUrl={claimRewardsUrl}
       />
     </StoryShell>
+  )
+}
+
+export function ThemedSuperfluidStory({
+  defaultTheme,
+  themeOverrides,
+}: {
+  defaultTheme?: 'light' | 'dark'
+  themeOverrides?: GoodWidgetThemeOverrides
+} = {}) {
+  const provider = useMemo(() => createCustodialEip1193Provider(), [])
+  return (
+    <div
+      data-testid="SuperfluidCampaignWidget-themed"
+      style={{ width: '100%', maxWidth: 480, margin: '0 auto' }}
+    >
+      <MockSuperfluidCampaignWidget
+        provider={provider}
+        defaultTheme={defaultTheme}
+        themeOverrides={themeOverrides}
+      />
+    </div>
   )
 }
 

@@ -29,8 +29,16 @@ const CitizenClaimWidgetElementBase = createMiniAppElement(
       environment: 'property',
       initialTab: 'property',
       hideHeader: 'property',
+      nextTaskContent: 'property',
+      nextTaskResolveNavigation: 'property',
     },
-    events: ['claim-success', 'claim-error'],
+    events: [
+      'claim-success',
+      'claim-error',
+      'next-task-shown',
+      'next-task-clicked',
+      'next-task-dismissed',
+    ],
   },
 )
 
@@ -41,4 +49,6 @@ export class CitizenClaimWidgetElement extends CitizenClaimWidgetElementBase {
   declare environment: CitizenClaimWidgetProps['environment']
   declare initialTab: CitizenClaimWidgetProps['initialTab']
   declare hideHeader: CitizenClaimWidgetProps['hideHeader']
+  declare nextTaskContent: CitizenClaimWidgetProps['nextTaskContent']
+  declare nextTaskResolveNavigation: CitizenClaimWidgetProps['nextTaskResolveNavigation']
 }

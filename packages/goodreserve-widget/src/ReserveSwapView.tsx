@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { GoodReserveSDK } from '@goodsdks/good-reserve'
 import {
   Anchor,
   Button,
@@ -232,7 +233,7 @@ function CollapsibleSection({
 
 // ReserveSwapView is a thin dispatcher routing to per-state subcomponents.
 export function ReserveSwapView({ adapter, preferredChainId, hideHeader = false }: ReserveSwapViewProps) {
-  const { state, actions } = adapter
+  const { state } = adapter
   const network = networkLabel(state.chainId)
 
   // Clamp the unsupported-chain switch target to a supported reserve chain.
@@ -249,14 +250,14 @@ export function ReserveSwapView({ adapter, preferredChainId, hideHeader = false 
     return (
       <SwapSuccessView
         state={state}
-        actions={actions}
+        actions={adapter.actions}
         lastSwapOutput={state.lastSwapOutput ?? state.quote?.outputAmount ?? '—'}
       />
     )
   }
 
   return (
-    <MainSwapView state={state} actions={actions} network={network} switchTarget={switchTarget} hideHeader={hideHeader} />
+    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} hideHeader={hideHeader} />
   )
 }
 
@@ -406,11 +407,21 @@ function ConfirmDrawer({
   state: ReserveSwapWidgetAdapterState
   actions: ReserveSwapWidgetAdapterActions
 }) {
-  const minimumReceived = formatTokenAmount(state.quote?.minimumReceived)
+  const open = state.status === 'confirm_dialog'
+  const expiresAt = state.quoteExpiresAt
+  const [expiredAt, setExpiredAt] = useState<number | null>(null)
+  const expired = expiresAt !== null && (expiresAt === expiredAt || Date.now() >= expiresAt)
+  const minimumReceived = expired ? '—' : formatTokenAmount(state.quote?.minimumReceived)
+
+  useEffect(() => {
+    if (!open || expiresAt === null) return
+    const timer = setTimeout(() => setExpiredAt(expiresAt), Math.max(0, expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [open, expiresAt])
 
   return (
     <Drawer
-      open={state.status === 'confirm_dialog'}
+      open={open}
       onClose={actions.closeConfirm}
       height="full"
       hideCloseButton
@@ -467,7 +478,7 @@ function ConfirmDrawer({
         <ReserveDetailsTable padding="$4" gap="$2">
           <DetailRow
             label="Exchange Rate"
-            value={`1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`}
+            value={expired ? '—' : `1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`}
           />
           <DetailRow label="Max Slippage" value={`${state.slippagePercent}%`} />
           <DetailRow
@@ -475,6 +486,12 @@ function ConfirmDrawer({
             value={`${formatTokenAmount(state.inputAmount)} ${state.tokenInSymbol}`}
           />
         </ReserveDetailsTable>
+
+        {expired && (
+          <Text testID="GoodReserveWidget-quote-expired" color="$warning" aria-live="polite">
+            Quote expired. Refresh to review the new amount.
+          </Text>
+        )}
 
         <Separator />
 
@@ -487,9 +504,9 @@ function ConfirmDrawer({
             height={54}
             borderRadius="$full"
             testID="GoodReserveWidget-confirm-cta"
-            onPress={actions.executeSwap}
+            onPress={expired ? actions.refreshExpiredQuote : actions.executeSwap}
           >
-            <ButtonText>Confirm Swap</ButtonText>
+            <ButtonText>{expired ? 'Refresh Quote' : 'Confirm Swap'}</ButtonText>
           </Button>
         </XStack>
       </YStack>
@@ -556,7 +573,9 @@ function getMainSwapPrimaryCta(
       loading: false,
     }
   }
-  if (!state.quote) {
+  // Review is only reachable once the quote for the current input and network
+  // has landed; every input, slippage or network change clears it first.
+  if (state.status !== 'quote_ready' || !state.quote) {
     return {
       label: 'Review Swap',
       disabled: true,
@@ -574,18 +593,20 @@ function getMainSwapPrimaryCta(
 // Main swap view: header → from/to cards → details → CTA → settings → FAQ.
 // Confirmation and slippage states overlay through nested Drawer components.
 function MainSwapView({
-  state,
-  actions,
+  adapter,
   network,
   switchTarget,
   hideHeader,
 }: {
-  state: ReserveSwapWidgetAdapterState
-  actions: ReserveSwapWidgetAdapterActions
+  adapter: ReserveSwapWidgetAdapterResult
   network: string
   switchTarget: number
   hideHeader: boolean
 }) {
+  const { state, actions, targetChainId, networkError, environment } = adapter
+  const switching = targetChainId != null
+  const selectorLocked = switching || state.status === 'confirm_dialog' ||
+    state.status === 'slippage_selection' || state.status === 'approval_pending' || state.status === 'swap_pending'
   useEffect(() => {
     void actions.refreshBalances()
   }, [actions.refreshBalances])
@@ -605,29 +626,52 @@ function MainSwapView({
   return (
     <YStack testID="GoodReserveWidget-root" width="100%" alignSelf="center" gap="$3">
       {/* Header sits ABOVE the dark card (Figma): network pill, heading, subtitle. */}
-      {!hideHeader && (
-        <YStack alignItems="center" gap="$2">
-          <XStack
-            borderWidth={1}
-            borderColor="$infoMuted"
-            borderRadius="$full"
-            paddingHorizontal="$3"
-            paddingVertical="$1"
-            alignItems="center"
-            gap="$1"
-          >
-            <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-              {network}
-            </Text>
+      <YStack alignItems="center" gap="$2">
+        {state.hasProvider && state.address && (
+          <XStack aria-label="Reserve network" role="group" gap="$1" alignItems="center">
+            {([CELO_CHAIN_ID, XDC_CHAIN_ID] as const).filter((chainId) =>
+              GoodReserveSDK.isChainEnvSupported(chainId, environment),
+            ).map((chainId) => {
+              const selected = state.chainId === chainId
+              return (
+                <Button
+                  key={chainId}
+                  testID={`GoodReserveWidget-network-${chainId}`}
+                  aria-pressed={selected}
+                  variant={selected ? 'primary' : 'secondary'}
+                  size="sm"
+                  minHeight={36}
+                  borderRadius="$full"
+                  disabled={selectorLocked}
+                  onPress={() => { if (!selected) void actions.switchChain(chainId) }}
+                >
+                  <ButtonText>{chainId === CELO_CHAIN_ID ? 'Celo' : 'XDC'}</ButtonText>
+                </Button>
+              )
+            })}
           </XStack>
-          <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
-            Swap on {network}
-          </Heading>
-          <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
-            Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
+        )}
+        {switching && (
+          <Text role="status" fontSize={13} center color="$secondaryColor">
+            Switching to {targetChainId === XDC_CHAIN_ID ? 'XDC' : 'Celo'}… Check your wallet.
           </Text>
-        </YStack>
-      )}
+        )}
+        {networkError && (
+          <Text testID="GoodReserveWidget-network-error" role="alert" fontSize={13} center color="$warning">
+            {networkError}
+          </Text>
+        )}
+        {!hideHeader && (
+          <>
+            <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
+              Swap on {network}
+            </Heading>
+            <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
+              Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
+            </Text>
+          </>
+        )}
+      </YStack>
 
       <SwapShell testID="GoodReserveWidget-shell">
         {/* Swap from */}
@@ -783,7 +827,7 @@ function MainSwapView({
           fullWidth
           height={54}
           borderRadius="$3"
-          disabled={primaryCta.disabled}
+          disabled={primaryCta.disabled || switching}
           onPress={async () => {
             if (primaryCta.action === 'connect') {
               await actions.connect()

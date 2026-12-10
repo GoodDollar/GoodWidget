@@ -527,9 +527,17 @@ function AiCreditsInner({
 
   const setupPanel =
     helpView === 'how-to-use' ? (
-      <HowToUseView onBack={handleHelpViewClose} />
+      <HowToUseView
+        onBack={handleHelpViewClose}
+        depositBonusPercent={state.depositBonusPercent}
+        streamBonusPercent={state.streamBonusPercent}
+      />
     ) : helpView === 'faq' ? (
-      <SetupFaqView onBack={handleHelpViewClose} />
+      <SetupFaqView
+        onBack={handleHelpViewClose}
+        depositBonusPercent={state.depositBonusPercent}
+        streamBonusPercent={state.streamBonusPercent}
+      />
     ) : (
       <SetupTabPanel state={state} actions={actions} onConnect={actions.connect} />
     )
