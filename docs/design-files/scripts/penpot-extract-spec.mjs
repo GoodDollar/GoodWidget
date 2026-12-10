@@ -1,21 +1,3 @@
-// Penpot design-spec extractor.
-//
-// Runs INSIDE the Penpot plugin sandbox (Penpot MCP `execute_code`, or any plugin console),
-// not in Node. It reads the currently open page and returns plain JSON that is saved
-// verbatim under docs/design-files/<feature>/spec/. Nothing here writes to Penpot.
-//
-// Usage (two calls, because `penpot.openPage` only takes effect between calls):
-//   1. penpot.openPage(<page id>)
-//   2. run this file's body, then call one of:
-//        extractComponentsPage()   -> { kind: 'components', components: [...] }
-//        extractJourneyPage()      -> { kind: 'journey', frames: [...], annotations: [...] }
-//        extractTokenCatalog()     -> { kind: 'tokens', sets: [...], themes: [...] }
-//
-// The output is theme-independent: colours are reported as token names (never resolved hex),
-// so one export describes both Light and Dark.
-
-const SPEC_VERSION = 1
-
 const SHAPE_TYPE_NAMES = {
   board: 'board',
   text: 'text',
@@ -283,55 +265,168 @@ function describeComponent(topLevelBoard) {
   return { name: topLevelBoard.name, variants }
 }
 
-function extractComponentsPage() {
-  const components = penpot.root.children
-    .filter((shape) => shape.type === 'board')
-    .filter(
-      (board) =>
-        (board.isVariantContainer && board.isVariantContainer()) ||
-        (board.isComponentMainInstance && board.isComponentMainInstance()),
-    )
-    .map(describeComponent)
-  return { specVersion: SPEC_VERSION, kind: 'components', page: penpot.currentPage.name, components }
+import { mkdir, readdir, rename, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const ROOT = '00000000-0000-0000-0000-000000000000'
+const TOKEN_KEYS = {
+  fontFamily: 'fontFamilies', p1: 'paddingTop', p2: 'paddingRight',
+  p3: 'paddingBottom', p4: 'paddingLeft', r1: 'borderRadiusTopLeft',
+  r2: 'borderRadiusTopRight', r3: 'borderRadiusBottomRight', r4: 'borderRadiusBottomLeft',
 }
 
-// Journey frames are top-level boards that are not components; free texts are annotations
-// (title, assumptions, "Transition: <frame>" labels that document how one frame leads to another).
-function extractJourneyPage() {
-  const topLevel = penpot.root.children
-  const frames = topLevel
-    .filter((shape) => shape.type === 'board')
-    .map((board) => ({
-      x: roundToTwoDecimals(board.x),
-      y: roundToTwoDecimals(board.y),
-      node: describeNode(board, false),
-    }))
-  const annotations = topLevel
-    .filter((shape) => shape.type === 'text')
-    .map((text) => ({
-      name: text.name,
-      characters: text.characters,
-      x: roundToTwoDecimals(text.x),
-      y: roundToTwoDecimals(text.y),
-    }))
-  return { specVersion: SPEC_VERSION, kind: 'journey', page: penpot.currentPage.name, frames, annotations }
+function textRuns(content) {
+  if (!content || typeof content !== 'object') return []
+  return 'text' in content ? [content] : (content.children ?? []).flatMap(textRuns)
 }
 
-// Token sets and the themes that activate them. Values are the authored values (may be
-// references such as "{color.primary}"); resolving is the translator's job.
-function extractTokenCatalog() {
-  const sets = penpot.library.local.tokens.sets.map((tokenSet) => ({
-    name: tokenSet.name,
-    tokens: tokenSet.tokens.map((token) => ({
-      name: token.name,
-      type: token.type,
-      value: token.value,
-    })),
-  }))
-  const themes = penpot.library.local.tokens.themes.map((theme) => ({
-    group: theme.group,
-    name: theme.name,
-    activeSets: theme.activeSets ? theme.activeSets.map((tokenSet) => tokenSet.name) : undefined,
-  }))
-  return { specVersion: SPEC_VERSION, kind: 'tokens', sets, themes }
+function textValue(content) {
+  if (!content || typeof content !== 'object') return ''
+  if ('text' in content) return content.text
+  return (content.children ?? []).map(textValue).join(content.type === 'paragraph-set' ? '\n' : '')
+}
+
+function pageByName(file, name) {
+  const pages = Object.values(file.data?.pagesIndex ?? {}).filter((p) => p.name === name || p.id === name)
+  if (pages.length !== 1) throw new Error('Expected one API page for: ' + name)
+  if (!pages[0].objects?.[ROOT]) throw new Error('Page object data is missing: ' + name)
+  return pages[0]
+}
+
+function readShapes(page, files) {
+  const objects = page.objects
+  function visit(id, active = new Set()) {
+    const o = objects[id]
+    if (!o || active.has(id)) throw new Error('Missing or cyclic Penpot shape: ' + id)
+    const chain = new Set(active).add(id)
+    const type = { frame: 'board', rect: 'rectangle', svgRaw: 'svg-raw' }[o.type] ?? o.type
+    const par = objects[o.parentId]
+    const component = o.componentId && files.get(o.componentFile)?.data.components?.[o.componentId]
+    if (o.componentId && !component) throw new Error('Unresolved Penpot component: ' + o.name + ' (' + o.componentId + ')')
+    const variant = component?.variantProperties
+    const fields = textRuns(o.content)[0] ?? {}
+    const x = o.x ?? o.selrect?.x, y = o.y ?? o.selrect?.y
+    const horizontalSizing = o.layoutItemHSizing ?? 'fix'
+    const verticalSizing = o.layoutItemVSizing ?? 'fix'
+    const h = o.layoutPadding ?? {}
+    const m = o.layoutItemMargin ?? {}
+    const tokens = Object.fromEntries(Object.entries(o.appliedTokens ?? {}).map(([key, value]) => [TOKEN_KEYS[key] ?? key, value]))
+    return {
+      ...o, ...fields, type, x, y, tokens, parent: par,
+      parentX: x - (par?.x ?? par?.selrect?.x ?? 0), parentY: y - (par?.y ?? par?.selrect?.y ?? 0),
+      width: o.width ?? o.selrect?.width, height: o.height ?? o.selrect?.height,
+      characters: textValue(o.content), align: fields.textAlign,
+      borderRadius: o.r1 || o.r2 || o.r3 || o.r4,
+      borderRadiusTopLeft: o.r1 ?? 0, borderRadiusTopRight: o.r2 ?? 0,
+      borderRadiusBottomRight: o.r3 ?? 0, borderRadiusBottomLeft: o.r4 ?? 0,
+      clipContent: !o.showContent,
+      horizontalSizing, verticalSizing,
+      flex: o.layout === 'flex' ? {
+        dir: o.layoutFlexDir, alignItems: o.layoutAlignItems,
+        justifyContent: o.layoutJustifyContent, wrap: o.layoutWrapType,
+        rowGap: o.layoutGap?.rowGap ?? 0, columnGap: o.layoutGap?.columnGap ?? 0,
+        topPadding: h.p1 ?? 0, rightPadding: h.p2 ?? 0,
+        bottomPadding: h.p3 ?? 0, leftPadding: h.p4 ?? 0,
+      } : undefined,
+      layoutChild: par?.layout === 'flex' ? {
+        horizontalSizing, verticalSizing, absolute: o.layoutItemAbsolute,
+        alignSelf: o.layoutItemAlignSelf,
+        topMargin: m.m1 ?? 0, rightMargin: m.m2 ?? 0, bottomMargin: m.m3 ?? 0, leftMargin: m.m4 ?? 0,
+        minWidth: o.layoutItemMinW, maxWidth: o.layoutItemMaxW,
+        minHeight: o.layoutItemMinH, maxHeight: o.layoutItemMaxH,
+      } : undefined,
+      shadows: o.shadow,
+      isComponentCopyInstance: () => Boolean(o.componentId && o.shapeRef && !o.mainInstance),
+      isComponentMainInstance: () => o.mainInstance === true,
+      isVariantContainer: () => o.type === 'frame' && (o.shapes ?? []).some((s) => objects[s]?.mainInstance && objects[s]?.variantId === o.id),
+      component: () => component && {
+        ...component,
+        variantProps: variant?.length ? Object.fromEntries(variant.map(({ name, value }) => [name, value])) : null,
+      },
+      // Penpot stores children back-to-front; the handoff reads front-to-back.
+      children: [...(o.shapes ?? [])].reverse().map((child) => visit(child, chain)),
+    }
+  }
+  return visit(ROOT).children
+}
+
+export function extractSpec(file, componentsName, journeyName, linkedFiles = []) {
+  const files = new Map([file, ...linkedFiles].map((f) => [f.id, f]))
+  const components = readShapes(pageByName(file, componentsName), files)
+    .filter((shape) => shape.type === 'board' && (shape.isVariantContainer() || shape.isComponentMainInstance()))
+    .map(describeComponent).sort((a, b) => a.name.localeCompare(b.name, 'en'))
+  const top = readShapes(pageByName(file, journeyName), files)
+  const annotations = new Map()
+  for (const shape of top.filter((shape) => shape.type === 'text')) {
+    if (annotations.has(shape.name)) throw new Error('Duplicate journey annotation: ' + shape.name)
+    annotations.set(shape.name, shape.characters)
+  }
+  const frames = top.filter((shape) => shape.type === 'board').map((shape) => {
+    const step = Number(/^(\d+)\s*[·.)-]/u.exec(shape.name)?.[1])
+    if (!Number.isSafeInteger(step) || step < 1) throw new Error('Journey frame needs a numbered name: ' + shape.name)
+    return { name: shape.name, step, transitions: annotations.get('Transition: ' + shape.name) ?? 'none', root: describeNode(shape, false) }
+  }).sort((a, b) => a.step - b.step)
+  if (!frames.length || !components.length) throw new Error('Expected nonempty component and journey pages')
+  if (new Set(frames.map(({ step }) => step)).size !== frames.length) throw new Error('Duplicate journey step')
+  const notes = (annotations.get('Journey notes') ?? '').replace(/^Source: Notion spec "[^"]*" \(status [^)]*\)\.\s*/u, '')
+  return { components, frames, notes }
+}
+
+async function requestFile(id, token) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error('Expected a Penpot file UUID')
+  const headers = { Accept: 'application/json', 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = 'Token ' + token
+  const response = await fetch('https://design.penpot.app/api/main/methods/get-file', {
+    method: 'POST', headers, body: JSON.stringify({ id }), redirect: 'error', signal: AbortSignal.timeout(30000),
+  })
+  if (!response.ok) throw new Error('Penpot get-file failed (HTTP ' + response.status + ')')
+  const file = await response.json()
+  if (file.id !== id || !file.data?.pagesIndex) throw new Error('Penpot returned an unexpected file')
+  return file
+}
+
+async function cli([feature, fileId, componentsName, journeyName]) {
+  if (!feature || !fileId || !componentsName || !journeyName) {
+    throw new Error('Usage: penpot-extract-spec.mjs <feature-dir> <file-uuid> <components-page> <journey-page>')
+  }
+  const token = process.env.PENPOT_PAT // Optional for local use; OneCLI injects it for DesignAgent.
+  const file = await requestFile(fileId, token)
+  const refs = new Set()
+  for (const name of [componentsName, journeyName]) {
+    for (const o of Object.values(pageByName(file, name).objects)) {
+      if (o.componentFile && o.componentFile !== fileId) refs.add(o.componentFile)
+    }
+  }
+  const linked = await Promise.all([...refs].map((id) => requestFile(id, token)))
+  const { frames, components, notes } = extractSpec(file, componentsName, journeyName, linked)
+  const dir = path.join(feature, 'spec')
+  for (const d of ['components', 'journey']) await mkdir(path.join(dir, d), { recursive: true, mode: 0o700 })
+  const outputs = {
+    components: new Set(components.map((_, i) => String(i + 1).padStart(4, '0') + '.json')),
+    journey: new Set(frames.map(({ step }) => String(step).padStart(4, '0') + '.json')),
+  }
+  const stale = []
+  for (const [subdir, names] of Object.entries(outputs)) {
+    for (const name of await readdir(path.join(dir, subdir))) {
+      if (name.endsWith('.json') && !/^\d{4,}\.json$/.test(name)) {
+        throw new Error('Move the old local export out of ' + path.join(dir, subdir) + ' before regenerating')
+      }
+      if (/^\d{4,}\.json$/.test(name) && !names.has(name)) stale.push(path.join(dir, subdir, name))
+    }
+  }
+  const save = async (fileName, value) => {
+    const target = path.join(dir, fileName)
+    await writeFile(target + '.tmp', JSON.stringify(value, null, 2) + '\n', { mode: 0o600 })
+    await rename(target + '.tmp', target)
+  }
+  await save('journey.json', { notes, frames: frames.map(({ root, ...summary }) => summary) })
+  for (const [i, component] of components.entries()) await save('components/' + String(i + 1).padStart(4, '0') + '.json', component)
+  for (const frame of frames) await save('journey/' + String(frame.step).padStart(4, '0') + '.json', frame)
+  for (const fileName of stale) await unlink(fileName)
+  console.log('Penpot revision ' + file.revn + ': exported ' + components.length + ' components and ' + frames.length + ' journey frames.')
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  cli(process.argv.slice(2)).catch((e) => { console.error(e.message); process.exitCode = 1 })
 }

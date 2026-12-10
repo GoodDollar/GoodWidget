@@ -3,7 +3,7 @@
 //
 // Usage:  node docs/design-files/scripts/spec-to-tamagui.mjs docs/design-files/<feature> [--check]
 //
-// Reads   <feature>/spec/**           local Penpot export (gitignored, produced by penpot-extract-spec.js)
+// Reads   <feature>/spec/**           local Penpot export (gitignored, produced by penpot-extract-spec.mjs)
 //         <feature>/meta.json         hand-authored component-to-code map and open questions
 //         packages/ui/src/presets.ts  the token catalog (goodWalletV2Preset), the single source of truth
 // Writes  <feature>/design-spec.md    the only committed output

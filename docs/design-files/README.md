@@ -1,41 +1,29 @@
 # Design files
 
-Build specs derived from Penpot designs, for a follow-up agent (or human) to implement. One folder per feature.
+Use the approved Penpot design to generate the build handoff without a browser or plugin. The implementing agent uses `design-spec.md` and `meta.json`; no Penpot access is needed.
 
-```
-design-files/
-  scripts/
-    penpot-extract-spec.js     runs inside the Penpot plugin sandbox, returns the raw export JSON
-    spec-to-tamagui.mjs        Node translator: raw export + meta.json + presets.ts -> design-spec.md
-  <feature>/
-    design-spec.md             COMMITTED, generated: journey, component-to-code map, structure, validation
-    meta.json                  COMMITTED, hand-authored: Penpot component -> code target, open questions
-    spec/                      LOCAL ONLY (gitignored): raw Penpot export, input to the translator
-```
+- `scripts/penpot-extract-spec.mjs` reads Penpot's API and writes the local `<feature>/spec/` inputs.
+- `scripts/spec-to-tamagui.mjs` translates those inputs with `meta.json` and the current GoodWidget preset.
+- Commit `design-spec.md` and `meta.json` only. Do not commit raw exports, credentials or logs.
 
-`design-spec.md` is the only document an implementing agent needs. The raw export is an intermediate and is
-not committed.
+## Export and build
 
-## Flow: Penpot -> pull request
+1. Confirm the approved file and the Components and Journey pages. Use the file UUID from the Penpot link; use exact page names or page UUIDs. Number the top-level journey frames, and put transitions in text layers named `Transition: <exact frame name>`. Put shared assumptions in the `Journey notes` layer. Use `WidgetSlot` for widgets that are mounted as-is.
+2. Use Node 24. In DesignAgent, let OneCLI inject the existing Penpot PAT on `design.penpot.app/api/main/methods/get-file`; do not add an Authorization header yourself. For a proxy-aware Node run:
 
-1. Edit the design in Penpot. Build frames from the shared components; embed existing widgets as a
-   `WidgetSlot` instead of redrawing them.
-2. Re-export into `<feature>/spec/` with `scripts/penpot-extract-spec.js` (open the page, run the body in the
-   Penpot plugin console or an MCP `execute_code` call, save the returned JSON). See the script header.
-3. Update `meta.json` if components were added, removed or moved in code.
-4. Regenerate: `node docs/design-files/scripts/spec-to-tamagui.mjs docs/design-files/<feature>`
-5. Commit `design-spec.md` and `meta.json` and open the pull request.
+   ```sh
+   NODE_USE_ENV_PROXY=1 node docs/design-files/scripts/penpot-extract-spec.mjs \
+     docs/design-files/ecosystem-wrapper '<file-uuid>' \
+     'Ecosystem Widget Components' 'Ecosystem Widget Journey'
+   ```
 
-## Check
+   For a local test outside OneCLI, pass `PENPOT_PAT` using an untracked env file with Node's `--env-file` flag. Never paste the token into the command, Git or chat. If switching from an older export, move the old local `spec/` aside first.
+3. Update `meta.json` only for approved component-to-code mapping or open-question changes, then regenerate and check:
 
-```
-node docs/design-files/scripts/spec-to-tamagui.mjs docs/design-files/<feature> --check
-```
+   ```sh
+   node docs/design-files/scripts/spec-to-tamagui.mjs docs/design-files/ecosystem-wrapper
+   node docs/design-files/scripts/spec-to-tamagui.mjs docs/design-files/ecosystem-wrapper --check
+   ```
+4. Check the Markdown diff against the approved design and record the source revision reported by the exporter. Commit the reviewed handoff, not the raw input files.
 
-Regenerates in memory and compares with the committed `design-spec.md`. It exits 1 when:
-
-- the committed file is stale (Penpot changed, nobody regenerated; output is deterministic),
-- a token used in Penpot is not defined in `packages/ui/src/presets.ts`,
-- an instance has no `componentMap` entry, or a mapped file no longer exists in the repo.
-
-Requires Node >= 22.18 (it imports `presets.ts` directly) and a local `spec/` export.
+`--check` rejects stale Markdown and validation errors (unknown tokens, missing code targets or unmapped instances). The existing Wrapper reference reports `input.disabledOpacity` as missing in `presets.ts`; resolve that separately with the design owner. Data export is not visual verification of Light/Dark or live implementation QA.

@@ -115,9 +115,9 @@ Code target: `new: packages/ui/src/components/BottomBarItem.tsx`
 ```text
 <YStack /* BottomBarItem */ alignItems="center" justifyContent="center" gap="$1" paddingVertical="$2">
   <Stack /* Icon */ width={24} height={24} overflow="visible">
+    <Spinner size="sm" />   // exists: packages/ui/src/components-test/Spinner.tsx (Spinner)
     <Stack /* Glyph */ borderColor="$secondaryColor" borderWidth={2} /* hidden in design */>
     </Stack>
-    <Spinner size="sm" />   // exists: packages/ui/src/components-test/Spinner.tsx (Spinner)
   </Stack>
   <Text color="$text" fontFamily="$body" fontSize="$1" fontWeight="$4">Claim</Text>
   <Stack /* Indicator */ backgroundColor="$borderColorFocus" width={96} height={2} position="absolute">
