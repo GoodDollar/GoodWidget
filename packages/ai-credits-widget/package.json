@@ -1,6 +1,6 @@
 {
   "name": "@goodwidget/ai-credits-widget",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "GoodWidget for buying AI coding credits with G$ on Celo",
   "repository": {
     "type": "git",
