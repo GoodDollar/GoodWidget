@@ -63,7 +63,8 @@ import {
 import { executeCeloPayment, G_TOKEN_CELO_ADDRESS, isStreamAmountChanged } from './celoPayment'
 import { startGoodIdVerification, isUserRejectedWalletRequest } from './goodIdVerification'
 import { mapPaymentError } from './paymentErrors'
-import { fetchVaultPaymentMinimums, validateVaultPaymentAmounts } from './vaultMinimums'
+import { validateVaultPaymentAmounts } from './vaultMinimums'
+import { usePaymentMinimums } from './usePaymentMinimums'
 import { quoteTotalUsdMicro, usdDisplayToMicro } from './quoteMath'
 import type {
   AiCreditsWidgetAdapterActions,
@@ -488,6 +489,10 @@ export function useAiCreditsAdapter({
   const deepLinkApplyInFlightRef = useRef(false)
   // Monotonic id of the newest account read; older reads that finish later are dropped.
   const latestAccountRequestIdRef = useRef(0)
+  const latestDiscountConfigRequestIdRef = useRef(0)
+  const appliedDiscountConfigRequestIdRef = useRef(0)
+  const activeBackendClientRef = useRef<AiCreditsBackendClient | null>(null)
+  const discountConfigRef = useRef(DEFAULT_DISCOUNT_CONFIG)
 
   const celoVault = vaultAddress ?? CELO_GD_ANTSEED_VAULT_FALLBACK
   // Promise, not a client: the fallback resolver may await a cached RPC list or
@@ -521,6 +526,34 @@ export function useAiCreditsAdapter({
       }),
     [chainClientOverride, baseRpcUrl, celoRpcUrl, fundingVaultAddress, celoVault, goodIdAddress],
   )
+
+  const paymentMinimums = usePaymentMinimums({
+    payer: address ?? null,
+    buyer: state.signerPubKey,
+    chainClient,
+    publicClient: celoPublicClient,
+    vault: celoVault,
+    skipValidation: skipVaultPaymentValidation,
+  })
+  const refreshPaymentMinimums = paymentMinimums.refresh
+  const paymentIdentityRef = useRef({
+    address,
+    chainId,
+    buyer: state.signerPubKey,
+    chainClient,
+    celoVault,
+    celoPublicClient,
+    provider,
+  })
+  paymentIdentityRef.current = {
+    address,
+    chainId,
+    buyer: state.signerPubKey,
+    chainClient,
+    celoVault,
+    celoPublicClient,
+    provider,
+  }
 
   /**
    * Reads GoodID verification for `account` straight from Celo, independently of
@@ -600,12 +633,57 @@ export function useAiCreditsAdapter({
     void readGoodIdVerification(address)
   }, [isConnected, address, readGoodIdVerification])
 
+  // Fetch bonus percentages immediately on mount/backend change so disconnected
+  // setup & FAQ views display the backend-configured rates before wallet connect.
+  useEffect(() => {
+    activeBackendClientRef.current = backendClient
+    appliedDiscountConfigRequestIdRef.current = latestDiscountConfigRequestIdRef.current
+    if (configurationError) return
+    let cancelled = false
+    const requestBackend = backendClient
+    const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
+    void requestBackend
+      .getDiscountConfig()
+      .then((discountConfig) => {
+        if (
+          cancelled ||
+          requestBackend !== activeBackendClientRef.current ||
+          discountConfigRequestId <= appliedDiscountConfigRequestIdRef.current
+        ) {
+          return
+        }
+        appliedDiscountConfigRequestIdRef.current = discountConfigRequestId
+        discountConfigRef.current = discountConfig
+        setState((prev) => {
+          if (
+            prev.depositBonusPercent === discountConfig.depositBonusPercent &&
+            prev.streamBonusPercent === discountConfig.streamBonusPercent
+          ) {
+            return prev
+          }
+          return {
+            ...prev,
+            depositBonusPercent: discountConfig.depositBonusPercent,
+            streamBonusPercent: discountConfig.streamBonusPercent,
+          }
+        })
+      })
+      .catch(() => null)
+    return () => {
+      cancelled = true
+    }
+  }, [backendClient, configurationError])
+
   useEffect(() => {
     if (!isConnected || !address) {
       setState((prev) => {
         if (prev.status === 'connecting') return prev
         if (!prev.address && prev.status === 'disconnected' && prev.error === null) return prev
-        return { ...INITIAL_STATE }
+        return {
+          ...INITIAL_STATE,
+          depositBonusPercent: discountConfigRef.current.depositBonusPercent,
+          streamBonusPercent: discountConfigRef.current.streamBonusPercent,
+        }
       })
       return
     }
@@ -673,15 +751,10 @@ export function useAiCreditsAdapter({
               }))
               .catch(() => null)
 
-      const minimumsPromise = skipVaultPaymentValidation
-        ? Promise.resolve({
-            minDepositUsd: '1.00',
-            minStreamUsd: '1.00',
-          })
-        : fetchVaultPaymentMinimums(publicClient, celoVault, address as Address).catch(() => null)
-
       const gdUsdPerTokenPromise = chainClient.fetchGdUsdPerToken().catch(() => null)
-      const discountConfigPromise = backendClient.getDiscountConfig().catch(() => null)
+      const requestBackend = backendClient
+      const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
+      const discountConfigPromise = requestBackend.getDiscountConfig().catch(() => null)
       const signersPromise = pendingDeepLink
         ? Promise.resolve(
             rememberSignerAddresses(address!, [
@@ -697,18 +770,26 @@ export function useAiCreditsAdapter({
           )
 
       try {
-        const [balanceRead, account, minimums, gdUsdPerToken, discountConfig, signers] =
-          await Promise.all([
-            balancePromise,
-            accountPromise,
-            minimumsPromise,
-            gdUsdPerTokenPromise,
-            discountConfigPromise,
-            signersPromise,
-          ])
+        const [balanceRead, account, gdUsdPerToken, discountConfig, signers] = await Promise.all([
+          balancePromise,
+          accountPromise,
+          gdUsdPerTokenPromise,
+          discountConfigPromise,
+          signersPromise,
+        ])
         if (cancelled) return
 
         const gBalance = balanceRead
+        const freshDiscountConfig =
+          discountConfig &&
+          requestBackend === activeBackendClientRef.current &&
+          discountConfigRequestId > appliedDiscountConfigRequestIdRef.current
+            ? discountConfig
+            : null
+        if (freshDiscountConfig) {
+          appliedDiscountConfigRequestIdRef.current = discountConfigRequestId
+          discountConfigRef.current = freshDiscountConfig
+        }
 
         const patch: Partial<AiCreditsWidgetAdapterState> = {
           address,
@@ -716,12 +797,12 @@ export function useAiCreditsAdapter({
           // An unread balance stays null rather than becoming a false '0'.
           ...(gBalance !== null ? { gBalance } : {}),
           gdUsdPerToken,
-          minDepositUsd: minimums?.minDepositUsd ?? null,
-          minStreamUsd: minimums?.minStreamUsd ?? null,
           depositBonusPercent:
-            discountConfig?.depositBonusPercent ?? DEFAULT_DISCOUNT_CONFIG.depositBonusPercent,
+            freshDiscountConfig?.depositBonusPercent ??
+            discountConfigRef.current.depositBonusPercent,
           streamBonusPercent:
-            discountConfig?.streamBonusPercent ?? DEFAULT_DISCOUNT_CONFIG.streamBonusPercent,
+            freshDiscountConfig?.streamBonusPercent ??
+            discountConfigRef.current.streamBonusPercent,
         }
 
         // `deriveStatus` parks on 'connecting' while the balance is null, so an
@@ -1506,6 +1587,7 @@ export function useAiCreditsAdapter({
   const handlePay = useCallback(
     async (quote: AiCreditsQuote) => {
       const currentState = state
+      const paymentIdentity = paymentIdentityRef.current
 
       if (!currentState.address || !currentState.signerPubKey || !providerRef.current) {
         throw new Error('Connect your wallet and generate a signer key before paying')
@@ -1543,10 +1625,14 @@ export function useAiCreditsAdapter({
       if (!skipVaultPaymentValidation) {
         try {
           const publicClient = await celoPublicClient
+          const buyerBalance = hasDeposit
+            ? await chainClient.getBuyerStoredBalance(currentState.signerPubKey)
+            : undefined
           await validateVaultPaymentAmounts({
             publicClient,
             vault: celoVault,
             payer: currentState.address as Address,
+            buyerBalance,
             depositAmount: quote.depositAmountG,
             streamAmount: quote.streamAmountG,
             currentStreamAmount: currentState.monthlyStreamG,
@@ -1566,6 +1652,19 @@ export function useAiCreditsAdapter({
           })
           throw error instanceof Error ? error : new Error(message)
         }
+      }
+
+      const latestIdentity = paymentIdentityRef.current
+      if (
+        latestIdentity.address !== paymentIdentity.address ||
+        latestIdentity.chainId !== paymentIdentity.chainId ||
+        latestIdentity.buyer !== paymentIdentity.buyer ||
+        latestIdentity.chainClient !== paymentIdentity.chainClient ||
+        latestIdentity.celoVault !== paymentIdentity.celoVault ||
+        latestIdentity.celoPublicClient !== paymentIdentity.celoPublicClient ||
+        latestIdentity.provider !== paymentIdentity.provider
+      ) {
+        throw new Error('Buyer or wallet changed. Review the amounts and try again.')
       }
 
       setState((prev) => ({
@@ -1614,6 +1713,20 @@ export function useAiCreditsAdapter({
           depositAmountG: quote.depositAmountG,
           streamAmountG: quote.streamAmountG,
           currentStreamAmountG: currentState.monthlyStreamG,
+          beforeWalletSubmission: () => {
+            const latestIdentity = paymentIdentityRef.current
+            if (
+              latestIdentity.address !== paymentIdentity.address ||
+              latestIdentity.chainId !== paymentIdentity.chainId ||
+              latestIdentity.buyer !== paymentIdentity.buyer ||
+              latestIdentity.chainClient !== paymentIdentity.chainClient ||
+              latestIdentity.celoVault !== paymentIdentity.celoVault ||
+              latestIdentity.celoPublicClient !== paymentIdentity.celoPublicClient ||
+              latestIdentity.provider !== paymentIdentity.provider
+            ) {
+              throw new Error('Buyer or wallet changed. Review the amounts and try again.')
+            }
+          },
         })
 
         const txHash = txHashes[txHashes.length - 1]!
@@ -1638,6 +1751,7 @@ export function useAiCreditsAdapter({
           txHashes,
           previousBalance: balanceBefore,
         })
+        refreshPaymentMinimums()
         const remainingCredits = chainClient.getRemainingCredits
           ? await chainClient.getRemainingCredits(accountRef.signer).catch(() => null)
           : null
@@ -1702,6 +1816,8 @@ export function useAiCreditsAdapter({
       prepareSettlement,
       skipVaultPaymentValidation,
       verifyAccount,
+      celoPublicClient,
+      refreshPaymentMinimums,
       refreshAccountView,
     ],
   )
@@ -1711,6 +1827,8 @@ export function useAiCreditsAdapter({
       const currentState = state
       if (!currentState.address) return
 
+      refreshPaymentMinimums()
+
       if (options?.afterGoodIdVerify) {
         void readGoodIdVerification(currentState.address)
       }
@@ -1719,6 +1837,8 @@ export function useAiCreditsAdapter({
         const preferredSigner = currentState.signerPubKey
         const signerList = resolveSignerList(currentState.address, preferredSigner)
         const requestId = ++latestAccountRequestIdRef.current
+        const requestBackend = backendClient
+        const discountConfigRequestId = ++latestDiscountConfigRequestIdRef.current
 
         // Each read stands alone: a failed credit read should not also discard a
         // G$ balance or discount config that came back fine, and vice versa.
@@ -1729,7 +1849,7 @@ export function useAiCreditsAdapter({
           })
             .then((view) => ({ view, enriched: enrichAccountView(view) }))
             .catch(() => null),
-          backendClient.getDiscountConfig().catch(() => null),
+          requestBackend.getDiscountConfig().catch(() => null),
           celoPublicClient
             .then((client) => readGBalance(client, currentState.address!))
             .catch(() => null),
@@ -1755,6 +1875,16 @@ export function useAiCreditsAdapter({
 
         // A newer refresh superseded this one, or the payer/signer changed while it ran.
         if (requestId !== latestAccountRequestIdRef.current) return
+        const freshDiscountConfig =
+          discountConfig &&
+          requestBackend === activeBackendClientRef.current &&
+          discountConfigRequestId > appliedDiscountConfigRequestIdRef.current
+            ? discountConfig
+            : null
+        if (freshDiscountConfig) {
+          appliedDiscountConfigRequestIdRef.current = discountConfigRequestId
+          discountConfigRef.current = freshDiscountConfig
+        }
         const refreshedAddress = currentState.address
         setState((prev) => {
           if (!isStateForAccount(prev, refreshedAddress, preferredSigner)) return prev
@@ -1781,8 +1911,10 @@ export function useAiCreditsAdapter({
                     status: 'backend_unavailable' as const,
                     error: 'Could not reach backend — check your connection',
                   }),
-              depositBonusPercent: discountConfig?.depositBonusPercent ?? prev.depositBonusPercent,
-              streamBonusPercent: discountConfig?.streamBonusPercent ?? prev.streamBonusPercent,
+              depositBonusPercent:
+                freshDiscountConfig?.depositBonusPercent ?? prev.depositBonusPercent,
+              streamBonusPercent:
+                freshDiscountConfig?.streamBonusPercent ?? prev.streamBonusPercent,
             },
             true,
           )
@@ -1803,6 +1935,7 @@ export function useAiCreditsAdapter({
       celoPublicClient,
       resolveSignerList,
       readGoodIdVerification,
+      refreshPaymentMinimums,
     ],
   )
 
@@ -2121,5 +2254,13 @@ export function useAiCreditsAdapter({
     ],
   )
 
-  return { state, actions }
+  return {
+    state: {
+      ...state,
+      minDepositUsd: paymentMinimums.minDepositUsd,
+      minStreamUsd: paymentMinimums.minStreamUsd,
+      depositBlockedReason: paymentMinimums.depositBlockedReason,
+    },
+    actions,
+  }
 }

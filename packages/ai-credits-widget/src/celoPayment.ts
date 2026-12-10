@@ -63,6 +63,7 @@ export interface CeloPaymentParams {
   depositAmountG: string
   streamAmountG: string
   currentStreamAmountG: string | null
+  beforeWalletSubmission?: () => void | Promise<void>
 }
 
 export interface CeloPaymentResult {
@@ -179,6 +180,7 @@ export async function executeCeloPayment(params: CeloPaymentParams): Promise<Cel
     depositAmountG,
     streamAmountG,
     currentStreamAmountG,
+    beforeWalletSubmission,
   } = params
   const depositWei = gToWei(depositAmountG)
   const hasDeposit = depositWei > 0n
@@ -201,6 +203,8 @@ export async function executeCeloPayment(params: CeloPaymentParams): Promise<Cel
   if (hasDeposit) {
     operations.push(buildDepositFromActionOperation(vault, signer, depositWei))
   }
+
+  await beforeWalletSubmission?.()
 
   const txHash = await walletClient.writeContract({
     account: payer,
