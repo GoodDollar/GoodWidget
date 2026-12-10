@@ -75,6 +75,7 @@ export interface AiCreditsWidgetAdapterState {
   /** Operator currently configured for the active signer, if any. */
   currentOperator: string | null
   minDepositUsd: string | null
+  isFirstDeposit?: boolean
   /** Blocks one-time deposits while the selected buyer's minimum cannot be determined. */
   depositBlockedReason?: string | null
   minStreamUsd: string | null

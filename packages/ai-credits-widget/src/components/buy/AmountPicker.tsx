@@ -119,6 +119,7 @@ interface AmountPickerProps {
   status: AiCreditsWidgetStatus
   gBalance: string | null
   minDepositUsd: string | null
+  isFirstDeposit?: boolean
   minStreamUsd: string | null
   monthlyStreamG: string | null
   gdUsdPerToken: number | null
@@ -142,6 +143,7 @@ export function AmountPicker({
   status,
   gBalance,
   minDepositUsd,
+  isFirstDeposit,
   minStreamUsd,
   monthlyStreamG,
   gdUsdPerToken,
@@ -240,6 +242,7 @@ export function AmountPicker({
       status,
       minDepositUsd,
       minStreamUsd,
+      isFirstDeposit,
       validation: paymentValidation,
     })
   const { depositBelowMin, streamBelowMin, overBalance } = paymentValidation
@@ -428,7 +431,8 @@ export function AmountPicker({
       {depositBelowMin && minDepositUsd && (
         <AiCreditsStatusNotice borderColor="$warning">
           <Text color="$warning" fontSize="$2">
-            First deposit must be at least {formatMinUsdDisplay(minDepositUsd)}.
+            {isFirstDeposit === false ? 'Deposit' : 'First deposit'} must be at least{' '}
+            {formatMinUsdDisplay(minDepositUsd)}.
           </Text>
         </AiCreditsStatusNotice>
       )}

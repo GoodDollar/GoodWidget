@@ -23,6 +23,7 @@ export type VaultPaymentMinimums = {
   firstDepositUsd: string
   minDepositUsd: string | null
   minStreamUsd: string
+  isFirstDeposit?: boolean
 }
 
 export function formatMinGDisplay(amountWei: bigint): string {
@@ -112,6 +113,7 @@ export function getPayDisabledMessage(params: {
   status: string
   minDepositUsd: string | null
   minStreamUsd: string | null
+  isFirstDeposit?: boolean
   validation: {
     depositBelowMin: boolean
     streamBelowMin: boolean
@@ -124,7 +126,8 @@ export function getPayDisabledMessage(params: {
     return 'One-time deposit exceeds your G$ balance. Reduce the deposit amount.'
   }
   if (params.validation.depositBelowMin && params.minDepositUsd) {
-    return `First deposit must be at least ${formatMinUsdDisplay(params.minDepositUsd)}.`
+    const prefix = params.isFirstDeposit === false ? 'Deposit' : 'First deposit'
+    return `${prefix} must be at least ${formatMinUsdDisplay(params.minDepositUsd)}.`
   }
   if (params.validation.streamBelowMin && params.minStreamUsd) {
     return `Monthly stream must be at least ${formatMinUsdDisplay(params.minStreamUsd)}.`
@@ -184,6 +187,7 @@ export async function fetchVaultPaymentMinimums(
 
   const effectiveFirstDepositUsd = minFirstDepositUsd > ONE_USD_18 ? minFirstDepositUsd : ONE_USD_18
   let minDepositUsd: string | null = formatUsd18(effectiveFirstDepositUsd)
+  let isFirstDeposit = true
   if (payer) {
     const totalDeposited = await publicClient.readContract({
       address: vault,
@@ -192,7 +196,9 @@ export async function fetchVaultPaymentMinimums(
       args: [payer],
     })
     if (totalDeposited > 0n && buyerBalance !== 0n) {
-      minDepositUsd = null
+      const subsequentMinUsd = minFirstDepositUsd / 10n
+      minDepositUsd = subsequentMinUsd > 0n ? formatUsd18(subsequentMinUsd) : null
+      isFirstDeposit = false
     }
   }
 
@@ -200,6 +206,7 @@ export async function fetchVaultPaymentMinimums(
     firstDepositUsd: formatUsd18(effectiveFirstDepositUsd),
     minDepositUsd,
     minStreamUsd: formatUsd18(minMonthlyStreamUsd),
+    isFirstDeposit,
   }
 }
 
@@ -256,24 +263,29 @@ export async function validateVaultPaymentAmounts(params: {
     }
   }
 
-  if (hasDeposit && (totalDeposited === 0n || params.buyerBalance === 0n)) {
-    const depositWei = gToWei(params.depositAmount)
-    const depositUsd = await readGdUsd18(params.publicClient, params.vault, depositWei)
-    const effectiveFirstDepositUsd =
-      params.buyerBalance === 0n
+  if (hasDeposit) {
+    const isFirstOrEmptyBuyer = totalDeposited === 0n || params.buyerBalance === 0n
+    const requiredUsd = isFirstOrEmptyBuyer
+      ? params.buyerBalance === 0n
         ? minFirstDepositUsd > ONE_USD_18
           ? minFirstDepositUsd
           : ONE_USD_18
         : minFirstDepositUsd
-    if (depositUsd < effectiveFirstDepositUsd) {
-      const minWei = await minGdWeiForUsdThreshold(
-        params.publicClient,
-        params.vault,
-        effectiveFirstDepositUsd,
-      )
-      throw new Error(
-        `First deposit must be at least ${formatMinGDisplay(minWei)} G$ (about ${formatMinUsdDisplay(formatUsd18(effectiveFirstDepositUsd))} at the current G$ price)`,
-      )
+      : minFirstDepositUsd / 10n
+    if (requiredUsd > 0n) {
+      const depositWei = gToWei(params.depositAmount)
+      const depositUsd = await readGdUsd18(params.publicClient, params.vault, depositWei)
+      if (depositUsd < requiredUsd) {
+        const minWei = await minGdWeiForUsdThreshold(
+          params.publicClient,
+          params.vault,
+          requiredUsd,
+        )
+        const prefix = isFirstOrEmptyBuyer ? 'First deposit' : 'Deposit'
+        throw new Error(
+          `${prefix} must be at least ${formatMinGDisplay(minWei)} G$ (about ${formatMinUsdDisplay(formatUsd18(requiredUsd))} at the current G$ price)`,
+        )
+      }
     }
   }
 }
