@@ -252,11 +252,14 @@ export function createViemFallbackClient(
     }
 
     // Prefer integrator-supplied RPCs and chain defaults before discovered Chainlist
-    // endpoints so callers control the primary transport order.
-    return sanitizeRpcUrls([
-      ...fallbackRpcs,
-      ...(chain.rpcUrls.default.http ?? []),
-      ...getCachedRpcUrls(cache, chain.id),
+    // endpoints so callers control the primary transport order. Validated caller
+    // overrides may use http:// (e.g., localhost) while discovered endpoints stay https://-only.
+    return dedupeRpcUrls([
+      ...sanitizeCallerRpcUrls(fallbackRpcs),
+      ...sanitizeRpcUrls([
+        ...(chain.rpcUrls.default.http ?? []),
+        ...getCachedRpcUrls(cache, chain.id),
+      ]),
     ])
   }
 
@@ -400,12 +403,26 @@ function isStale(cache: ViemRpcCacheEntry, refreshIntervalMs: number): boolean {
   return Number.isNaN(fetchedAtMs) || Date.now() - fetchedAtMs >= refreshIntervalMs
 }
 
-function sanitizeRpcUrls(urls: string[]): string[] {
+function dedupeRpcUrls(urls: string[]): string[] {
+  return [...new Set(urls)]
+}
+
+function filterRpcUrls(urls: string[], allowedProtocols: readonly string[]): string[] {
   const deduped = new Set<string>()
   for (const url of urls) {
-    if (!url.startsWith('https://')) continue
-    if (url.includes('${')) continue
-    deduped.add(url)
+    const trimmed = url.trim()
+    const normalized = trimmed.toLowerCase()
+    if (!allowedProtocols.some((protocol) => normalized.startsWith(protocol))) continue
+    if (trimmed.includes('${')) continue
+    deduped.add(trimmed)
   }
   return [...deduped]
+}
+
+function sanitizeCallerRpcUrls(urls: string[]): string[] {
+  return filterRpcUrls(urls, ['https://', 'http://'])
+}
+
+function sanitizeRpcUrls(urls: string[]): string[] {
+  return filterRpcUrls(urls, ['https://'])
 }
