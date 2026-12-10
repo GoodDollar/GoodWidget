@@ -65,3 +65,87 @@ test('custom element updates properties after connection and switches widgets in
   await expect(element.getByText(/^Streaming v/)).toBeVisible()
   await expect(element.getByText(/^GoodReserve v/)).toHaveCount(0)
 })
+
+type Fixture = HTMLElement & Record<string, unknown>
+
+async function connectedElement(page: import('@playwright/test').Page, tag = 'gw-ecosystem-widget') {
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === 'http://127.0.0.1:4178' ? route.continue() : route.abort(),
+  )
+  await page.goto('/element.html')
+  await page.evaluate((name) => {
+    const widget = document.querySelector(name) as Fixture
+    widget.widgets = ['citizen-claim', 'goodreserve', 'streaming', 'ai-credits']
+    widget.addressOverride = '0x1111111111111111111111111111111111111111'
+    widget.chainIdOverride = 42220
+    widget.provider = (window as unknown as { productionProvider: unknown }).productionProvider
+  }, tag)
+  const element = page.locator(tag)
+  await expect(element.getByRole('navigation')).toBeVisible()
+  return element
+}
+
+test('contentMaxWidth on the element widens the outer shell past the 480px default', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const element = await connectedElement(page)
+  const slotWidth = () => element.evaluate((widget) =>
+    widget.shadowRoot!.querySelector('[data-testid="ecosystem-widget-slot"]')!.getBoundingClientRect().width)
+  await expect.poll(slotWidth).toBe(480)
+  await page.evaluate(() => {
+    (document.querySelector('gw-ecosystem-widget') as Fixture).contentMaxWidth = 960
+  })
+  await expect.poll(slotWidth).toBe(960)
+})
+
+test('a custom tag registered after the default tag renders its own shell', async ({ page }) => {
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === 'http://127.0.0.1:4178' ? route.continue() : route.abort(),
+  )
+  await page.goto('/element.html')
+  const result = await page.evaluate(() => {
+    const register = (window as unknown as { registerEcosystemWidget: (tag?: string) => string }).registerEcosystemWidget
+    const tag = register('gw-ecosystem-custom')
+    register('gw-ecosystem-custom')
+    const custom = document.createElement(tag) as Fixture
+    document.body.append(custom)
+    return {
+      tag,
+      defaultStillDefined: customElements.get('gw-ecosystem-widget') !== undefined,
+      distinctConstructors: customElements.get(tag) !== customElements.get('gw-ecosystem-widget'),
+      shadow: custom.shadowRoot !== null,
+    }
+  })
+  expect(result).toEqual({ tag: 'gw-ecosystem-custom', defaultStillDefined: true, distinctConstructors: true, shadow: true })
+  await expect(page.locator('gw-ecosystem-custom').getByText('No widgets are enabled.')).toBeVisible()
+})
+
+for (const viewport of [{ width: 390, height: 700 }, { width: 1280, height: 640 }]) {
+  test(`header and navigation stay visible while long widget content scrolls (${viewport.width}x${viewport.height})`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const element = await connectedElement(page)
+    const slot = element.locator('[data-testid="ecosystem-widget-slot"]')
+    await slot.evaluate((node) => {
+      const filler = document.createElement('div')
+      filler.style.height = '3000px'
+      filler.style.flexShrink = '0'
+      filler.textContent = 'Injected tall widget content'
+      node.append(filler)
+    })
+    const navigation = element.getByRole('navigation')
+    const bounds = async () => ({
+      nav: await navigation.boundingBox(),
+      host: await element.boundingBox(),
+      scroll: await slot.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight, top: node.scrollTop })),
+    })
+    const before = await bounds()
+    expect(before.scroll.scrollHeight).toBeGreaterThan(before.scroll.clientHeight)
+    expect(before.nav!.y + before.nav!.height).toBeLessThanOrEqual(viewport.height + 1)
+    expect(before.host!.height).toBeLessThanOrEqual(viewport.height + 1)
+    await slot.evaluate((node) => { node.scrollTop = node.scrollHeight })
+    const after = await bounds()
+    expect(after.scroll.top).toBeGreaterThan(0)
+    expect(after.nav!.y).toBeCloseTo(before.nav!.y, 0)
+    await expect(navigation).toBeInViewport()
+    await expect(element.getByText('GoodDollar Ecosystem')).toBeInViewport()
+  })
+}

@@ -65,3 +65,28 @@ for (const enabled of [
     }
   })
 }
+
+test('shows a skeleton while a widget chunk loads, then replaces it with the widget', async ({ page }) => {
+  const chunks: Chunk[] = JSON.parse(readFileSync(resolve(__dirname, 'dist/widget-chunks.json'), 'utf8'))
+  const reserveEntry = chunks.find((chunk) => chunk.dynamic && chunk.facadeOwners.includes('goodreserve'))!.file
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolveGate) => { release = resolveGate })
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== 'http://127.0.0.1:4178') return route.abort()
+    if (url.pathname.replace(/^\//, '') === reserveEntry) await gate
+    return route.continue()
+  })
+
+  await page.goto('/?widgets=citizen-claim,goodreserve')
+  await expect(page.getByText(/^Citizen Claim v/)).toBeVisible()
+  await page.getByRole('navigation').getByRole('button', { name: 'Reserve', exact: true }).click()
+  const skeleton = page.getByRole('status', { name: 'Loading Reserve' })
+  await expect(skeleton).toBeVisible()
+  await expect(skeleton).toHaveAttribute('aria-busy', 'true')
+  await expect(page.getByText(/^GoodReserve v/)).toHaveCount(0)
+  await expect(page.getByRole('navigation')).toBeVisible()
+  release()
+  await expect(page.getByText(/^GoodReserve v/)).toBeVisible()
+  await expect(skeleton).toHaveCount(0)
+})

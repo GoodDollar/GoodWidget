@@ -33,6 +33,7 @@ function Fixture({
   chainId = MOCK_CHAIN_ID,
   supportedChains,
   walletAction = 'disconnect',
+  defaultTheme,
 }: {
   widgets?: EcosystemWidgetProps['widgets']
   nativeMode?: boolean
@@ -40,6 +41,7 @@ function Fixture({
   chainId?: number
   supportedChains?: EcosystemWidgetProps['supportedChains']
   walletAction?: 'disconnect' | 'unavailable' | 'network-settings'
+  defaultTheme?: EcosystemWidgetProps['defaultTheme']
 }) {
   const [connected, setConnected] = useState(connectedInitially)
   const [connectCount, setConnectCount] = useState(0)
@@ -71,6 +73,7 @@ function Fixture({
         widgets={widgets}
         provider={provider}
         nativeMode={nativeMode}
+        defaultTheme={defaultTheme}
         addressOverride={connected ? MOCK_ADDRESS : null}
         chainIdOverride={connected ? chainId : null}
         connectOverride={async () => {
@@ -96,6 +99,10 @@ function Fixture({
 }
 
 export const ConnectAndSwitch: Story = { render: () => <Fixture /> }
+
+export const ConnectAndSwitchLight: Story = { render: () => <Fixture defaultTheme="light" /> }
+
+export const ConnectAndSwitchDark: Story = { render: () => <Fixture defaultTheme="dark" /> }
 
 export const ConnectAndSwitchInteraction: Story = {
   render: () => <Fixture />,
@@ -126,6 +133,14 @@ export const UnsupportedNetwork: Story = {
   render: () => (
     <Fixture connectedInitially widgets={['goodreserve']} supportedChains={{ goodreserve: [50] }} />
   ),
+}
+
+export const NativeWalletLight: Story = {
+  render: () => <Fixture nativeMode connectedInitially widgets={['goodreserve']} defaultTheme="light" />,
+}
+
+export const NativeWalletDark: Story = {
+  render: () => <Fixture nativeMode connectedInitially widgets={['goodreserve']} defaultTheme="dark" />,
 }
 
 export const NoEnabledWidgets: Story = {

@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, within } from '@storybook/test'
+import { expect, userEvent, within } from '@storybook/test'
 import { GoodWidgetProvider } from '@goodwidget/core'
 import {
-  BottomAppBar, BottomBarItem, EcosystemHeader, Text,
+  BottomAppBar, BottomBarItem, ConnectPrompt, EcosystemHeader, Text,
   WidgetDrawer, WidgetListRow, WidgetUnavailable, YStack,
 } from '@goodwidget/ui'
 import { EcosystemIcon } from './EcosystemIcons'
@@ -132,4 +132,63 @@ export const BuildingBlocks: Story = {
     await expect(navigation.getByRole('button', { name: 'More' })).toBeDisabled()
     await expect(within(canvas.getByTestId('row-states')).getByRole('button', { name: 'Disabled' })).toBeDisabled()
   },
+}
+
+function ConnectPromptPreview({ theme }: PreviewArgs) {
+  const [connecting, setConnecting] = useState(false)
+  return (
+    <GoodWidgetProvider key={theme} defaultTheme={theme}>
+      <YStack width="100%" padding="$4" gap="$4" backgroundColor="$background" data-testid="connect-prompt-preview">
+        <ConnectPrompt onConnect={() => setConnecting(true)} connecting={connecting} />
+        {connecting && <Text>Connect requested</Text>}
+      </YStack>
+    </GoodWidgetProvider>
+  )
+}
+
+export const ConnectPromptStory: Story = {
+  name: 'Connect Prompt',
+  render: (args) => <ConnectPromptPreview {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const button = canvas.getByRole('button', { name: 'Connect to continue' })
+    await expect(canvas.getByText('Connect your wallet to continue.')).toBeVisible()
+    await userEvent.click(button)
+    await expect(await canvas.findByText('Connect requested')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Connect to continue' })).toBeDisabled()
+    await expect(canvas.getByRole('button', { name: 'Connect to continue' })).toHaveAttribute('aria-busy', 'true')
+  },
+}
+
+const manyWidgets = Array.from({ length: 12 }, (_, index) => ({
+  label: `Mock widget ${index + 1}`,
+  description: 'Mock entry used only to exercise drawer scrolling',
+}))
+
+function DrawerScrollPreview({ theme }: PreviewArgs) {
+  const [selected, setSelected] = useState('Mock widget 1')
+  return (
+    <GoodWidgetProvider key={theme} defaultTheme={theme}>
+      <YStack width="100%" minHeight={400} backgroundColor="$background" data-testid="drawer-scroll-preview">
+        <Text>Selected: {selected}</Text>
+        <WidgetDrawer open onClose={() => {}}>
+          {manyWidgets.map(({ label, description }) => (
+            <WidgetListRow
+              key={label}
+              label={label}
+              description={description}
+              icon={<EcosystemIcon name="Claim" />}
+              active={selected === label}
+              onPress={() => setSelected(label)}
+            />
+          ))}
+        </WidgetDrawer>
+      </YStack>
+    </GoodWidgetProvider>
+  )
+}
+
+export const DrawerScroll: Story = {
+  name: 'Drawer Scroll (mock entries)',
+  render: (args) => <DrawerScrollPreview {...args} />,
 }

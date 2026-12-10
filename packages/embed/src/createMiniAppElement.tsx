@@ -232,6 +232,9 @@ export function createMiniAppElement(
         ? this.#extraProps.defaultTheme
         : defaultTheme
 
+      const contentMaxWidth = typeof this.#extraProps.contentMaxWidth === 'number'
+        ? this.#extraProps.contentMaxWidth
+        : undefined
       const appProps: Record<string, unknown> = {
         ...this.#extraProps,
         provider: this.#provider ?? undefined,
@@ -256,6 +259,7 @@ export function createMiniAppElement(
           config={this.#config ?? defaultConfig}
           themeOverrides={mergedOverrides}
           defaultTheme={activeTheme}
+          contentMaxWidth={contentMaxWidth}
         >
           <App {...appProps} />
         </GoodWidgetProvider>,

@@ -1,6 +1,6 @@
 import React from 'react'
 import type { ReactNode } from 'react'
-import { ScrollView, Text, YStack } from 'tamagui'
+import { Sheet, Text, YStack } from 'tamagui'
 import { Drawer } from './Drawer'
 
 export interface WidgetDrawerProps {
@@ -21,9 +21,9 @@ export function WidgetDrawer({
         <Text fontFamily="$body" fontSize="$3" color="$color" minHeight={40} paddingRight="$6">
           {title}
         </Text>
-        <ScrollView flex={1} showsVerticalScrollIndicator>
+        <Sheet.ScrollView flex={1} showsVerticalScrollIndicator>
           {children}
-        </ScrollView>
+        </Sheet.ScrollView>
       </YStack>
     </Drawer>
   )

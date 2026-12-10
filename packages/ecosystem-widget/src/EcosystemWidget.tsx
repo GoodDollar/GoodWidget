@@ -6,8 +6,8 @@ import type { ReserveSwapWidgetProps } from '@goodwidget/goodreserve-widget'
 import type { StreamingWidgetProps } from '@goodwidget/streaming-widget'
 import type { AiCreditsWidgetProps } from '@goodwidget/ai-credits-widget'
 import {
-  BottomAppBar, BottomBarItem, Coins, EcosystemHeader, HandCoins, MoreHorizontal,
-  Sparkles, Text, Waves, WidgetDrawer, WidgetListRow, WidgetUnavailable, WidgetVersion, YStack,
+  BottomAppBar, BottomBarItem, Coins, ConnectPrompt, EcosystemHeader, HandCoins, MoreHorizontal,
+  SkeletonBlock, Sparkles, Text, Waves, WidgetDrawer, WidgetListRow, WidgetUnavailable, WidgetVersion, YStack,
 } from '@goodwidget/ui'
 import { version } from '../package.json'
 
@@ -52,6 +52,16 @@ class WidgetLoadBoundary extends React.Component<{ children: React.ReactNode }, 
   render() {
     return this.state.failed ? <Text>Unable to load this widget. Please try again later.</Text> : this.props.children
   }
+}
+
+function WidgetLoading({ label }: { label: string }) {
+  return (
+    <YStack role="status" aria-busy aria-label={`Loading ${label}`} gap="$3" width="100%">
+      <SkeletonBlock height={120} />
+      <SkeletonBlock height={48} />
+      <SkeletonBlock height={48} />
+    </YStack>
+  )
 }
 
 function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps, ...host }: EcosystemWidgetProps) {
@@ -124,51 +134,62 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   }
 
   return (
-    <YStack width="100%" flex={1} minHeight={500} backgroundColor="$background">
-      <EcosystemHeader
-        address={wallet.address}
-        chainId={wallet.chainId ?? undefined}
-        hideConnect={nativeMode}
-        onConnect={nativeMode ? undefined : () => { void connect() }}
-        connecting={connecting}
-        walletControls={wallet.address && !nativeMode ? <WalletControls size="sm" /> : undefined}
-      />
-      <YStack flex={1} width="100%" padding="$4" gap="$3">
-        {error && <Text color="$error">{error}</Text>}
-        {!current ? <Text>No widgets are enabled.</Text> : !wallet.isConnected ? (
-          <Text>{nativeMode ? 'Waiting for the host wallet.' : 'Connect your wallet to continue.'}</Text>
-        ) : !isCustodialClaim && wallet.chainId == null ? (
-          <Text>Waiting for the wallet network.</Text>
-        ) : !isCustodialClaim && !canUseChain && definition ? (
-          <WidgetUnavailable widgetName={definition.label} networkName={`chain ${wallet.chainId}`} onSwitchNetwork={switchTarget == null ? undefined : () => { void switchNetwork() }} />
-        ) : (
-          <WidgetLoadBoundary key={current}>
-            <Suspense fallback={<Text>Loading {definition?.label}…</Text>}>
-              {current === 'citizen-claim' && (
-                <Claim
-                  // Claim's adapter loads its chain-bound reads on mount.
-                  key={isCustodialClaim ? claimChainKey : undefined}
-                  {...claimProps}
-                  {...shared}
-                  claimExecution={isCustodialClaim ? scopedClaimExecution : claimProps?.claimExecution}
-                  clientFactory={isCustodialClaim ? scopedClientFactory : claimProps?.clientFactory}
-                />
-              )}
-              {current === 'goodreserve' && <Reserve {...widgetProps?.goodreserve} {...shared} />}
-              {current === 'streaming' && <Streaming {...widgetProps?.streaming} {...shared} />}
-              {current === 'ai-credits' && <AiCredits {...widgetProps?.['ai-credits']} {...shared} showWalletControls={false} />}
-            </Suspense>
-          </WidgetLoadBoundary>
-        )}
+    // Header and bar stay pinned; only the widget slot scrolls. The height cap keeps the
+    // shell bounded when the host gives it no explicit height.
+    <YStack width="100%" flex={1} minHeight={500} backgroundColor="$background" overflow="hidden" style={{ maxHeight: '100dvh' }}>
+      <YStack width="100%" flexShrink={0}>
+        <EcosystemHeader
+          address={wallet.address}
+          chainId={wallet.chainId ?? undefined}
+          hideConnect={nativeMode}
+          onConnect={nativeMode ? undefined : () => { void connect() }}
+          connecting={connecting}
+          walletControls={wallet.address && !nativeMode ? <WalletControls size="sm" /> : undefined}
+        />
+      </YStack>
+      <YStack flex={1} minHeight={0} width="100%" data-testid="ecosystem-widget-slot" style={{ overflowY: 'auto', overflowX: 'hidden' }}>
+        <YStack flexGrow={1} flexShrink={0} width="100%" padding="$4" gap="$3">
+          {error && <Text color="$error">{error}</Text>}
+          {!current ? <Text>No widgets are enabled.</Text> : !wallet.isConnected ? (
+            nativeMode
+              ? <Text>Waiting for the host wallet.</Text>
+              : <ConnectPrompt onConnect={() => { void connect() }} connecting={connecting} />
+          ) : !isCustodialClaim && wallet.chainId == null ? (
+            <Text>Waiting for the wallet network.</Text>
+          ) : !isCustodialClaim && !canUseChain && definition ? (
+            <WidgetUnavailable widgetName={definition.label} networkName={`chain ${wallet.chainId}`} onSwitchNetwork={switchTarget == null ? undefined : () => { void switchNetwork() }} />
+          ) : (
+            <WidgetLoadBoundary key={current}>
+              <Suspense fallback={<WidgetLoading label={definition?.label ?? 'widget'} />}>
+                {current === 'citizen-claim' && (
+                  <Claim
+                    // Claim's adapter loads its chain-bound reads on mount.
+                    key={isCustodialClaim ? claimChainKey : undefined}
+                    {...claimProps}
+                    {...shared}
+                    claimExecution={isCustodialClaim ? scopedClaimExecution : claimProps?.claimExecution}
+                    clientFactory={isCustodialClaim ? scopedClientFactory : claimProps?.clientFactory}
+                  />
+                )}
+                {current === 'goodreserve' && <Reserve {...widgetProps?.goodreserve} {...shared} />}
+                {current === 'streaming' && <Streaming {...widgetProps?.streaming} {...shared} />}
+                {current === 'ai-credits' && <AiCredits {...widgetProps?.['ai-credits']} {...shared} showWalletControls={false} />}
+              </Suspense>
+            </WidgetLoadBoundary>
+          )}
+        </YStack>
+        <WidgetVersion name="Ecosystem" version={version} />
       </YStack>
       {enabled.length > 1 && (
-        <BottomAppBar>
-          {enabled.slice(0, 4).map((id) => {
-            const { label, icon: Glyph } = definitions[id]
-            return <BottomBarItem key={id} label={label} icon={<Glyph size={24} color={current === id ? '$color' : '$placeholderColor'} />} active={current === id} onPress={() => select(id)} />
-          })}
-          <BottomBarItem label="More" icon={<MoreHorizontal size={24} color="$placeholderColor" />} disabled={enabled.length <= 4} onPress={() => setDrawerOpen(true)} />
-        </BottomAppBar>
+        <YStack width="100%" flexShrink={0}>
+          <BottomAppBar>
+            {enabled.slice(0, 4).map((id) => {
+              const { label, icon: Glyph } = definitions[id]
+              return <BottomBarItem key={id} label={label} icon={<Glyph size={24} color={current === id ? '$color' : '$placeholderColor'} />} active={current === id} onPress={() => select(id)} />
+            })}
+            <BottomBarItem label="More" icon={<MoreHorizontal size={24} color="$placeholderColor" />} disabled={enabled.length <= 4} onPress={() => setDrawerOpen(true)} />
+          </BottomAppBar>
+        </YStack>
       )}
       <WidgetDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         {enabled.map((id) => {
@@ -176,7 +197,6 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
           return <WidgetListRow key={id} label={label} description={description} icon={<Glyph size={24} color="$color" />} active={id === current} onPress={() => select(id)} />
         })}
       </WidgetDrawer>
-      <WidgetVersion name="Ecosystem" version={version} />
     </YStack>
   )
 }

@@ -31,6 +31,47 @@ chains. Changing the supported chain set remounts Citizen Claim.
 AI Credits' `baseRpcUrl` and `celoRpcUrl`. Other widgets use their existing RPC
 configuration; this wrapper does not replace their RPC clients.
 
+## Custom RPC support per widget
+
+The wrapper adds no RPC props and does not change the widgets' RPC
+implementations. Support today, per widget:
+
+| Widget | Custom RPC |
+| --- | --- |
+| AI Credits | Base and Celo, via `baseRpcUrl` and `celoRpcUrl` in `widgetProps['ai-credits']`. |
+| GoodReserve | XDC read-only, via `xdcRpcUrl` in `widgetProps.goodreserve`. It is not used for the wallet signer. |
+| Citizen Claim | Custom read clients in custodial mode only (`claimExecution` / `clientFactory`). Self-custody uses the built-in RPCs. |
+| Streaming | No custom RPC support currently. |
+
+Broader RPC support is a separate follow-up.
+
+## Layout and connect screen
+
+The shell is a bounded column: the header and the bottom bar stay pinned and
+only the widget area scrolls, so the navigation stays reachable with long
+content. The height is capped at the viewport (`100dvh`) with a 500px minimum;
+it does not read an explicit height set on the host element. Set
+`contentMaxWidth` (default 480) to widen the content column; the custom element
+forwards it to the outer provider.
+
+Until a wallet is connected the shell shows a connect screen and mounts or
+requests no widget code. Once connected, the wallet is shared with every
+widget, so switching does not prompt again. The connect screen is built from
+existing `packages/ui` components and tokens (`ConnectPrompt`); PR #300's
+design spec does not draw this state, so it is a documented design gap pending
+a drawn frame.
+
+Known design notes against the PR #300 spec:
+
+- `input.disabledOpacity` is referenced for the disabled BottomBarItem but is
+  not defined in `packages/ui/src/presets.ts`. The existing 0.5 opacity is
+  used; no token was added.
+- The drawer row descriptions use `$colorSoft` in dark mode because
+  `$placeholderColor` falls below 4.5:1 there. Bottom-bar labels in dark mode
+  still use the placeholder colour and are below that ratio.
+- On a 390px screen the header title wraps to two lines to leave room for the
+  network badge and wallet controls; the spec draws a single 64px row.
+
 Set `nativeMode` for a host-owned native wallet. The wrapper waits for its
 provider's account and presents neither connect nor disconnect controls. For
 other hosts, the wallet chip uses the existing wallet controls: if no
@@ -51,6 +92,12 @@ The web component exposes the same configuration as JavaScript properties:
   widget.defaultTheme = 'light'
 </script>
 ```
+
+`register` is synchronous and safe to import during server-side rendering (it
+does nothing without `customElements`). It defines `gw-ecosystem-widget` by
+default. To use another tag, call `register('my-tag')`; each tag gets a fresh
+subclass because a custom element constructor cannot be defined twice.
+Importing `@goodwidget/ecosystem-widget/register` registers the default tag.
 
 Widget-specific callbacks are supplied through `widgetProps`. The custom
 element also accepts `themeOverrides` and `config`, including the shared CSS

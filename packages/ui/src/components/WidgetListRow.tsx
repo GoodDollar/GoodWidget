@@ -46,7 +46,8 @@ export function WidgetListRow({
       </XStack>
       <YStack flex={1} minWidth={0} alignItems="flex-start">
         <Text fontSize="$3" numberOfLines={1}>{label}</Text>
-        <Text fontSize="$1" color="$placeholderColor" numberOfLines={2}>{description}</Text>
+        {/* Dark themes use the lighter $colorSoft: $placeholderColor on the dark drawer surface is below 4.5:1 in the GoodDollar preset. */}
+        <Text fontSize="$1" color="$placeholderColor" textAlign="left" $theme-dark={{ color: '$colorSoft' }} numberOfLines={2}>{description}</Text>
       </YStack>
       <Icon name={active ? 'check' : 'chevron-right'} size="md" color={active ? 'primary' : 'muted'} />
     </XStack>
