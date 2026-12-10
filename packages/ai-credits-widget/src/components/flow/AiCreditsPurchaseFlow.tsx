@@ -64,6 +64,7 @@ export function AiCreditsPurchaseFlow({
       status={state.status}
       gBalance={state.gBalance}
       minDepositUsd={state.minDepositUsd}
+      isFirstDeposit={state.isFirstDeposit}
       depositBlockedReason={state.depositBlockedReason}
       minStreamUsd={state.minStreamUsd}
       monthlyStreamG={state.monthlyStreamG}

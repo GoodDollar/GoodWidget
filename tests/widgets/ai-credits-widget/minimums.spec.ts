@@ -49,7 +49,9 @@ test('reads buyers.balance directly, ignoring reserved and other account fields'
 })
 
 test('repeat payer switching to a zero-balance buyer restores the deposit minimum', async () => {
-  expect((await fetchVaultPaymentMinimums(celoClient(), VAULT, PAYER, 1n)).minDepositUsd).toBeNull()
+  expect((await fetchVaultPaymentMinimums(celoClient(), VAULT, PAYER, 1n)).minDepositUsd).toBe(
+    '0.10',
+  )
   expect((await fetchVaultPaymentMinimums(celoClient(), VAULT, PAYER, 0n)).minDepositUsd).toBe(
     '1.00',
   )
@@ -59,6 +61,9 @@ test('repeat payer switching to a zero-balance buyer restores the deposit minimu
   expect(
     (await fetchVaultPaymentMinimums(celoClient(1n, 0n), VAULT, PAYER, 0n)).firstDepositUsd,
   ).toBe('1.00')
+  expect(
+    (await fetchVaultPaymentMinimums(celoClient(1n, 0n), VAULT, PAYER, 1n)).minDepositUsd,
+  ).toBeNull()
 })
 
 test('zero-balance buyer rejects sub-dollar principal but accepts exactly one dollar', async () => {
@@ -93,22 +98,29 @@ test('zero-balance buyer minimum remains $1 when the vault threshold is zero', a
   ).rejects.toThrow('First deposit must be at least')
 })
 
-test('smallest positive stored balance permits a top-up, but zero at submit rejects it', async () => {
+test('repeat payer with positive balance requires 10% of first-deposit minimum', async () => {
   const params = {
     publicClient: celoClient(),
     vault: VAULT,
     payer: PAYER,
-    depositAmount: '0.01',
     streamAmount: '0',
   }
   await expect(
-    validateVaultPaymentAmounts({ ...params, buyerBalance: 1n }),
-  ).resolves.toBeUndefined()
-  await expect(validateVaultPaymentAmounts({ ...params, buyerBalance: 0n })).rejects.toThrow(
-    'First deposit must be at least',
-  )
+    validateVaultPaymentAmounts({ ...params, depositAmount: '0.09', buyerBalance: 1n }),
+  ).rejects.toThrow('Deposit must be at least')
   await expect(
-    validateVaultPaymentAmounts({ ...params, publicClient: celoClient(0n), buyerBalance: 1n }),
+    validateVaultPaymentAmounts({ ...params, depositAmount: '0.10', buyerBalance: 1n }),
+  ).resolves.toBeUndefined()
+  await expect(
+    validateVaultPaymentAmounts({ ...params, depositAmount: '0.10', buyerBalance: 0n }),
+  ).rejects.toThrow('First deposit must be at least')
+  await expect(
+    validateVaultPaymentAmounts({
+      ...params,
+      publicClient: celoClient(0n),
+      depositAmount: '0.10',
+      buyerBalance: 1n,
+    }),
   ).rejects.toThrow('First deposit must be at least')
 })
 
@@ -180,6 +192,11 @@ test.describe('buyer minimum real adapter', () => {
     await expect(pay).toBeEnabled()
     await deposit.fill('0.5')
     await page.getByRole('button', { name: 'Select funded buyer', exact: true }).click()
+    await expect(pay).toBeEnabled()
+    await deposit.fill('0.05')
+    await expect(pay).toBeDisabled()
+    await expect(root.getByText(/Deposit must be at least (US\$|\$)0\.10\./)).toBeVisible()
+    await deposit.fill('0.1')
     await expect(pay).toBeEnabled()
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({
