@@ -23,7 +23,7 @@ export function WidgetUnavailable({
     <YStack gap="$4" width="100%" data-testid={testId}>
       <Card outlined>
         <Text bold>{title}</Text>
-        <Text secondary>{widgetName} is not supported on {networkName}. Switch to a supported network to continue.</Text>
+        <Text secondary $theme-dark={{ color: '$colorSoft' }}>{widgetName} is not supported on {networkName}. Switch to a supported network to continue.</Text>
       </Card>
       <Button size="lg" fullWidth disabled={switching || !onSwitchNetwork} onPress={onSwitchNetwork} aria-busy={switching}>
         <ButtonText>{switchLabel}</ButtonText>

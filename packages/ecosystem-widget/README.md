@@ -79,9 +79,8 @@ Known design notes against the PR #300 spec:
 - `input.disabledOpacity` is referenced for the disabled BottomBarItem but is
   not defined in `packages/ui/src/presets.ts`. The existing 0.5 opacity is
   used; no token was added.
-- The drawer row descriptions use `$colorSoft` in dark mode because
-  `$placeholderColor` falls below 4.5:1 there. Bottom-bar labels in dark mode
-  still use the placeholder colour and are below that ratio.
+- The drawer row descriptions, inactive bottom-bar labels, and the secondary text on the connect and unavailable screens use `$colorSoft` in dark mode because
+  `$placeholderColor` falls below 4.5:1 there (about 4.3:1 on the bar, 4.2:1 on the card). `$colorSoft` is about 10.6:1 and 10.2:1 in the GoodDollar preset. Light mode is unchanged.
 - On a 390px screen the header title wraps to two lines to leave room for the
   network badge and wallet controls; the spec draws a single 64px row.
 

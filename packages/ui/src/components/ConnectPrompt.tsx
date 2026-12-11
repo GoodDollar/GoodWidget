@@ -24,7 +24,7 @@ export function ConnectPrompt({
     <YStack gap="$4" width="100%" data-testid={testId}>
       <Card outlined>
         <Text bold>{title}</Text>
-        <Text secondary>{description}</Text>
+        <Text secondary $theme-dark={{ color: '$colorSoft' }}>{description}</Text>
       </Card>
       <Button size="lg" fullWidth disabled={connecting || !onConnect} onPress={onConnect} aria-busy={connecting}>
         {connecting && <Spinner size="sm" />}

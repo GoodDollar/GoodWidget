@@ -48,7 +48,7 @@ export function BottomBarItem({
       <Stack width={24} height={24} alignItems="center" justifyContent="center">
         {loading ? <Spinner size="sm" /> : icon}
       </Stack>
-      <Text fontSize="$1" lineHeight="$1" color={selected ? '$color' : '$placeholderColor'} numberOfLines={1}>
+      <Text fontSize="$1" lineHeight="$1" color={selected ? '$color' : '$placeholderColor'} $theme-dark={selected ? undefined : { color: '$colorSoft' }} numberOfLines={1}>
         {label}
       </Text>
       {selected && (
