@@ -174,6 +174,7 @@ interface ReserveSwapViewProps {
   adapter: ReserveSwapWidgetAdapterResult
   /** Chain proposed by the unsupported-chain CTA. Defaults to Celo. */
   preferredChainId?: number
+  hideHeader?: boolean
 }
 
 // A single right-aligned key/value row inside the transaction details block.
@@ -231,7 +232,7 @@ function CollapsibleSection({
 }
 
 // ReserveSwapView is a thin dispatcher routing to per-state subcomponents.
-export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewProps) {
+export function ReserveSwapView({ adapter, preferredChainId, hideHeader = false }: ReserveSwapViewProps) {
   const { state } = adapter
   const network = networkLabel(state.chainId)
 
@@ -256,7 +257,7 @@ export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewPr
   }
 
   return (
-    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} />
+    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} hideHeader={hideHeader} />
   )
 }
 
@@ -595,10 +596,12 @@ function MainSwapView({
   adapter,
   network,
   switchTarget,
+  hideHeader,
 }: {
   adapter: ReserveSwapWidgetAdapterResult
   network: string
   switchTarget: number
+  hideHeader: boolean
 }) {
   const { state, actions, targetChainId, networkError, environment } = adapter
   const switching = targetChainId != null
@@ -658,12 +661,16 @@ function MainSwapView({
             {networkError}
           </Text>
         )}
-        <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
-          Swap on {network}
-        </Heading>
-        <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
-          Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
-        </Text>
+        {!hideHeader && (
+          <>
+            <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
+              Swap on {network}
+            </Heading>
+            <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
+              Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
+            </Text>
+          </>
+        )}
       </YStack>
 
       <SwapShell testID="GoodReserveWidget-shell">
