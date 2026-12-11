@@ -1,5 +1,11 @@
 import React, { useState } from 'react'
+import { GoodWidgetProvider, useWallet } from '@goodwidget/core'
 import type { CitizenClaimWidgetProps } from '@goodwidget/citizen-claim-widget'
+
+function WalletState() {
+  const { isConnected, address } = useWallet()
+  return <output data-testid="claim-wallet">{isConnected ? `connected ${address}` : 'disconnected'}</output>
+}
 
 export function CitizenClaimWidget(props: CitizenClaimWidgetProps) {
   const [result, setResult] = useState('')
@@ -12,7 +18,14 @@ export function CitizenClaimWidget(props: CitizenClaimWidgetProps) {
     }
   }
   return (
-    <div>
+    <GoodWidgetProvider
+      provider={props.provider as React.ComponentProps<typeof GoodWidgetProvider>['provider']}
+      addressOverride={props.addressOverride}
+      chainIdOverride={props.chainIdOverride}
+      connectOverride={props.connectOverride}
+      availableChainIdsOverride={props.availableChainIdsOverride}
+    >
+      <WalletState />
       <output data-testid="claim-clients">
         {Object.keys(props.claimExecution?.clientsByChain ?? {}).sort().join(',')}
       </output>
@@ -20,6 +33,6 @@ export function CitizenClaimWidget(props: CitizenClaimWidgetProps) {
       <output data-testid="factory-result">{result}</output>
       <button onClick={() => void tryFactory(122)}>Factory Fuse</button>
       <button onClick={() => void tryFactory(42220)}>Factory Celo</button>
-    </div>
+    </GoodWidgetProvider>
   )
 }

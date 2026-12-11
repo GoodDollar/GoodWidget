@@ -62,3 +62,27 @@ test('non-custodial claim retains active chain and wallet availability gating', 
   await render(42220, [42220])
   await expect(fixture.getByTestId('claim-available')).toHaveText('42220')
 })
+
+test('custodial host address survives an injected wallet that reports no accounts', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'ethereum', {
+      configurable: true,
+      value: {
+        on() {},
+        removeListener() {},
+        request: async ({ method }: { method: string }) => (method === 'eth_accounts' ? [] : '0xa4ec'),
+      },
+    })
+  })
+  await page.evaluate(async (url) => {
+    (await import(/* @vite-ignore */ url)).render({ chainId: 42220, hostProvider: false })
+  }, harnessUrl)
+  const fixture = page.locator('#fixture-root')
+  const wallet = fixture.getByTestId('claim-wallet')
+  const connected = 'connected 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+  await expect(wallet).toHaveText(connected)
+  // A detected wallet may not veto the host's address; give a wrongly applied veto time to land.
+  await page.waitForTimeout(1_000)
+  await expect(wallet).toHaveText(connected)
+  await expect(fixture.getByTestId('claim-clients')).toHaveText('122,42220,50')
+})

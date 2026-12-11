@@ -28,16 +28,17 @@ export function getFactoryCalls() {
   return factoryCalls
 }
 
-export function render({ chainId, supported, available, custodial = true }: {
+export function render({ chainId, supported, available, custodial = true, hostProvider = true }: {
   chainId: number | null
   supported?: number[]
   available?: number[]
   custodial?: boolean
+  hostProvider?: boolean
 }) {
   root.render(
     <EcosystemWidget
       widgets={['citizen-claim']}
-      provider={provider}
+      provider={hostProvider ? provider : undefined}
       addressOverride={address}
       chainIdOverride={chainId}
       availableChainIdsOverride={available}

@@ -105,7 +105,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     }
   }, [claimProps?.clientFactory, isCustodialClaim, claimChainKey])
   const shared = {
-    provider: wallet.provider ?? undefined,
+    provider: host.provider,
     addressOverride: wallet.address,
     chainIdOverride: wallet.chainId,
     connectOverride: wallet.connect,
