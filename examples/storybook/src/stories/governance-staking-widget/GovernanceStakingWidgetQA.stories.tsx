@@ -38,6 +38,7 @@ const READY_STATE: GovernanceStakingWidgetState = {
   address: ADDRESS,
   chainId: 122,
   isWrongNetwork: false,
+  networkError: null,
   positions: [CURRENT_POSITION],
   walletBalanceRaw: 50000n,
   walletBalance: '500',
@@ -116,6 +117,17 @@ export const CurrentAndRetired: Story = {
 }
 
 export const WrongNetwork: Story = { args: { state: { chainId: 42220, isWrongNetwork: true } } }
+
+export const WrongNetworkSwitchFailed: Story = {
+  args: {
+    state: {
+      chainId: 42220,
+      isWrongNetwork: true,
+      networkError:
+        'Your wallet could not switch to Fuse. Add the Fuse network in your wallet and try again.',
+    },
+  },
+}
 
 export const AwaitingSignature: Story = { args: { state: { transaction: WITHDRAWAL } } }
 

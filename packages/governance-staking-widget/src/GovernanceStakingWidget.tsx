@@ -119,9 +119,9 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       {state.isWrongNetwork && state.status !== 'disconnected' && (
         <YStack gap="$3">
           <Alert
-            type="warning"
+            type={state.networkError ? 'error' : 'warning'}
             title="Your wallet is on another network"
-            message="Switch to Fuse to withdraw G$ or claim GOOD."
+            message={state.networkError ?? 'Switch to Fuse to withdraw G$ or claim GOOD.'}
           />
           <Button fullWidth onPress={() => void actions.switchToFuse()}>
             <ButtonText>Switch to Fuse</ButtonText>

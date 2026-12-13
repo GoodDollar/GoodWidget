@@ -38,6 +38,7 @@ export interface GovernanceStakingWidgetState {
   address: string | null
   chainId: number | null
   isWrongNetwork: boolean
+  networkError: string | null
   positions: GovernanceStakingPosition[]
   walletBalanceRaw: bigint
   walletBalance: string

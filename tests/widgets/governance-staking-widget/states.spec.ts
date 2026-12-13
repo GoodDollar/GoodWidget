@@ -96,6 +96,13 @@ test('wrong network disables actions and offers a switch', async ({ page }) => {
   await capture(page, 'gsw-09-wrong-network')
 })
 
+test('a failed network switch is explained under the warning', async ({ page }) => {
+  await openStory(page, 'wrong-network-switch-failed')
+  await expect(page.getByText('Your wallet could not switch to Fuse.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Switch to Fuse' })).toBeEnabled()
+  await capture(page, 'gsw-20-network-switch-failed')
+})
+
 test('actions are locked while a transaction is in flight', async ({ page }) => {
   await openStory(page, 'awaiting-signature')
   await expect(page.getByText('Confirm the request in your wallet.')).toBeVisible()

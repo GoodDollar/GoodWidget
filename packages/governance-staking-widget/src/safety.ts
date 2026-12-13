@@ -1,6 +1,7 @@
 import { FUSE_DEFAULT_RPC_URLS, FUSE_EXPLORER_URL } from './network.ts'
 
 const EIP1193_USER_REJECTED = 4001
+const EIP1193_UNKNOWN_CHAIN = 4902
 const MAX_ERROR_CAUSE_DEPTH = 5
 const TRANSACTION_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -13,6 +14,12 @@ export const TRANSACTION_ERROR_MESSAGES = {
   replaced: 'The transaction was cancelled or replaced in your wallet.',
   timeout: 'Fuse has not confirmed the transaction yet. Check the explorer before trying again.',
   unknown: 'The transaction could not be completed. Try again.',
+} as const
+
+export const NETWORK_SWITCH_MESSAGES = {
+  rejected: 'You declined the switch to Fuse in your wallet.',
+  failed:
+    'Your wallet could not switch to Fuse. Add the Fuse network in your wallet and try again.',
 } as const
 
 export type TransactionErrorMessage =
@@ -54,6 +61,39 @@ export function describeTransactionError(error: unknown): TransactionErrorMessag
     current = cause
   }
   return TRANSACTION_ERROR_MESSAGES.unknown
+}
+
+function hasErrorCode(error: unknown, code: number): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < MAX_ERROR_CAUSE_DEPTH; depth += 1) {
+    if (!current || typeof current !== 'object') return false
+    const {
+      code: currentCode,
+      cause,
+      data,
+    } = current as {
+      code?: unknown
+      cause?: unknown
+      data?: unknown
+    }
+    if (currentCode === code) return true
+    current =
+      cause ??
+      (data && typeof data === 'object'
+        ? (data as { originalError?: unknown }).originalError
+        : undefined)
+  }
+  return false
+}
+
+export function isUnknownChainError(error: unknown): boolean {
+  return hasErrorCode(error, EIP1193_UNKNOWN_CHAIN)
+}
+
+export function describeNetworkSwitchError(error: unknown): string {
+  return hasErrorCode(error, EIP1193_USER_REJECTED)
+    ? NETWORK_SWITCH_MESSAGES.rejected
+    : NETWORK_SWITCH_MESSAGES.failed
 }
 
 export function resolveRpcUrls(rpcUrl: string | undefined): readonly string[] {

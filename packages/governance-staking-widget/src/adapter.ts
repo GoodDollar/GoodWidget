@@ -25,12 +25,14 @@ import {
   type GovernanceStakingRelease,
 } from './contracts.ts'
 import { formatTokenAmount, isAmountWithin } from './format.ts'
-import { FUSE_CHAIN_ID } from './network.ts'
+import { FUSE_CHAIN_ID, FUSE_CHAIN_PARAMETERS } from './network.ts'
 import {
   TransactionReplacedError,
   TransactionRevertedError,
+  describeNetworkSwitchError,
   describeTransactionError,
   isReceiptTimeout,
+  isUnknownChainError,
   notifyHost,
   resolveRpcUrls,
 } from './safety.ts'
@@ -60,6 +62,7 @@ const DISCONNECTED_STATE: GovernanceStakingWidgetState = {
   address: null,
   chainId: null,
   isWrongNetwork: false,
+  networkError: null,
   positions: [],
   walletBalanceRaw: 0n,
   walletBalance: '0',
@@ -162,6 +165,7 @@ export function useGovernanceStakingAdapter({
       address: account,
       chainId: chainId ?? null,
       isWrongNetwork: !isOnFuse,
+      networkError: isOnFuse ? null : previous.networkError,
       depositsEnabled,
       error: null,
     }))
@@ -385,17 +389,24 @@ export function useGovernanceStakingAdapter({
 
   const switchToFuse = useCallback(async () => {
     if (!provider) return
+    const wallet = provider as EIP1193Provider
+    setState((previous) => ({ ...previous, networkError: null }))
     try {
-      await (provider as EIP1193Provider).request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: `0x${FUSE_CHAIN_ID.toString(16)}` }],
-      })
-    } catch {
-      return
-    } finally {
-      await refresh()
+      try {
+        await wallet.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: FUSE_CHAIN_PARAMETERS.chainId }],
+        })
+      } catch (error: unknown) {
+        if (!isUnknownChainError(error)) throw error
+        await wallet.request({ method: 'wallet_addEthereumChain', params: [FUSE_CHAIN_PARAMETERS] })
+      }
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        setState((previous) => ({ ...previous, networkError: describeNetworkSwitchError(error) }))
+      }
     }
-  }, [provider, refresh])
+  }, [provider])
 
   const dismissTransaction = useCallback(() => {
     if (!transactionInFlightRef.current) setTransaction(null)

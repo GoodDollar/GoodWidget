@@ -3,11 +3,14 @@ import test from 'node:test'
 
 import { FUSE_DEFAULT_RPC_URLS } from './network.ts'
 import {
+  NETWORK_SWITCH_MESSAGES,
   TRANSACTION_ERROR_MESSAGES,
   TransactionReplacedError,
+  describeNetworkSwitchError,
   describeTransactionError,
   explorerTransactionUrl,
   isReceiptTimeout,
+  isUnknownChainError,
   notifyHost,
   resolveRpcUrls,
 } from './safety.ts'
@@ -107,4 +110,19 @@ test('recognises only a receipt timeout as a reason to keep waiting', () => {
   assert.equal(isReceiptTimeout(new Error('timed out')), false)
   assert.equal(isReceiptTimeout({ name: 'WaitForTransactionReceiptTimeoutError' }), false)
   assert.equal(isReceiptTimeout(null), false)
+})
+
+test('recognises a wallet that does not know Fuse yet', () => {
+  assert.equal(isUnknownChainError({ code: 4902 }), true)
+  assert.equal(isUnknownChainError({ code: -32603, data: { originalError: { code: 4902 } } }), true)
+  assert.equal(isUnknownChainError({ cause: { code: 4902 } }), true)
+  assert.equal(isUnknownChainError({ code: 4001 }), false)
+  assert.equal(isUnknownChainError(new Error('Unrecognized chain ID')), false)
+  assert.equal(isUnknownChainError(null), false)
+})
+
+test('explains a failed network switch without raw wallet text', () => {
+  assert.equal(describeNetworkSwitchError({ code: 4001 }), NETWORK_SWITCH_MESSAGES.rejected)
+  assert.equal(describeNetworkSwitchError({ code: 4902 }), NETWORK_SWITCH_MESSAGES.failed)
+  assert.equal(describeNetworkSwitchError(new Error('boom')), NETWORK_SWITCH_MESSAGES.failed)
 })
