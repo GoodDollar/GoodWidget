@@ -82,6 +82,7 @@ test('current contract: rejected request, claim, partial and full withdraw', asy
   const partial = startStake / 4n
   await position.getByRole('button', { name: 'Withdraw G$' }).click()
   await position.getByPlaceholder('0.00').fill(toDisplay(partial))
+  await position.getByRole('button', { name: 'Review' }).click()
   await position.getByRole('button', { name: 'Withdraw', exact: true }).click()
   await expect(page.getByText('is back in your wallet.')).toBeVisible({
     timeout: TRANSACTION_TIMEOUT_MS,
@@ -93,6 +94,7 @@ test('current contract: rejected request, claim, partial and full withdraw', asy
 
   await position.getByRole('button', { name: 'Withdraw G$' }).click()
   await position.getByRole('button', { name: 'Use max' }).click()
+  await position.getByRole('button', { name: 'Review' }).click()
   await position.getByRole('button', { name: 'Withdraw', exact: true }).click()
   await expect(page.getByText('is back in your wallet.')).toBeVisible({
     timeout: TRANSACTION_TIMEOUT_MS,
@@ -110,6 +112,7 @@ test('current contract: deposit with deposits enabled', async ({ page, request }
   await expect(deposit).toBeVisible({ timeout: TRANSACTION_TIMEOUT_MS })
   await deposit.getByRole('button', { name: 'Stake G$' }).click()
   await deposit.getByPlaceholder('0.00').fill('100')
+  await deposit.getByRole('button', { name: 'Review' }).click()
   await deposit.getByRole('button', { name: 'Stake', exact: true }).click()
   await expect(page.getByText('100 G$ is now staked.')).toBeVisible({
     timeout: TRANSACTION_TIMEOUT_MS,
@@ -118,18 +121,19 @@ test('current contract: deposit with deposits enabled', async ({ page, request }
   await capture(page, 'gsw-fork-06-deposit')
 })
 
-test('retired contract: withdraw only', async ({ page, request }) => {
+test('retired contract: withdraw, claim unavailable', async ({ page, request }) => {
   const startStake = await stakedRaw(request, STAKING_V1, RETIRED_STAKER)
   expect(startStake).toBeGreaterThan(0n)
 
   await openFork(page, 'staker:retired')
   const position = page.getByTestId('gsw-position-v1')
   await expect(position).toContainText(grouped(toDisplay(startStake)))
-  await expect(position.getByRole('button', { name: 'Claim GOOD' })).toHaveCount(0)
+  await expect(position.getByRole('button', { name: 'Claim unavailable' })).toBeDisabled()
   await capture(page, 'gsw-fork-07-retired-position')
 
   await position.getByRole('button', { name: 'Withdraw G$' }).click()
   await position.getByRole('button', { name: 'Use max' }).click()
+  await position.getByRole('button', { name: 'Review' }).click()
   await position.getByRole('button', { name: 'Withdraw', exact: true }).click()
   await expect(page.getByText('is back in your wallet.')).toBeVisible({
     timeout: TRANSACTION_TIMEOUT_MS,

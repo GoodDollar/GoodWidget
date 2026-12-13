@@ -51,3 +51,7 @@ export function validateAmountInput(
   if (parsed > availableRaw) return 'exceeds-available'
   return null
 }
+
+export function shortenAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`
+}

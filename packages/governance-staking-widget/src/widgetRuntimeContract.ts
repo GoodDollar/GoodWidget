@@ -42,6 +42,7 @@ export interface GovernanceStakingWidgetState {
   positions: GovernanceStakingPosition[]
   walletBalanceRaw: bigint
   walletBalance: string
+  stakeAllowanceRaw: bigint
   depositsEnabled: boolean
   transaction: GovernanceStakingTransaction | null
   error: string | null

@@ -26,6 +26,8 @@ export type GovernanceStakingRelease = 'v2' | 'v1'
 
 export const GOVERNANCE_STAKING_RELEASES: readonly GovernanceStakingRelease[] = ['v2', 'v1']
 
+export const DEPOSIT_RELEASE: GovernanceStakingRelease = 'v2'
+
 export const GOODDOLLAR_DECIMALS = 2
 export const GOOD_DECIMALS = 18
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { GoodWidgetProvider } from '@goodwidget/core'
+import { GoodWidgetProvider, WalletControls, useWallet } from '@goodwidget/core'
 import type { EIP1193Provider } from '@goodwidget/core'
 import {
   Alert,
@@ -11,6 +11,7 @@ import {
   Heading,
   Spinner,
   Text,
+  TokenAmount,
   WalletChip,
   WidgetVersion,
   XStack,
@@ -18,11 +19,13 @@ import {
   getChainDisplayName,
 } from '@goodwidget/ui'
 import { version } from '../package.json'
-import { AmountForm } from './AmountForm.tsx'
+import { AmountForm, type ReviewRow } from './AmountForm.tsx'
 import { PositionCard } from './PositionCard.tsx'
 import { SecondaryButton } from './SecondaryButton.tsx'
 import { TransactionNotice } from './TransactionNotice.tsx'
 import { useGovernanceStakingAdapter } from './adapter.ts'
+import { DEPOSIT_RELEASE, GOODDOLLAR_DECIMALS, GOVERNANCE_STAKING_ADDRESSES } from './contracts.ts'
+import { formatTokenAmount, groupThousands, shortenAddress } from './format.ts'
 import { FUSE_CHAIN_ID } from './network.ts'
 import type {
   GovernanceStakingWidgetAdapterResult,
@@ -64,12 +67,29 @@ function Message({ title, body }: { title: string; body: string }) {
 
 function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
   const { state, actions } = useAdapter(props)
+  const { address: walletAddress } = useWallet()
   const [isDepositing, setIsDepositing] = useState(false)
 
   const isBusy =
     state.transaction?.phase === 'awaiting-signature' || state.transaction?.phase === 'confirming'
   const actionsDisabled = isBusy || state.isWrongNetwork
-  const canDeposit = state.depositsEnabled && (state.status === 'ready' || state.status === 'empty')
+  const hasLoaded = state.status === 'ready' || state.status === 'empty'
+  const canDeposit = state.depositsEnabled && hasLoaded
+
+  const reviewDeposit = (amountRaw: bigint): ReviewRow[] => [
+    {
+      label: 'Stake',
+      value: `${groupThousands(formatTokenAmount(amountRaw, GOODDOLLAR_DECIMALS), GOODDOLLAR_DECIMALS)} G$`,
+    },
+    {
+      label: 'Into',
+      value: `Current staking contract ${shortenAddress(GOVERNANCE_STAKING_ADDRESSES[DEPOSIT_RELEASE])}`,
+    },
+    {
+      label: 'Wallet steps',
+      value: state.stakeAllowanceRaw >= amountRaw ? 'Stake' : 'Approve, then stake',
+    },
+  ]
 
   return (
     <YStack width="100%" gap="$3" padding="$3" data-testid={`gsw-${state.status}`}>
@@ -82,7 +102,11 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
             <BadgeText>{getChainDisplayName(FUSE_CHAIN_ID)}</BadgeText>
           </Badge>
         </XStack>
-        {state.address && <WalletChip address={state.address} size="sm" />}
+        {walletAddress ? (
+          <WalletControls size="sm" />
+        ) : (
+          state.address && <WalletChip address={state.address} size="sm" />
+        )}
       </XStack>
 
       {state.status === 'disconnected' && (
@@ -128,6 +152,24 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
         </YStack>
       )}
 
+      {hasLoaded && (
+        <XStack
+          justifyContent="space-between"
+          alignItems="center"
+          gap="$3"
+          paddingHorizontal="$1"
+          data-testid="gsw-wallet-balance"
+        >
+          <Text secondary>Available in your wallet</Text>
+          <TokenAmount
+            token="G$"
+            amount={state.walletBalance}
+            formattedAmount={groupThousands(state.walletBalance, GOODDOLLAR_DECIMALS)}
+            size="sm"
+          />
+        </XStack>
+      )}
+
       {state.transaction && (
         <TransactionNotice transaction={state.transaction} onDismiss={actions.dismissTransaction} />
       )}
@@ -164,6 +206,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
                 availableLabel="In your wallet"
                 submitLabel="Stake"
                 disabled={actionsDisabled}
+                review={reviewDeposit}
                 onCancel={() => setIsDepositing(false)}
                 onSubmit={(amountRaw) => {
                   setIsDepositing(false)

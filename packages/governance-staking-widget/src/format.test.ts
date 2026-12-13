@@ -8,6 +8,7 @@ import {
   formatTokenAmount,
   parseTokenAmount,
   validateAmountInput,
+  shortenAddress,
 } from './format.ts'
 
 test('parses G$ amounts at 2 decimals into raw units', () => {
@@ -80,4 +81,8 @@ test('groups the whole part of a display amount in thousands', () => {
   assert.equal(groupThousands('19670056', 2), '19,670,056.00')
   assert.equal(groupThousands('2500.5', 2), '2,500.50')
   assert.equal(groupThousands('2500.55', 2), '2,500.55')
+})
+
+test('shortens a contract address to its first and last characters', () => {
+  assert.equal(shortenAddress('0xB7C3e738224625289C573c54d402E9Be46205546'), '0xB7C3…5546')
 })

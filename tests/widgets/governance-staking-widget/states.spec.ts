@@ -40,6 +40,7 @@ test('position shows stake, rewards and both actions', async ({ page }) => {
   await expect(position.getByRole('button', { name: 'Withdraw G$' })).toBeEnabled()
   await expect(position.getByRole('button', { name: 'Claim GOOD' })).toBeEnabled()
   await expect(page.getByTestId('gsw-deposit')).toHaveCount(0)
+  await expect(page.getByTestId('gsw-wallet-balance')).toContainText('500.00')
   await capture(page, 'gsw-04-ready-dark')
 })
 
@@ -53,7 +54,7 @@ test('withdraw form validates the amount', async ({ page }) => {
   await openStory(page, 'ready')
   const position = page.getByTestId('gsw-position-v2')
   await position.getByRole('button', { name: 'Withdraw G$' }).click()
-  const submit = position.getByRole('button', { name: 'Withdraw', exact: true })
+  const submit = position.getByRole('button', { name: 'Review' })
   const input = position.getByPlaceholder('0.00')
   await expect(submit).toBeDisabled()
 
@@ -74,17 +75,31 @@ test('withdraw form validates the amount', async ({ page }) => {
   await expect(input).toHaveValue('2500')
   await expect(submit).toBeEnabled()
 
+  await input.fill('625')
+  await submit.click()
+  const review = position.getByTestId('gsw-review')
+  await expect(review).toContainText('625.00 G$')
+  await expect(review).toContainText('Current staking contract 0xB7C3…5546')
+  await expect(review).toContainText('1,875.00 G$')
+  await expect(review).toContainText('408.94 GOOD')
+  await expect(position.getByRole('button', { name: 'Withdraw', exact: true })).toBeEnabled()
+  await capture(page, 'gsw-23-withdraw-review')
+
+  await position.getByRole('button', { name: 'Back' }).click()
+  await expect(input).toHaveValue('625')
   await position.getByRole('button', { name: 'Cancel' }).click()
   await expect(position.getByRole('button', { name: 'Withdraw G$' })).toBeVisible()
 })
 
-test('retired contract position is withdraw-only', async ({ page }) => {
+test('retired contract keeps its rewards visible and marks claim unavailable', async ({ page }) => {
   await openStory(page, 'current-and-retired')
   const retired = page.getByTestId('gsw-position-v1')
   await expect(retired.getByText('Staked in the previous contract')).toBeVisible()
   await expect(retired.getByRole('button', { name: 'Withdraw G$' })).toBeEnabled()
   await expect(retired.getByRole('button', { name: 'Claim GOOD' })).toHaveCount(0)
-  await expect(retired.getByText('Ready to claim')).toHaveCount(0)
+  await expect(retired.getByRole('button', { name: 'Claim unavailable' })).toBeDisabled()
+  await expect(retired.getByText('Unclaimed')).toBeVisible()
+  await expect(retired).toContainText('36.2')
   await capture(page, 'gsw-08-current-and-retired')
 })
 
@@ -162,6 +177,10 @@ test('deposit form appears only when deposits are enabled', async ({ page }) => 
   await deposit.getByPlaceholder('0.00').fill('500.01')
   await expect(deposit.getByText('This is more than the available amount.')).toBeVisible()
   await deposit.getByPlaceholder('0.00').fill('100')
+  await deposit.getByRole('button', { name: 'Review' }).click()
+  const review = deposit.getByTestId('gsw-review')
+  await expect(review).toContainText('100.00 G$')
+  await expect(review).toContainText('Approve, then stake')
   await expect(deposit.getByRole('button', { name: 'Stake', exact: true })).toBeEnabled()
   await capture(page, 'gsw-16-deposits-enabled')
 })

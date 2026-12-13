@@ -18,11 +18,17 @@ const VALIDATION_MESSAGES: Record<Exclude<AmountValidationError, 'empty'>, strin
   'exceeds-available': 'This is more than the available amount.',
 }
 
+export interface ReviewRow {
+  label: string
+  value: string
+}
+
 interface AmountFormProps {
   availableRaw: bigint
   availableLabel: string
   submitLabel: string
   disabled?: boolean
+  review: (amountRaw: bigint) => ReviewRow[]
   onSubmit: (amountRaw: bigint) => void
   onCancel: () => void
 }
@@ -32,19 +38,46 @@ export function AmountForm({
   availableLabel,
   submitLabel,
   disabled,
+  review,
   onSubmit,
   onCancel,
 }: AmountFormProps) {
   const [value, setValue] = useState('')
+  const [reviewAmountRaw, setReviewAmountRaw] = useState<bigint | null>(null)
   const validationError = validateAmountInput(value, GOODDOLLAR_DECIMALS, availableRaw)
   const message =
     validationError && validationError !== 'empty' ? VALIDATION_MESSAGES[validationError] : null
   const available = formatTokenAmount(availableRaw, GOODDOLLAR_DECIMALS)
 
-  const submit = () => {
+  const startReview = () => {
     const amountRaw = parseTokenAmount(value, GOODDOLLAR_DECIMALS)
     if (validationError || amountRaw === null) return
-    onSubmit(amountRaw)
+    setReviewAmountRaw(amountRaw)
+  }
+
+  if (reviewAmountRaw !== null) {
+    return (
+      <YStack gap="$3" data-testid="gsw-review">
+        <YStack gap="$2">
+          {review(reviewAmountRaw).map((row) => (
+            <XStack key={row.label} justifyContent="space-between" alignItems="center" gap="$3">
+              <Text secondary flexShrink={0}>
+                {row.label}
+              </Text>
+              <Text textAlign="right" flexShrink={1}>
+                {row.value}
+              </Text>
+            </XStack>
+          ))}
+        </YStack>
+        <XStack gap="$3">
+          <SecondaryButton label="Back" flex={1} onPress={() => setReviewAmountRaw(null)} />
+          <Button flex={1} disabled={disabled} onPress={() => onSubmit(reviewAmountRaw)}>
+            <ButtonText>{submitLabel}</ButtonText>
+          </Button>
+        </XStack>
+      </YStack>
+    )
   }
 
   return (
@@ -70,8 +103,8 @@ export function AmountForm({
       </XStack>
       <XStack gap="$3">
         <SecondaryButton label="Cancel" flex={1} onPress={onCancel} />
-        <Button flex={1} disabled={disabled || validationError !== null} onPress={submit}>
-          <ButtonText>{submitLabel}</ButtonText>
+        <Button flex={1} disabled={disabled || validationError !== null} onPress={startReview}>
+          <ButtonText>Review</ButtonText>
         </Button>
       </XStack>
     </YStack>

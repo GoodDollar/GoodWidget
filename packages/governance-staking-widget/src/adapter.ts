@@ -15,6 +15,7 @@ import {
 } from 'viem'
 import {
   FUSE_CHAIN,
+  DEPOSIT_RELEASE,
   GOODDOLLAR_DECIMALS,
   GOODDOLLAR_FUSE_ADDRESS,
   GOOD_DECIMALS,
@@ -55,7 +56,6 @@ export interface UseGovernanceStakingAdapterOptions {
 
 const RECEIPT_TIMEOUT_MS = 120_000
 const POSITIONS_UNAVAILABLE = 'Your staking positions could not be loaded from Fuse.'
-const DEPOSIT_RELEASE: GovernanceStakingRelease = 'v2'
 
 const DISCONNECTED_STATE: GovernanceStakingWidgetState = {
   status: 'disconnected',
@@ -66,6 +66,7 @@ const DISCONNECTED_STATE: GovernanceStakingWidgetState = {
   positions: [],
   walletBalanceRaw: 0n,
   walletBalance: '0',
+  stakeAllowanceRaw: 0n,
   depositsEnabled: false,
   transaction: null,
   error: null,
@@ -77,18 +78,15 @@ export async function readGovernanceStakingPosition(
   account: Address,
 ): Promise<GovernanceStakingPosition> {
   const contract = { address: GOVERNANCE_STAKING_ADDRESSES[release], abi: governanceStakingAbi }
-  const paysGoodRewards = release === DEPOSIT_RELEASE
   const [userInfo, pendingRewardsRaw] = await Promise.all([
     publicClient.readContract({ ...contract, functionName: 'users', args: [account] }),
-    paysGoodRewards
-      ? publicClient.readContract({
-          ...contract,
-          functionName: 'getUserPendingReward',
-          args: [account],
-        })
-      : 0n,
+    publicClient.readContract({
+      ...contract,
+      functionName: 'getUserPendingReward',
+      args: [account],
+    }),
   ])
-  const claimedRewardsRaw = paysGoodRewards ? userInfo.rewardMinted : 0n
+  const claimedRewardsRaw = userInfo.rewardMinted
 
   return {
     release,
@@ -99,7 +97,7 @@ export async function readGovernanceStakingPosition(
     pendingRewards: formatTokenAmount(pendingRewardsRaw, GOOD_DECIMALS),
     claimedRewardsRaw,
     claimedRewards: formatTokenAmount(claimedRewardsRaw, GOOD_DECIMALS),
-    isDeprecated: !paysGoodRewards,
+    isDeprecated: release !== DEPOSIT_RELEASE,
   }
 }
 
@@ -171,18 +169,19 @@ export function useGovernanceStakingAdapter({
     }))
 
     try {
-      const [positions, walletBalanceRaw] = await Promise.all([
+      const goodDollar = { address: GOODDOLLAR_FUSE_ADDRESS, abi: goodDollarAbi }
+      const [positions, walletBalanceRaw, stakeAllowanceRaw] = await Promise.all([
         Promise.all(
           GOVERNANCE_STAKING_RELEASES.map((release) =>
             readGovernanceStakingPosition(publicClient, release, account),
           ),
         ),
+        publicClient.readContract({ ...goodDollar, functionName: 'balanceOf', args: [account] }),
         depositsEnabled
           ? publicClient.readContract({
-              address: GOODDOLLAR_FUSE_ADDRESS,
-              abi: goodDollarAbi,
-              functionName: 'balanceOf',
-              args: [account],
+              ...goodDollar,
+              functionName: 'allowance',
+              args: [account, GOVERNANCE_STAKING_ADDRESSES[DEPOSIT_RELEASE]],
             })
           : 0n,
       ])
@@ -196,6 +195,7 @@ export function useGovernanceStakingAdapter({
         positions: activePositions,
         walletBalanceRaw,
         walletBalance: formatTokenAmount(walletBalanceRaw, GOODDOLLAR_DECIMALS),
+        stakeAllowanceRaw,
       }))
     } catch {
       if (isStale()) return

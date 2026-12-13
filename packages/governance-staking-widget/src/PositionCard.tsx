@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
 import { Button, ButtonText, Card, Text, TokenAmount, XStack, YStack } from '@goodwidget/ui'
-import { AmountForm } from './AmountForm.tsx'
+import { AmountForm, type ReviewRow } from './AmountForm.tsx'
 import { SecondaryButton } from './SecondaryButton.tsx'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
-import { groupThousands } from './format.ts'
+import { formatTokenAmount, groupThousands, shortenAddress } from './format.ts'
 import type { GovernanceStakingPosition } from './widgetRuntimeContract.ts'
 
 interface PositionCardProps {
@@ -11,6 +11,10 @@ interface PositionCardProps {
   actionsDisabled: boolean
   onWithdraw: (amountRaw: bigint) => void
   onClaim: () => void
+}
+
+function formatGoodDollar(amountRaw: bigint): string {
+  return `${groupThousands(formatTokenAmount(amountRaw, GOODDOLLAR_DECIMALS), GOODDOLLAR_DECIMALS)} G$`
 }
 
 export function PositionCard({
@@ -22,6 +26,19 @@ export function PositionCard({
   const [isWithdrawing, setIsWithdrawing] = useState(false)
   const hasStake = position.stakedRaw > 0n
   const hasRewards = position.pendingRewardsRaw > 0n
+  const rewardToken = position.isDeprecated ? 'retired GOOD' : 'GOOD'
+
+  const reviewWithdraw = (amountRaw: bigint): ReviewRow[] => [
+    { label: 'Withdraw', value: formatGoodDollar(amountRaw) },
+    {
+      label: 'From',
+      value: `${position.isDeprecated ? 'Retired' : 'Current'} staking contract ${shortenAddress(position.contractAddress)}`,
+    },
+    { label: 'Stake left', value: formatGoodDollar(position.stakedRaw - amountRaw) },
+    ...(hasRewards
+      ? [{ label: 'Also paid out', value: `${position.pendingRewards} ${rewardToken}` }]
+      : []),
+  ]
 
   return (
     <Card width="100%" data-testid={`gsw-position-${position.release}`}>
@@ -38,28 +55,27 @@ export function PositionCard({
           />
           {position.isDeprecated && (
             <Text secondary>
-              This contract is retired and no longer pays GOOD. Withdraw your G$ to move it out.
+              This contract is retired. Its rewards are paid in a retired GOOD token, so claiming is
+              unavailable here. Withdraw your G$ to move it out.
             </Text>
           )}
         </YStack>
 
-        {!position.isDeprecated && (
-          <YStack gap="$2">
-            <XStack justifyContent="space-between" alignItems="center" gap="$3">
-              <Text secondary>Ready to claim</Text>
-              <TokenAmount token="GOOD" amount={position.pendingRewards} size="sm" />
-            </XStack>
-            <XStack justifyContent="space-between" alignItems="center" gap="$3">
-              <Text secondary>Claimed so far</Text>
-              <TokenAmount
-                token="GOOD"
-                amount={position.claimedRewards}
-                size="sm"
-                variant="secondary"
-              />
-            </XStack>
-          </YStack>
-        )}
+        <YStack gap="$2">
+          <XStack justifyContent="space-between" alignItems="center" gap="$3">
+            <Text secondary>{position.isDeprecated ? 'Unclaimed' : 'Ready to claim'}</Text>
+            <TokenAmount token={rewardToken} amount={position.pendingRewards} size="sm" />
+          </XStack>
+          <XStack justifyContent="space-between" alignItems="center" gap="$3">
+            <Text secondary>Claimed so far</Text>
+            <TokenAmount
+              token={rewardToken}
+              amount={position.claimedRewards}
+              size="sm"
+              variant="secondary"
+            />
+          </XStack>
+        </YStack>
 
         {isWithdrawing ? (
           <AmountForm
@@ -67,6 +83,7 @@ export function PositionCard({
             availableLabel="Staked"
             submitLabel="Withdraw"
             disabled={actionsDisabled}
+            review={reviewWithdraw}
             onCancel={() => setIsWithdrawing(false)}
             onSubmit={(amountRaw) => {
               setIsWithdrawing(false)
@@ -81,11 +98,13 @@ export function PositionCard({
               disabled={actionsDisabled || !hasStake}
               onPress={() => setIsWithdrawing(true)}
             />
-            {!position.isDeprecated && (
-              <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>
-                <ButtonText>Claim GOOD</ButtonText>
-              </Button>
-            )}
+            <Button
+              flex={1}
+              disabled={position.isDeprecated || actionsDisabled || !hasRewards}
+              onPress={onClaim}
+            >
+              <ButtonText>{position.isDeprecated ? 'Claim unavailable' : 'Claim GOOD'}</ButtonText>
+            </Button>
           </XStack>
         )}
       </YStack>
