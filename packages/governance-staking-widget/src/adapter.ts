@@ -10,6 +10,7 @@ import {
   type Address,
   type Hash,
   type PublicClient,
+  type ReplacementReason,
 } from 'viem'
 import {
   FUSE_CHAIN,
@@ -22,9 +23,10 @@ import {
   governanceStakingAbi,
   type GovernanceStakingRelease,
 } from './contracts.ts'
-import { formatTokenAmount } from './format.ts'
+import { formatTokenAmount, isAmountWithin } from './format.ts'
 import { FUSE_CHAIN_ID } from './network.ts'
 import {
+  TransactionReplacedError,
   TransactionRevertedError,
   describeTransactionError,
   notifyHost,
@@ -154,6 +156,7 @@ export function useGovernanceStakingAdapter({
     setState((previous) => ({
       ...previous,
       status: previous.address === account && previous.status === 'ready' ? 'ready' : 'loading',
+      positions: previous.address === account ? previous.positions : [],
       address: account,
       chainId: chainId ?? null,
       isWrongNetwork: !isOnFuse,
@@ -208,6 +211,10 @@ export function useGovernanceStakingAdapter({
   }, [])
 
   useEffect(() => {
+    positionsRef.current = []
+  }, [account])
+
+  useEffect(() => {
     void refresh()
   }, [refresh])
 
@@ -223,6 +230,7 @@ export function useGovernanceStakingAdapter({
       send: () => Promise<Hash>,
     ): Promise<boolean> => {
       const transaction = { kind, release, amount, error: null }
+      const replacements: ReplacementReason[] = []
       let hash: Hash | null = null
 
       try {
@@ -233,8 +241,13 @@ export function useGovernanceStakingAdapter({
         const receipt = await publicClient.waitForTransactionReceipt({
           hash,
           timeout: RECEIPT_TIMEOUT_MS,
+          onReplaced: ({ reason }) => replacements.push(reason),
         })
+        if (replacements.some((reason) => reason !== 'repriced')) {
+          throw new TransactionReplacedError()
+        }
         if (receipt.status !== 'success') throw new TransactionRevertedError()
+        hash = receipt.transactionHash
 
         setTransaction({ ...transaction, hash, phase: 'success' })
         if (account) {
@@ -275,7 +288,7 @@ export function useGovernanceStakingAdapter({
     async (release: GovernanceStakingRelease, amountRaw: bigint) => {
       const position = positionsRef.current.find((candidate) => candidate.release === release)
       if (!walletClient || !isOnFuse || !position) return
-      if (amountRaw <= 0n || amountRaw > position.stakedRaw) return
+      if (!isAmountWithin(amountRaw, position.stakedRaw)) return
 
       await withTransactionLock(() =>
         runTransaction('withdraw', release, formatTokenAmount(amountRaw, GOODDOLLAR_DECIMALS), () =>
@@ -318,11 +331,15 @@ export function useGovernanceStakingAdapter({
       const goodDollar = { address: GOODDOLLAR_FUSE_ADDRESS, abi: goodDollarAbi }
 
       await withTransactionLock(async () => {
-        const allowanceRaw = await publicClient.readContract({
-          ...goodDollar,
-          functionName: 'allowance',
-          args: [account, stakingAddress],
-        })
+        const [balanceRaw, allowanceRaw] = await Promise.all([
+          publicClient.readContract({ ...goodDollar, functionName: 'balanceOf', args: [account] }),
+          publicClient.readContract({
+            ...goodDollar,
+            functionName: 'allowance',
+            args: [account, stakingAddress],
+          }),
+        ])
+        if (!isAmountWithin(amountRaw, balanceRaw)) return
 
         if (allowanceRaw < amountRaw) {
           const approved = await runTransaction('approve', DEPOSIT_RELEASE, amount, () =>

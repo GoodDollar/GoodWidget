@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  isAmountWithin,
   amountFromPercent,
   formatTokenAmount,
   parseTokenAmount,
@@ -57,4 +58,13 @@ test('validates a typed amount against the available balance', () => {
   assert.equal(validateAmountInput('0', 2, 100n), 'zero')
   assert.equal(validateAmountInput('1.01', 2, 100n), 'exceeds-available')
   assert.equal(validateAmountInput('1', 2, 100n), null)
+})
+
+test('accepts only amounts above zero and within what is available', () => {
+  assert.equal(isAmountWithin(1n, 250000n), true)
+  assert.equal(isAmountWithin(250000n, 250000n), true)
+  assert.equal(isAmountWithin(0n, 250000n), false)
+  assert.equal(isAmountWithin(-1n, 250000n), false)
+  assert.equal(isAmountWithin(250001n, 250000n), false)
+  assert.equal(isAmountWithin(1n, 0n), false)
 })

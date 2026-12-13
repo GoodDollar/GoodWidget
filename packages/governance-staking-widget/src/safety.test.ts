@@ -4,6 +4,7 @@ import test from 'node:test'
 import { FUSE_DEFAULT_RPC_URLS } from './network.ts'
 import {
   TRANSACTION_ERROR_MESSAGES,
+  TransactionReplacedError,
   describeTransactionError,
   explorerTransactionUrl,
   notifyHost,
@@ -27,6 +28,8 @@ test('falls back to the defaults for unsafe or malformed rpcUrl values', () => {
     'javascript:alert(1)',
     'file:///etc/passwd',
     'https://user:secret@rpc.example.org',
+    'https://user@rpc.example.org',
+    'https://:secret@rpc.example.org',
     'http://localhost.evil.example',
     'not a url',
     '',
@@ -87,4 +90,11 @@ test('contains errors thrown by host callbacks', () => {
     }, 1),
   )
   assert.doesNotThrow(() => notifyHost(undefined, 1))
+})
+
+test('reports a transaction cancelled or replaced in the wallet', () => {
+  assert.equal(
+    describeTransactionError(new TransactionReplacedError()),
+    TRANSACTION_ERROR_MESSAGES.replaced,
+  )
 })

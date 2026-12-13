@@ -26,6 +26,10 @@ export function amountFromPercent(raw: bigint, percent: number): bigint {
   return (raw * BigInt(percent)) / 100n
 }
 
+export function isAmountWithin(amountRaw: bigint, availableRaw: bigint): boolean {
+  return amountRaw > 0n && amountRaw <= availableRaw
+}
+
 export type AmountValidationError = 'empty' | 'invalid' | 'zero' | 'exceeds-available'
 
 export function validateAmountInput(

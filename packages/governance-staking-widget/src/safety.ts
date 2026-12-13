@@ -10,6 +10,7 @@ export const TRANSACTION_ERROR_MESSAGES = {
   wrongChain: 'Switch your wallet to Fuse and try again.',
   insufficientGas: 'Your wallet does not have enough FUSE to pay the network fee.',
   reverted: 'The transaction was reverted on Fuse.',
+  replaced: 'The transaction was cancelled or replaced in your wallet.',
   timeout: 'Fuse has not confirmed the transaction yet. Check the explorer before trying again.',
   unknown: 'The transaction could not be completed. Try again.',
 } as const
@@ -23,11 +24,16 @@ const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
   InsufficientFundsError: TRANSACTION_ERROR_MESSAGES.insufficientGas,
   ContractFunctionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
   TransactionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
+  TransactionReplacedError: TRANSACTION_ERROR_MESSAGES.replaced,
   WaitForTransactionReceiptTimeoutError: TRANSACTION_ERROR_MESSAGES.timeout,
 }
 
 export class TransactionRevertedError extends Error {
   override name = 'TransactionRevertedError'
+}
+
+export class TransactionReplacedError extends Error {
+  override name = 'TransactionReplacedError'
 }
 
 export function describeTransactionError(error: unknown): TransactionErrorMessage {
