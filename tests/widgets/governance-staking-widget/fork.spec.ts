@@ -12,23 +12,33 @@ const TRANSACTION_TIMEOUT_MS = 60_000
 test.skip(!process.env.GSW_FORK, 'needs a local Fuse fork: set GSW_FORK=1')
 test.describe.configure({ mode: 'serial' })
 
+async function rpc(request: APIRequestContext, method: string, params: unknown[]) {
+  const response = await request.post(FORK_RPC_URL, {
+    data: { jsonrpc: '2.0', id: 1, method, params },
+  })
+  const { result } = await response.json()
+  return result as string
+}
+
+let untouched = ''
+
+test.beforeAll(async ({ request }) => {
+  untouched = await rpc(request, 'evm_snapshot', [])
+})
+
+test.afterAll(async ({ request }) => {
+  await rpc(request, 'evm_revert', [untouched])
+})
+
 async function stakedRaw(
   request: APIRequestContext,
   staking: string,
   account: string,
 ): Promise<bigint> {
-  const response = await request.post(FORK_RPC_URL, {
-    data: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'eth_call',
-      params: [
-        { to: staking, data: `${USERS_SELECTOR}${account.slice(2).padStart(64, '0')}` },
-        'latest',
-      ],
-    },
-  })
-  const { result } = await response.json()
+  const result = await rpc(request, 'eth_call', [
+    { to: staking, data: `${USERS_SELECTOR}${account.slice(2).padStart(64, '0')}` },
+    'latest',
+  ])
   return BigInt(`0x${result.slice(2, 66)}`)
 }
 

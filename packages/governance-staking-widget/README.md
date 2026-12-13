@@ -41,9 +41,11 @@ Contract addresses are fixed in the package and cannot be changed by the host.
 ## Verify against a Fuse fork
 
 ```sh
-anvil --fork-url https://rpc.fuse.io --port 8546 --auto-impersonate
+pnpm --filter @goodwidget/governance-staking-widget fork
 pnpm --filter @goodwidget/governance-staking-widget verify:fork
 ```
+
+Run `verify:fork` within a minute or two of starting the fork. `rpc.fuse.io` keeps only recent state, and the fork fetches state the first time it is read, so this first run loads everything the widget touches while it is still available. The script then resets the fork, leaving every staker position as it was. After that the fork keeps working for as long as it runs.
 
 With the fork running, the `QA / GovernanceStakingWidget / Fuse Fork / Simulated Staker` story drives the widget in a browser as a real staker, with no wallet extension. To run that flow as a test:
 
@@ -51,4 +53,4 @@ With the fork running, the `QA / GovernanceStakingWidget / Fuse Fork / Simulated
 GSW_FORK=1 pnpm exec playwright test tests/widgets/governance-staking-widget/fork.spec.ts
 ```
 
-The run spends the stakers' positions, so restart the fork before repeating it. `rpc.fuse.io` keeps only recent state, so a fork from it stops serving reads after a few minutes; start it right before a run, or pass an archive endpoint to `--fork-url`.
+The test resets the fork when it finishes, so it can be repeated on the same fork.

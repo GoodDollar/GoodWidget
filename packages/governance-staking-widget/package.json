@@ -35,6 +35,7 @@
     "lint": "eslint src/",
     "clean": "rm -rf dist .turbo",
     "test": "node --test --experimental-strip-types src/*.test.ts",
+    "fork": "anvil --fork-url https://rpc.fuse.io --port 8546 --auto-impersonate --silent",
     "verify:fork": "node --experimental-strip-types scripts/verify-fork.ts"
   },
   "peerDependencies": {
