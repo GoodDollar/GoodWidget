@@ -63,11 +63,21 @@ const ButtonMatrix = ({ label }: { label: string }) => (
   </Card>
 )
 
-/** Default Button rendering. */
+/** Default Button rendering with interactive Storybook Controls. */
 export const Default: Story = {
-  render: () => (
-    <Button variant="primary">
-      <ButtonText>Primary Button</ButtonText>
+  args: {
+    variant: 'primary',
+    size: 'md',
+    disabled: false,
+    fullWidth: false,
+  },
+  render: (args) => (
+    <Button {...args}>
+      {args.variant === 'pill' ? (
+        <PillText>Pill Button</PillText>
+      ) : (
+        <ButtonText>{args.variant === 'primary' ? 'Primary Button' : 'Button'}</ButtonText>
+      )}
     </Button>
   ),
 }
@@ -96,8 +106,9 @@ export const DarkThemeVariants: Story = {
 
 /** Side-by-side comparison between Light and Dark themes. */
 export const SideBySideComparison: Story = {
+  parameters: { contentMaxWidthPx: 900, stretchWrapper: true },
   render: () => (
-    <XStack gap="$4" flexWrap="wrap">
+    <XStack gap="$4" flexWrap="wrap" justifyContent="center">
       <Theme name="light">
         <YStack backgroundColor="$background" padding="$4" borderRadius="$4">
           <ButtonMatrix label="Light Theme" />

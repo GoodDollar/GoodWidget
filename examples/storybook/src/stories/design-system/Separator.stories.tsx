@@ -10,9 +10,15 @@ import { Separator, Card, Heading, Text, YStack, XStack } from '@goodwidget/ui'
 import { Theme } from '@tamagui/core'
 import { withDefaultPreset } from '../helpers/withDefaultPreset'
 
-const meta: Meta<typeof Separator> = {
+type SeparatorStoryArgs = {
+  size?: 'sm' | 'md' | 'lg'
+  color?: 'default' | 'muted' | 'primary'
+  vertical?: boolean
+}
+
+const meta: Meta<SeparatorStoryArgs> = {
   title: 'Design System/Primitives/Separator',
-  component: Separator,
+  component: Separator as React.ComponentType<SeparatorStoryArgs>,
   tags: ['autodocs', 'showcase'],
   parameters: { layout: 'padded' },
   decorators: [withDefaultPreset],
@@ -31,7 +37,7 @@ const meta: Meta<typeof Separator> = {
   },
 }
 export default meta
-type Story = StoryObj<typeof Separator>
+type Story = StoryObj<SeparatorStoryArgs>
 
 const SeparatorMatrix = ({ label }: { label: string }) => (
   <Card style={{ width: 360, gap: 12 }}>
@@ -64,15 +70,27 @@ const SeparatorMatrix = ({ label }: { label: string }) => (
   </Card>
 )
 
-/** Default Separator. */
+/** Default Separator with interactive Storybook Controls. */
 export const Default: Story = {
-  render: () => (
-    <YStack width={300} gap="$2">
-      <Text>Above</Text>
-      <Separator />
-      <Text>Below</Text>
-    </YStack>
-  ),
+  args: {
+    size: 'sm',
+    color: 'default',
+    vertical: false,
+  },
+  render: (args) =>
+    args.vertical ? (
+      <XStack height={40} alignItems="center" gap="$3">
+        <Text>Left</Text>
+        <Separator {...args} />
+        <Text>Right</Text>
+      </XStack>
+    ) : (
+      <YStack width={300} gap="$2">
+        <Text>Above</Text>
+        <Separator {...args} />
+        <Text>Below</Text>
+      </YStack>
+    ),
 }
 
 /** Horizontal sizes and colors in Light theme. */
