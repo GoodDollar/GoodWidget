@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  groupThousands,
   isAmountWithin,
   amountFromPercent,
   formatTokenAmount,
@@ -67,4 +68,16 @@ test('accepts only amounts above zero and within what is available', () => {
   assert.equal(isAmountWithin(-1n, 250000n), false)
   assert.equal(isAmountWithin(250001n, 250000n), false)
   assert.equal(isAmountWithin(1n, 0n), false)
+})
+
+test('groups the whole part of a display amount in thousands', () => {
+  assert.equal(groupThousands('1168898.48'), '1,168,898.48')
+  assert.equal(groupThousands('2500'), '2,500')
+  assert.equal(groupThousands('999.5'), '999.5')
+  assert.equal(groupThousands('0.01'), '0.01')
+  assert.equal(groupThousands('-1234567'), '-1,234,567')
+  assert.equal(groupThousands('1000.123456'), '1,000.123456')
+  assert.equal(groupThousands('19670056', 2), '19,670,056.00')
+  assert.equal(groupThousands('2500.5', 2), '2,500.50')
+  assert.equal(groupThousands('2500.55', 2), '2,500.55')
 })

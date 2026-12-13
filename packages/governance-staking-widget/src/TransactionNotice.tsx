@@ -1,5 +1,6 @@
 import React from 'react'
 import { Alert, Anchor, Button, ButtonText, YStack } from '@goodwidget/ui'
+import { groupThousands } from './format.ts'
 import { explorerTransactionUrl } from './safety.ts'
 import type {
   GovernanceStakingTransaction,
@@ -30,7 +31,8 @@ interface TransactionNoticeProps {
 
 export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeProps) {
   const { kind, amount, phase, hash, error, isDelayed } = transaction
-  const subject = SUBJECTS[kind](amount)
+  const displayAmount = amount === null ? null : groupThousands(amount)
+  const subject = SUBJECTS[kind](displayAmount)
   const explorerUrl = explorerTransactionUrl(hash)
   const isSettled = phase === 'success' || phase === 'error'
 
@@ -51,7 +53,11 @@ export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeP
         />
       )}
       {phase === 'success' && (
-        <Alert type="success" title={`${subject}: done`} message={SUCCESS_MESSAGES[kind](amount)} />
+        <Alert
+          type="success"
+          title={`${subject}: done`}
+          message={SUCCESS_MESSAGES[kind](displayAmount)}
+        />
       )}
       {phase === 'error' && (
         <Alert type="error" title={`${subject}: not completed`} message={error ?? ''} />

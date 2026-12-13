@@ -3,6 +3,7 @@ import { Button, ButtonText, Input, Text, XStack, YStack } from '@goodwidget/ui'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
 import {
   formatTokenAmount,
+  groupThousands,
   parseTokenAmount,
   validateAmountInput,
   type AmountValidationError,
@@ -60,7 +61,7 @@ export function AmountForm({
       />
       <XStack justifyContent="space-between" alignItems="center" gap="$3">
         <Text secondary>
-          {availableLabel}: {available} G$
+          {availableLabel}: {groupThousands(available)} G$
         </Text>
         <Button variant="text" onPress={() => setValue(available)}>
           <ButtonText color="$primary">Use max</ButtonText>

@@ -19,6 +19,13 @@ export function formatTokenAmount(raw: bigint, decimals: number): string {
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`
 }
 
+export function groupThousands(amount: string, minFractionDigits = 0): string {
+  const [whole = '', fraction = ''] = amount.split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  const padded = fraction.padEnd(minFractionDigits, '0')
+  return padded ? `${grouped}.${padded}` : grouped
+}
+
 export function amountFromPercent(raw: bigint, percent: number): bigint {
   if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
     throw new RangeError('percent must be an integer between 0 and 100')

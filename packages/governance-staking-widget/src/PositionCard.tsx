@@ -10,6 +10,8 @@ import {
   YStack,
 } from '@goodwidget/ui'
 import { AmountForm } from './AmountForm.tsx'
+import { GOODDOLLAR_DECIMALS } from './contracts.ts'
+import { groupThousands } from './format.ts'
 import type { GovernanceStakingPosition } from './widgetRuntimeContract.ts'
 
 interface PositionCardProps {
@@ -36,7 +38,12 @@ export function PositionCard({
           <Text variant="label">
             {position.isDeprecated ? 'Staked in the previous contract' : 'Staked for GOOD'}
           </Text>
-          <TokenAmount token="G$" amount={position.staked} size="xl" useAbbreviations={false} />
+          <TokenAmount
+            token="G$"
+            amount={position.staked}
+            formattedAmount={groupThousands(position.staked, GOODDOLLAR_DECIMALS)}
+            size="xl"
+          />
           {position.isDeprecated && (
             <Text secondary>
               This contract is retired and no longer pays GOOD. Withdraw your G$ to move it out.
