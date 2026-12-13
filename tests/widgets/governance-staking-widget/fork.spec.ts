@@ -44,7 +44,7 @@ function grouped(amount: string): string {
 
 async function openFork(page: Page, args: string): Promise<void> {
   await page.goto(
-    `/iframe.html?id=widgets-governancestakingwidget-showcase--local-fork&viewMode=story&args=${args}`,
+    `/iframe.html?id=qa-governancestakingwidget-fuse-fork--simulated-staker&viewMode=story&args=${args}`,
   )
   await expect(page.getByTestId('gsw-ready')).toBeVisible({ timeout: TRANSACTION_TIMEOUT_MS })
 }
@@ -104,7 +104,7 @@ test('current contract: rejected request, claim, partial and full withdraw', asy
 test('current contract: deposit with deposits enabled', async ({ page, request }) => {
   const before = await stakedRaw(request, STAKING_V2, CURRENT_STAKER)
   await page.goto(
-    '/iframe.html?id=widgets-governancestakingwidget-showcase--local-fork&viewMode=story&args=staker:current;depositsEnabled:!true',
+    '/iframe.html?id=qa-governancestakingwidget-fuse-fork--simulated-staker&viewMode=story&args=staker:current;depositsEnabled:!true',
   )
   const deposit = page.getByTestId('gsw-deposit')
   await expect(deposit).toBeVisible({ timeout: TRANSACTION_TIMEOUT_MS })

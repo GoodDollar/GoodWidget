@@ -45,7 +45,7 @@ anvil --fork-url https://rpc.fuse.io --port 8546 --auto-impersonate
 pnpm --filter @goodwidget/governance-staking-widget verify:fork
 ```
 
-With the fork running, the `Widgets / GovernanceStakingWidget / Showcase / Local Fork` story drives the widget in a browser as a real staker, with no wallet extension. To run that flow as a test:
+With the fork running, the `QA / GovernanceStakingWidget / Fuse Fork / Simulated Staker` story drives the widget in a browser as a real staker, with no wallet extension. To run that flow as a test:
 
 ```sh
 GSW_FORK=1 pnpm exec playwright test tests/widgets/governance-staking-widget/fork.spec.ts

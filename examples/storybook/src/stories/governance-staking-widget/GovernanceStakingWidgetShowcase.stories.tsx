@@ -1,11 +1,9 @@
-import { useMemo } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
 import {
   getInjectedEip1193Provider,
   isInjectedProviderUsable,
 } from '../../fixtures/injectedEip1193'
-import { createForkEip1193Provider } from '../../fixtures/forkEip1193'
 
 interface ShowcaseArgs {
   defaultTheme: 'light' | 'dark'
@@ -51,51 +49,3 @@ const meta: Meta<ShowcaseArgs> = {
 export default meta
 
 export const InjectedWallet: StoryObj<ShowcaseArgs> = {}
-
-const FORK_RPC_URL = 'http://127.0.0.1:8546'
-const FORK_STAKERS = {
-  current: '0x6458941ddd4eab65716296935090ae62b9796c30',
-  retired: '0x105CD8B5595dE4A8AB875ce170dbc9059148F3af',
-}
-
-interface LocalForkArgs extends ShowcaseArgs {
-  staker: keyof typeof FORK_STAKERS
-  rejectTransactions: boolean
-}
-
-function LocalForkShowcase({
-  defaultTheme,
-  depositsEnabled,
-  staker,
-  rejectTransactions,
-}: LocalForkArgs) {
-  const provider = useMemo(
-    () =>
-      createForkEip1193Provider({
-        rpcUrl: FORK_RPC_URL,
-        account: FORK_STAKERS[staker],
-        rejectTransactions,
-      }),
-    [staker, rejectTransactions],
-  )
-
-  return (
-    <div style={{ width: 420, maxWidth: '100%' }}>
-      <GovernanceStakingWidget
-        provider={provider}
-        defaultTheme={defaultTheme}
-        depositsEnabled={depositsEnabled}
-        rpcUrl={FORK_RPC_URL}
-      />
-    </div>
-  )
-}
-
-export const LocalFork: StoryObj<LocalForkArgs> = {
-  render: (args) => <LocalForkShowcase {...args} />,
-  argTypes: {
-    staker: { control: 'radio', options: Object.keys(FORK_STAKERS) },
-    rejectTransactions: { control: 'boolean' },
-  },
-  args: { staker: 'current', rejectTransactions: false },
-}
