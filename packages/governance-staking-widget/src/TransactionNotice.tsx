@@ -1,0 +1,59 @@
+import React from 'react'
+import { Alert, Anchor, Button, ButtonText, YStack } from '@goodwidget/ui'
+import { explorerTransactionUrl } from './safety.ts'
+import type {
+  GovernanceStakingTransaction,
+  GovernanceStakingTransactionKind,
+} from './widgetRuntimeContract.ts'
+
+const SUBJECTS: Record<GovernanceStakingTransactionKind, (amount: string | null) => string> = {
+  withdraw: (amount) => `Withdraw ${amount} G$`,
+  claim: () => 'Claim GOOD rewards',
+  approve: (amount) => `Approve ${amount} G$`,
+  deposit: (amount) => `Stake ${amount} G$`,
+}
+
+const SUCCESS_MESSAGES: Record<
+  GovernanceStakingTransactionKind,
+  (amount: string | null) => string
+> = {
+  withdraw: (amount) => `${amount} G$ is back in your wallet, along with any GOOD you had earned.`,
+  claim: () => 'Your GOOD rewards are in your wallet.',
+  approve: (amount) => `${amount} G$ approved. Confirm the stake in your wallet next.`,
+  deposit: (amount) => `${amount} G$ is now staked.`,
+}
+
+interface TransactionNoticeProps {
+  transaction: GovernanceStakingTransaction
+  onDismiss: () => void
+}
+
+export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeProps) {
+  const { kind, amount, phase, hash, error } = transaction
+  const subject = SUBJECTS[kind](amount)
+  const explorerUrl = explorerTransactionUrl(hash)
+  const isSettled = phase === 'success' || phase === 'error'
+
+  return (
+    <YStack gap="$2" data-testid={`gsw-transaction-${phase}`}>
+      {phase === 'awaiting-signature' && (
+        <Alert type="info" title={subject} message="Confirm the request in your wallet." />
+      )}
+      {phase === 'confirming' && (
+        <Alert type="info" title={subject} message="Waiting for Fuse to confirm the transaction." />
+      )}
+      {phase === 'success' && (
+        <Alert type="success" title={`${subject}: done`} message={SUCCESS_MESSAGES[kind](amount)} />
+      )}
+      {phase === 'error' && (
+        <Alert type="error" title={`${subject}: not completed`} message={error ?? ''} />
+      )}
+      {explorerUrl && <Anchor href={explorerUrl}>View transaction on Fuse Explorer</Anchor>}
+      {isSettled && (
+        <Button variant="text" onPress={onDismiss}>
+          <ButtonText>Dismiss</ButtonText>
+        </Button>
+      )}
+    </YStack>
+  )
+}

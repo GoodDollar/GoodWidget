@@ -1,0 +1,190 @@
+import React, { useMemo, useState } from 'react'
+import { GoodWidgetProvider } from '@goodwidget/core'
+import type { EIP1193Provider } from '@goodwidget/core'
+import {
+  Alert,
+  Button,
+  ButtonText,
+  Card,
+  Spinner,
+  Text,
+  WidgetVersion,
+  XStack,
+  YStack,
+} from '@goodwidget/ui'
+import { version } from '../package.json'
+import { AmountForm } from './AmountForm.tsx'
+import { PositionCard } from './PositionCard.tsx'
+import { TransactionNotice } from './TransactionNotice.tsx'
+import { useGovernanceStakingAdapter } from './adapter.ts'
+import type {
+  GovernanceStakingWidgetAdapterResult,
+  GovernanceStakingWidgetProps,
+} from './widgetRuntimeContract.ts'
+
+type GovernanceStakingInnerProps = Omit<
+  GovernanceStakingWidgetProps,
+  'provider' | 'config' | 'defaultTheme' | 'themeOverrides'
+>
+
+function useAdapter({
+  adapterFactory,
+  depositsEnabled = false,
+  rpcUrl,
+  onTransactionSuccess,
+  onTransactionError,
+}: GovernanceStakingInnerProps): GovernanceStakingWidgetAdapterResult {
+  const liveAdapter = useGovernanceStakingAdapter({
+    depositsEnabled,
+    rpcUrl,
+    onTransactionSuccess,
+    onTransactionError,
+  })
+  return useMemo(
+    () => (adapterFactory ? adapterFactory({ depositsEnabled }) : liveAdapter),
+    [adapterFactory, depositsEnabled, liveAdapter],
+  )
+}
+
+function Message({ title, body }: { title: string; body: string }) {
+  return (
+    <YStack gap="$2">
+      <Text variant="label">{title}</Text>
+      <Text secondary>{body}</Text>
+    </YStack>
+  )
+}
+
+function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
+  const { state, actions } = useAdapter(props)
+  const [isDepositing, setIsDepositing] = useState(false)
+
+  const isBusy =
+    state.transaction?.phase === 'awaiting-signature' || state.transaction?.phase === 'confirming'
+  const actionsDisabled = isBusy || state.isWrongNetwork
+  const canDeposit = state.depositsEnabled && (state.status === 'ready' || state.status === 'empty')
+
+  return (
+    <YStack gap="$4" padding="$4" data-testid={`gsw-${state.status}`}>
+      {state.status === 'disconnected' && (
+        <Card>
+          <YStack gap="$4">
+            <Message
+              title="GOOD governance staking"
+              body="Connect your wallet to see the G$ you staked on Fuse and the GOOD it has earned."
+            />
+            <Button fullWidth onPress={() => void actions.connect()}>
+              <ButtonText>Connect wallet</ButtonText>
+            </Button>
+          </YStack>
+        </Card>
+      )}
+
+      {state.status === 'loading' && (
+        <Card>
+          <XStack gap="$3" alignItems="center">
+            <Spinner size="sm" />
+            <Text secondary>Loading your staking positions</Text>
+          </XStack>
+        </Card>
+      )}
+
+      {state.status === 'error' && (
+        <YStack gap="$3">
+          <Alert type="error" title="Positions unavailable" message={state.error ?? ''} />
+          <Button variant="outline" fullWidth onPress={() => void actions.refresh()}>
+            <ButtonText>Try again</ButtonText>
+          </Button>
+        </YStack>
+      )}
+
+      {state.isWrongNetwork && state.status !== 'disconnected' && (
+        <YStack gap="$3">
+          <Alert
+            type="warning"
+            title="Your wallet is on another network"
+            message="Switch to Fuse to withdraw G$ or claim GOOD."
+          />
+          <Button fullWidth onPress={() => void actions.switchToFuse()}>
+            <ButtonText>Switch to Fuse</ButtonText>
+          </Button>
+        </YStack>
+      )}
+
+      {state.transaction && (
+        <TransactionNotice transaction={state.transaction} onDismiss={actions.dismissTransaction} />
+      )}
+
+      {state.status === 'empty' && (
+        <Card>
+          <Message
+            title="No governance stake in this wallet"
+            body="This wallet has no G$ staked for GOOD on Fuse and no GOOD left to claim."
+          />
+        </Card>
+      )}
+
+      {state.positions.map((position) => (
+        <PositionCard
+          key={position.release}
+          position={position}
+          actionsDisabled={actionsDisabled}
+          onWithdraw={(amountRaw) => void actions.withdraw(position.release, amountRaw)}
+          onClaim={() => void actions.claimRewards(position.release)}
+        />
+      ))}
+
+      {canDeposit && (
+        <Card data-testid="gsw-deposit">
+          <YStack gap="$3">
+            <Message
+              title="Stake more G$"
+              body="Staked G$ earns GOOD every block. You can withdraw it at any time."
+            />
+            {isDepositing ? (
+              <AmountForm
+                availableRaw={state.walletBalanceRaw}
+                submitLabel="Stake"
+                disabled={actionsDisabled}
+                onCancel={() => setIsDepositing(false)}
+                onSubmit={(amountRaw) => {
+                  setIsDepositing(false)
+                  void actions.deposit(amountRaw)
+                }}
+              />
+            ) : (
+              <Button
+                variant="outline"
+                fullWidth
+                disabled={actionsDisabled || state.walletBalanceRaw <= 0n}
+                onPress={() => setIsDepositing(true)}
+              >
+                <ButtonText>Stake G$</ButtonText>
+              </Button>
+            )}
+          </YStack>
+        </Card>
+      )}
+    </YStack>
+  )
+}
+
+export function GovernanceStakingWidget({
+  provider,
+  config,
+  defaultTheme = 'dark',
+  themeOverrides,
+  ...innerProps
+}: GovernanceStakingWidgetProps) {
+  return (
+    <GoodWidgetProvider
+      provider={provider as EIP1193Provider | undefined}
+      config={config}
+      defaultTheme={defaultTheme}
+      themeOverrides={themeOverrides}
+    >
+      <GovernanceStakingInner {...innerProps} />
+      <WidgetVersion name="Governance Staking" version={version} />
+    </GoodWidgetProvider>
+  )
+}

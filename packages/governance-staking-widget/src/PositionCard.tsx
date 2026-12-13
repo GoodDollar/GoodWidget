@@ -1,0 +1,94 @@
+import React, { useState } from 'react'
+import {
+  Button,
+  ButtonText,
+  Card,
+  Separator,
+  Text,
+  TokenAmount,
+  XStack,
+  YStack,
+} from '@goodwidget/ui'
+import { AmountForm } from './AmountForm.tsx'
+import type { GovernanceStakingPosition } from './widgetRuntimeContract.ts'
+
+interface PositionCardProps {
+  position: GovernanceStakingPosition
+  actionsDisabled: boolean
+  onWithdraw: (amountRaw: bigint) => void
+  onClaim: () => void
+}
+
+export function PositionCard({
+  position,
+  actionsDisabled,
+  onWithdraw,
+  onClaim,
+}: PositionCardProps) {
+  const [isWithdrawing, setIsWithdrawing] = useState(false)
+  const hasStake = position.stakedRaw > 0n
+  const hasRewards = position.pendingRewardsRaw > 0n
+
+  return (
+    <Card data-testid={`gsw-position-${position.release}`}>
+      <YStack gap="$4">
+        <YStack gap="$1">
+          <Text variant="label">
+            {position.isDeprecated ? 'Staked in the previous contract' : 'Staked for GOOD'}
+          </Text>
+          <TokenAmount token="G$" amount={position.staked} size="xl" useAbbreviations={false} />
+          {position.isDeprecated && (
+            <Text secondary>
+              This contract is retired. You can still withdraw your G$ and claim your GOOD.
+            </Text>
+          )}
+        </YStack>
+
+        <Separator />
+
+        <XStack justifyContent="space-between" gap="$3">
+          <YStack gap="$1" flex={1}>
+            <Text secondary>Ready to claim</Text>
+            <TokenAmount token="GOOD" amount={position.pendingRewards} size="md" />
+          </YStack>
+          <YStack gap="$1" flex={1}>
+            <Text secondary>Claimed so far</Text>
+            <TokenAmount
+              token="GOOD"
+              amount={position.claimedRewards}
+              size="md"
+              variant="secondary"
+            />
+          </YStack>
+        </XStack>
+
+        {isWithdrawing ? (
+          <AmountForm
+            availableRaw={position.stakedRaw}
+            submitLabel="Withdraw"
+            disabled={actionsDisabled}
+            onCancel={() => setIsWithdrawing(false)}
+            onSubmit={(amountRaw) => {
+              setIsWithdrawing(false)
+              onWithdraw(amountRaw)
+            }}
+          />
+        ) : (
+          <XStack gap="$3">
+            <Button
+              variant="outline"
+              flex={1}
+              disabled={actionsDisabled || !hasStake}
+              onPress={() => setIsWithdrawing(true)}
+            >
+              <ButtonText>Withdraw G$</ButtonText>
+            </Button>
+            <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>
+              <ButtonText>Claim GOOD</ButtonText>
+            </Button>
+          </XStack>
+        )}
+      </YStack>
+    </Card>
+  )
+}
