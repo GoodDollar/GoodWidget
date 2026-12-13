@@ -7,6 +7,7 @@ export const GovernanceStakingWidgetElement = createMiniAppElement(
   {
     shadow: true,
     defaultTheme: 'dark',
+    props: { depositsEnabled: 'property', rpcUrl: 'property' },
     events: ['transaction-success', 'transaction-error'],
   },
 )

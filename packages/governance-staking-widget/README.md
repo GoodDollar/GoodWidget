@@ -15,6 +15,12 @@ import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
 <gw-governance-staking-widget></gw-governance-staking-widget>
 ```
 
+On the element, set `depositsEnabled` and `rpcUrl` as JavaScript properties:
+
+```js
+document.querySelector('gw-governance-staking-widget').depositsEnabled = true
+```
+
 ## Props
 
 | Prop                   | Default        | Purpose                                                                    |
