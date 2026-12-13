@@ -68,6 +68,7 @@ export function PositionCard({
         {isWithdrawing ? (
           <AmountForm
             availableRaw={position.stakedRaw}
+            availableLabel="Staked"
             submitLabel="Withdraw"
             disabled={actionsDisabled}
             onCancel={() => setIsWithdrawing(false)}

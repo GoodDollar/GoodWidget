@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Button, ButtonText, Text, TokenInput, XStack, YStack } from '@goodwidget/ui'
+import { Button, ButtonText, Input, Text, XStack, YStack } from '@goodwidget/ui'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
 import {
   formatTokenAmount,
@@ -18,6 +18,7 @@ const VALIDATION_MESSAGES: Record<Exclude<AmountValidationError, 'empty'>, strin
 
 interface AmountFormProps {
   availableRaw: bigint
+  availableLabel: string
   submitLabel: string
   disabled?: boolean
   onSubmit: (amountRaw: bigint) => void
@@ -26,6 +27,7 @@ interface AmountFormProps {
 
 export function AmountForm({
   availableRaw,
+  availableLabel,
   submitLabel,
   disabled,
   onSubmit,
@@ -45,18 +47,25 @@ export function AmountForm({
 
   return (
     <YStack gap="$3">
-      <TokenInput
+      <Input
+        label="Amount in G$"
+        aria-label="Amount in G$"
         value={value}
+        placeholder="0.00"
+        inputMode="decimal"
+        autoComplete="off"
+        maxLength={MAX_INPUT_LENGTH}
+        errorMessage={message ?? undefined}
         onChangeText={(next) => setValue(next.slice(0, MAX_INPUT_LENGTH))}
-        token="G$"
-        balance={available}
-        onMax={() => setValue(available)}
       />
-      {message && (
-        <Text color="$error" variant="label" role="alert">
-          {message}
+      <XStack justifyContent="space-between" alignItems="center" gap="$3">
+        <Text secondary>
+          {availableLabel}: {available} G$
         </Text>
-      )}
+        <Button variant="text" onPress={() => setValue(available)}>
+          <ButtonText color="$primary">Use max</ButtonText>
+        </Button>
+      </XStack>
       <XStack gap="$3">
         <Button variant="secondary" flex={1} onPress={onCancel}>
           <ButtonText color="$primary">Cancel</ButtonText>

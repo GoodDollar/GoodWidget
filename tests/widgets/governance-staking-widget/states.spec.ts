@@ -70,7 +70,7 @@ test('withdraw form validates the amount', async ({ page }) => {
   await expect(submit).toBeEnabled()
   await capture(page, 'gsw-07-withdraw-valid')
 
-  await position.getByRole('button', { name: 'MAX' }).click()
+  await position.getByRole('button', { name: 'Use max' }).click()
   await expect(input).toHaveValue('2500')
   await expect(submit).toBeEnabled()
 

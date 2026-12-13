@@ -144,6 +144,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
             {isDepositing ? (
               <AmountForm
                 availableRaw={state.walletBalanceRaw}
+                availableLabel="In your wallet"
                 submitLabel="Stake"
                 disabled={actionsDisabled}
                 onCancel={() => setIsDepositing(false)}
