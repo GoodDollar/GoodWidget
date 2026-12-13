@@ -280,6 +280,9 @@ importers:
       '@goodwidget/embed':
         specifier: workspace:*
         version: link:../../packages/embed
+      '@goodwidget/governance-staking-widget':
+        specifier: workspace:*
+        version: link:../../packages/governance-staking-widget
       '@goodwidget/staking-migration-widget':
         specifier: workspace:*
         version: link:../../packages/staking-migration-widget
