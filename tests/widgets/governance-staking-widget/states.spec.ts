@@ -178,7 +178,7 @@ test('outlined buttons keep a readable label on hover', async ({ page }) => {
     }
   })
   expect(colors.fill).not.toBe(colors.text)
-  expect(colors.fill).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  expect(colors.fill).toMatch(/^rgba\(\d+, \d+, \d+, 0\.\d+\)$/)
   await capture(page, 'gsw-22-outlined-button-hover')
 })
 

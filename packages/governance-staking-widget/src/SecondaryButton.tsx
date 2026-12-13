@@ -1,7 +1,8 @@
 import React from 'react'
 import { Button, ButtonText } from '@goodwidget/ui'
 
-const QUIET_FILL = { backgroundColor: '$backgroundTransparent', borderColor: '$primary' }
+const TINTED_FILL = { backgroundColor: '$infoMuted', borderColor: '$primary' }
+const RESTING_FILL = { backgroundColor: '$backgroundTransparent', borderColor: '$primary' }
 
 interface SecondaryButtonProps {
   label: string
@@ -15,9 +16,9 @@ export function SecondaryButton({ label, ...props }: SecondaryButtonProps) {
   return (
     <Button
       variant="secondary"
-      hoverStyle={QUIET_FILL}
-      pressStyle={{ ...QUIET_FILL, opacity: 0.7 }}
-      focusStyle={QUIET_FILL}
+      hoverStyle={TINTED_FILL}
+      pressStyle={{ ...TINTED_FILL, opacity: 0.8 }}
+      focusStyle={RESTING_FILL}
       {...props}
     >
       <ButtonText color="$primary">{label}</ButtonText>
