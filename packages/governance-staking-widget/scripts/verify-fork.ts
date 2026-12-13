@@ -69,6 +69,20 @@ async function snapshot(release: GovernanceStakingRelease, account: Address) {
   return { staked: user.amount, minted: user.rewardMinted, pending, goodDollar, good }
 }
 
+type Snapshot = Awaited<ReturnType<typeof snapshot>>
+
+function rewardsPaid(release: GovernanceStakingRelease, before: Snapshot, after: Snapshot) {
+  const minted = after.minted - before.minted
+  const liveGood = after.good - before.good
+  assert.ok(minted >= before.pending)
+  if (release === 'v2') {
+    assert.equal(liveGood, minted)
+    return `GOOD +${liveGood}`
+  }
+  assert.equal(liveGood, 0n)
+  return `live GOOD +0, retired GOOD +${minted}`
+}
+
 async function send(
   account: Address,
   request: Parameters<ReturnType<typeof createWalletClient>['writeContract']>[0],
@@ -96,16 +110,12 @@ async function verifyRelease(release: GovernanceStakingRelease) {
     return `staked=${start.staked} pending=${start.pending} minted=${start.minted}`
   })
 
-  if (release === 'v2') {
-    await check(`${release} claim GOOD`, async () => {
-      const receipt = await send(account, { ...staking, functionName: 'withdrawRewards' })
-      const after = await snapshot(release, account)
-      assert.ok(after.good - start.good >= start.pending)
-      assert.equal(after.minted - start.minted, after.good - start.good)
-      assert.equal(after.staked, start.staked)
-      return `GOOD +${after.good - start.good} gas=${receipt.gasUsed}`
-    })
-  }
+  await check(`${release} claim`, async () => {
+    const receipt = await send(account, { ...staking, functionName: 'withdrawRewards' })
+    const after = await snapshot(release, account)
+    assert.equal(after.staked, start.staked)
+    return `${rewardsPaid(release, start, after)} gas=${receipt.gasUsed}`
+  })
 
   await check(`${release} partial withdraw (25%)`, async () => {
     const before = await snapshot(release, account)
@@ -118,7 +128,7 @@ async function verifyRelease(release: GovernanceStakingRelease) {
     const after = await snapshot(release, account)
     assert.equal(before.staked - after.staked, amount)
     assert.equal(after.goodDollar - before.goodDollar, amount)
-    return `G$ +${amount} gas=${receipt.gasUsed}`
+    return `G$ +${amount}, ${rewardsPaid(release, before, after)} gas=${receipt.gasUsed}`
   })
 
   await check(`${release} withdraw above stake is rejected`, async () => {
@@ -139,7 +149,7 @@ async function verifyRelease(release: GovernanceStakingRelease) {
     const after = await snapshot(release, account)
     assert.equal(after.staked, 0n)
     assert.equal(after.goodDollar - before.goodDollar, before.staked)
-    return `G$ +${before.staked} gas=${receipt.gasUsed}`
+    return `G$ +${before.staked}, ${rewardsPaid(release, before, after)} gas=${receipt.gasUsed}`
   })
 }
 

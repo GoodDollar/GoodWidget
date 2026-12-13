@@ -82,9 +82,9 @@ export function StakingPanel({ provider }: { provider?: unknown }) {
   description="A wallet can hold a position in the current staking contract, the retired one, or both."
 >
   <Canvas of={QAStories.CurrentAndRetired} layout="padded" />
-  <DocsCallout title="Retired contract is withdraw-only" tone="info">
-    The retired contract pays its rewards in a superseded GOOD token, so the widget shows the staked
-    G$ and lets people withdraw it, without a rewards figure or a claim button.
+  <DocsCallout title="Retired contract: claim unavailable" tone="info">
+    The retired contract pays its rewards in a superseded GOOD token. The widget shows the staked G$
+    and those rewards, lets people withdraw the G$, and marks Claim unavailable.
   </DocsCallout>
 </DocsSection>
 
