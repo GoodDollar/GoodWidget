@@ -1,14 +1,5 @@
 import React, { useState } from 'react'
-import {
-  Button,
-  ButtonText,
-  Card,
-  Separator,
-  Text,
-  TokenAmount,
-  XStack,
-  YStack,
-} from '@goodwidget/ui'
+import { Button, ButtonText, Card, Text, TokenAmount, XStack, YStack } from '@goodwidget/ui'
 import { AmountForm } from './AmountForm.tsx'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
 import { groupThousands } from './format.ts'
@@ -52,24 +43,21 @@ export function PositionCard({
         </YStack>
 
         {!position.isDeprecated && (
-          <>
-            <Separator />
-            <XStack justifyContent="space-between" gap="$3">
-              <YStack gap="$1" flex={1}>
-                <Text secondary>Ready to claim</Text>
-                <TokenAmount token="GOOD" amount={position.pendingRewards} size="md" />
-              </YStack>
-              <YStack gap="$1" flex={1}>
-                <Text secondary>Claimed so far</Text>
-                <TokenAmount
-                  token="GOOD"
-                  amount={position.claimedRewards}
-                  size="md"
-                  variant="secondary"
-                />
-              </YStack>
+          <YStack gap="$2">
+            <XStack justifyContent="space-between" alignItems="center" gap="$3">
+              <Text secondary>Ready to claim</Text>
+              <TokenAmount token="GOOD" amount={position.pendingRewards} size="sm" />
             </XStack>
-          </>
+            <XStack justifyContent="space-between" alignItems="center" gap="$3">
+              <Text secondary>Claimed so far</Text>
+              <TokenAmount
+                token="GOOD"
+                amount={position.claimedRewards}
+                size="sm"
+                variant="secondary"
+              />
+            </XStack>
+          </YStack>
         )}
 
         {isWithdrawing ? (

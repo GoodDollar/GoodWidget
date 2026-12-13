@@ -1,5 +1,5 @@
 import React from 'react'
-import { Alert, Anchor, Button, ButtonText, YStack } from '@goodwidget/ui'
+import { Alert, Anchor, Button, ButtonText, XStack, YStack } from '@goodwidget/ui'
 import { groupThousands } from './format.ts'
 import { explorerTransactionUrl } from './safety.ts'
 import type {
@@ -62,11 +62,19 @@ export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeP
       {phase === 'error' && (
         <Alert type="error" title={`${subject}: not completed`} message={error ?? ''} />
       )}
-      {explorerUrl && <Anchor href={explorerUrl}>View transaction on Fuse Explorer</Anchor>}
-      {isSettled && (
-        <Button variant="text" onPress={onDismiss}>
-          <ButtonText color="$primary">Dismiss</ButtonText>
-        </Button>
+      {(explorerUrl || isSettled) && (
+        <XStack justifyContent="space-between" alignItems="center" gap="$3" paddingHorizontal="$1">
+          {explorerUrl ? (
+            <Anchor href={explorerUrl}>View transaction on Fuse Explorer</Anchor>
+          ) : (
+            <XStack />
+          )}
+          {isSettled && (
+            <Button variant="text" onPress={onDismiss}>
+              <ButtonText color="$primary">Dismiss</ButtonText>
+            </Button>
+          )}
+        </XStack>
       )}
     </YStack>
   )

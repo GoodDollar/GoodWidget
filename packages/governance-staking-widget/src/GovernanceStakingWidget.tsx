@@ -3,20 +3,26 @@ import { GoodWidgetProvider } from '@goodwidget/core'
 import type { EIP1193Provider } from '@goodwidget/core'
 import {
   Alert,
+  Badge,
+  BadgeText,
   Button,
   ButtonText,
   Card,
+  Heading,
   Spinner,
   Text,
+  WalletChip,
   WidgetVersion,
   XStack,
   YStack,
+  getChainDisplayName,
 } from '@goodwidget/ui'
 import { version } from '../package.json'
 import { AmountForm } from './AmountForm.tsx'
 import { PositionCard } from './PositionCard.tsx'
 import { TransactionNotice } from './TransactionNotice.tsx'
 import { useGovernanceStakingAdapter } from './adapter.ts'
+import { FUSE_CHAIN_ID } from './network.ts'
 import type {
   GovernanceStakingWidgetAdapterResult,
   GovernanceStakingWidgetProps,
@@ -65,12 +71,24 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
   const canDeposit = state.depositsEnabled && (state.status === 'ready' || state.status === 'empty')
 
   return (
-    <YStack width="100%" gap="$4" padding="$4" data-testid={`gsw-${state.status}`}>
+    <YStack width="100%" gap="$3" padding="$3" data-testid={`gsw-${state.status}`}>
+      <XStack justifyContent="space-between" alignItems="center" gap="$2">
+        <XStack alignItems="center" gap="$2" flex={1} minWidth={0} flexWrap="wrap">
+          <Heading level={6} fontSize={13} letterSpacing={0} flexShrink={1}>
+            GOOD Staking
+          </Heading>
+          <Badge type="info">
+            <BadgeText>{getChainDisplayName(FUSE_CHAIN_ID)}</BadgeText>
+          </Badge>
+        </XStack>
+        {state.address && <WalletChip address={state.address} size="sm" />}
+      </XStack>
+
       {state.status === 'disconnected' && (
         <Card width="100%">
           <YStack gap="$4">
             <Message
-              title="GOOD governance staking"
+              title="See your stake and rewards"
               body="Connect your wallet to see the G$ you staked on Fuse and the GOOD it has earned."
             />
             <Button fullWidth onPress={() => void actions.connect()}>
