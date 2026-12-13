@@ -70,14 +70,18 @@ export async function readGovernanceStakingPosition(
   account: Address,
 ): Promise<GovernanceStakingPosition> {
   const contract = { address: GOVERNANCE_STAKING_ADDRESSES[release], abi: governanceStakingAbi }
+  const paysGoodRewards = release === DEPOSIT_RELEASE
   const [userInfo, pendingRewardsRaw] = await Promise.all([
     publicClient.readContract({ ...contract, functionName: 'users', args: [account] }),
-    publicClient.readContract({
-      ...contract,
-      functionName: 'getUserPendingReward',
-      args: [account],
-    }),
+    paysGoodRewards
+      ? publicClient.readContract({
+          ...contract,
+          functionName: 'getUserPendingReward',
+          args: [account],
+        })
+      : 0n,
   ])
+  const claimedRewardsRaw = paysGoodRewards ? userInfo.rewardMinted : 0n
 
   return {
     release,
@@ -86,9 +90,9 @@ export async function readGovernanceStakingPosition(
     staked: formatTokenAmount(userInfo.amount, GOODDOLLAR_DECIMALS),
     pendingRewardsRaw,
     pendingRewards: formatTokenAmount(pendingRewardsRaw, GOOD_DECIMALS),
-    claimedRewardsRaw: userInfo.rewardMinted,
-    claimedRewards: formatTokenAmount(userInfo.rewardMinted, GOOD_DECIMALS),
-    isDeprecated: release !== DEPOSIT_RELEASE,
+    claimedRewardsRaw,
+    claimedRewards: formatTokenAmount(claimedRewardsRaw, GOOD_DECIMALS),
+    isDeprecated: !paysGoodRewards,
   }
 }
 

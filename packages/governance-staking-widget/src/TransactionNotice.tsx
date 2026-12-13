@@ -17,7 +17,7 @@ const SUCCESS_MESSAGES: Record<
   GovernanceStakingTransactionKind,
   (amount: string | null) => string
 > = {
-  withdraw: (amount) => `${amount} G$ is back in your wallet, along with any GOOD you had earned.`,
+  withdraw: (amount) => `${amount} G$ is back in your wallet.`,
   claim: () => 'Your GOOD rewards are in your wallet.',
   approve: (amount) => `${amount} G$ approved. Confirm the stake in your wallet next.`,
   deposit: (amount) => `${amount} G$ is now staked.`,

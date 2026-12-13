@@ -39,28 +39,31 @@ export function PositionCard({
           <TokenAmount token="G$" amount={position.staked} size="xl" useAbbreviations={false} />
           {position.isDeprecated && (
             <Text secondary>
-              This contract is retired. You can still withdraw your G$ and claim your GOOD.
+              This contract is retired and no longer pays GOOD. Withdraw your G$ to move it out.
             </Text>
           )}
         </YStack>
 
-        <Separator />
-
-        <XStack justifyContent="space-between" gap="$3">
-          <YStack gap="$1" flex={1}>
-            <Text secondary>Ready to claim</Text>
-            <TokenAmount token="GOOD" amount={position.pendingRewards} size="md" />
-          </YStack>
-          <YStack gap="$1" flex={1}>
-            <Text secondary>Claimed so far</Text>
-            <TokenAmount
-              token="GOOD"
-              amount={position.claimedRewards}
-              size="md"
-              variant="secondary"
-            />
-          </YStack>
-        </XStack>
+        {!position.isDeprecated && (
+          <>
+            <Separator />
+            <XStack justifyContent="space-between" gap="$3">
+              <YStack gap="$1" flex={1}>
+                <Text secondary>Ready to claim</Text>
+                <TokenAmount token="GOOD" amount={position.pendingRewards} size="md" />
+              </YStack>
+              <YStack gap="$1" flex={1}>
+                <Text secondary>Claimed so far</Text>
+                <TokenAmount
+                  token="GOOD"
+                  amount={position.claimedRewards}
+                  size="md"
+                  variant="secondary"
+                />
+              </YStack>
+            </XStack>
+          </>
+        )}
 
         {isWithdrawing ? (
           <AmountForm
@@ -83,9 +86,11 @@ export function PositionCard({
             >
               <ButtonText>Withdraw G$</ButtonText>
             </Button>
-            <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>
-              <ButtonText>Claim GOOD</ButtonText>
-            </Button>
+            {!position.isDeprecated && (
+              <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>
+                <ButtonText>Claim GOOD</ButtonText>
+              </Button>
+            )}
           </XStack>
         )}
       </YStack>
