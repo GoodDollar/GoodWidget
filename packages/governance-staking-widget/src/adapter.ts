@@ -28,8 +28,10 @@ import {
 import { formatTokenAmount, isAmountWithin } from './format.ts'
 import { FUSE_CHAIN_ID, FUSE_CHAIN_PARAMETERS } from './network.ts'
 import {
+  InsufficientBalanceError,
   TransactionReplacedError,
   TransactionRevertedError,
+  describeConnectError,
   describeNetworkSwitchError,
   describeTransactionError,
   isReceiptTimeout,
@@ -54,7 +56,13 @@ export interface UseGovernanceStakingAdapterOptions {
   onTransactionError?: (detail: GovernanceStakingErrorDetail) => void
 }
 
+interface RefreshOptions {
+  keepOnFailure?: boolean
+}
+
 const RECEIPT_TIMEOUT_MS = 120_000
+const RECEIPT_RETRY_DELAY_MS = 4_000
+const POSITIONS_REFRESH_MS = 30_000
 const POSITIONS_UNAVAILABLE = 'Your staking positions could not be loaded from Fuse.'
 
 const DISCONNECTED_STATE: GovernanceStakingWidgetState = {
@@ -101,6 +109,10 @@ export async function readGovernanceStakingPosition(
   }
 }
 
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
 export function isActivePosition(position: GovernanceStakingPosition): boolean {
   return position.stakedRaw > 0n || position.pendingRewardsRaw > 0n
 }
@@ -142,72 +154,76 @@ export function useGovernanceStakingAdapter({
     [provider, account],
   )
 
-  const refresh = useCallback(async () => {
-    const sequence = (loadSequenceRef.current += 1)
-    const isStale = () => sequence !== loadSequenceRef.current || !mountedRef.current
+  const refresh = useCallback(
+    async (options?: RefreshOptions) => {
+      const sequence = (loadSequenceRef.current += 1)
+      const isStale = () => sequence !== loadSequenceRef.current || !mountedRef.current
 
-    if (!account) {
-      positionsRef.current = []
+      if (!account) {
+        positionsRef.current = []
+        setState((previous) => ({
+          ...DISCONNECTED_STATE,
+          depositsEnabled,
+          transaction: previous.transaction,
+        }))
+        return
+      }
+
       setState((previous) => ({
-        ...DISCONNECTED_STATE,
+        ...previous,
+        status: previous.address === account && previous.status === 'ready' ? 'ready' : 'loading',
+        positions: previous.address === account ? previous.positions : [],
+        address: account,
+        chainId: chainId ?? null,
+        isWrongNetwork: !isOnFuse,
+        networkError: isOnFuse ? null : previous.networkError,
         depositsEnabled,
-        transaction: previous.transaction,
+        error: null,
       }))
-      return
-    }
 
-    setState((previous) => ({
-      ...previous,
-      status: previous.address === account && previous.status === 'ready' ? 'ready' : 'loading',
-      positions: previous.address === account ? previous.positions : [],
-      address: account,
-      chainId: chainId ?? null,
-      isWrongNetwork: !isOnFuse,
-      networkError: isOnFuse ? null : previous.networkError,
-      depositsEnabled,
-      error: null,
-    }))
-
-    try {
-      const goodDollar = { address: GOODDOLLAR_FUSE_ADDRESS, abi: goodDollarAbi }
-      const [positions, walletBalanceRaw, stakeAllowanceRaw] = await Promise.all([
-        Promise.all(
-          GOVERNANCE_STAKING_RELEASES.map((release) =>
-            readGovernanceStakingPosition(publicClient, release, account),
+      try {
+        const goodDollar = { address: GOODDOLLAR_FUSE_ADDRESS, abi: goodDollarAbi }
+        const [positions, walletBalanceRaw, stakeAllowanceRaw] = await Promise.all([
+          Promise.all(
+            GOVERNANCE_STAKING_RELEASES.map((release) =>
+              readGovernanceStakingPosition(publicClient, release, account),
+            ),
           ),
-        ),
-        publicClient.readContract({ ...goodDollar, functionName: 'balanceOf', args: [account] }),
-        depositsEnabled
-          ? publicClient.readContract({
-              ...goodDollar,
-              functionName: 'allowance',
-              args: [account, GOVERNANCE_STAKING_ADDRESSES[DEPOSIT_RELEASE]],
-            })
-          : 0n,
-      ])
-      if (isStale()) return
+          publicClient.readContract({ ...goodDollar, functionName: 'balanceOf', args: [account] }),
+          depositsEnabled
+            ? publicClient.readContract({
+                ...goodDollar,
+                functionName: 'allowance',
+                args: [account, GOVERNANCE_STAKING_ADDRESSES[DEPOSIT_RELEASE]],
+              })
+            : 0n,
+        ])
+        if (isStale()) return
 
-      const activePositions = positions.filter(isActivePosition)
-      positionsRef.current = activePositions
-      setState((previous) => ({
-        ...previous,
-        status: activePositions.length > 0 ? 'ready' : 'empty',
-        positions: activePositions,
-        walletBalanceRaw,
-        walletBalance: formatTokenAmount(walletBalanceRaw, GOODDOLLAR_DECIMALS),
-        stakeAllowanceRaw,
-      }))
-    } catch {
-      if (isStale()) return
-      positionsRef.current = []
-      setState((previous) => ({
-        ...previous,
-        status: 'error',
-        positions: [],
-        error: POSITIONS_UNAVAILABLE,
-      }))
-    }
-  }, [account, chainId, depositsEnabled, isOnFuse, publicClient])
+        const activePositions = positions.filter(isActivePosition)
+        positionsRef.current = activePositions
+        setState((previous) => ({
+          ...previous,
+          status: activePositions.length > 0 ? 'ready' : 'empty',
+          positions: activePositions,
+          walletBalanceRaw,
+          walletBalance: formatTokenAmount(walletBalanceRaw, GOODDOLLAR_DECIMALS),
+          stakeAllowanceRaw,
+        }))
+      } catch {
+        if (isStale() || options?.keepOnFailure) return
+        positionsRef.current = []
+        setState((previous) => ({
+          ...previous,
+          status: 'error',
+          positions: [],
+          error: POSITIONS_UNAVAILABLE,
+        }))
+      }
+    },
+    [account, chainId, depositsEnabled, isOnFuse, publicClient],
+  )
+  const refreshRef = useRef(refresh)
 
   useEffect(() => {
     mountedRef.current = true
@@ -221,12 +237,41 @@ export function useGovernanceStakingAdapter({
   }, [account])
 
   useEffect(() => {
+    refreshRef.current = refresh
     void refresh()
   }, [refresh])
+
+  const isReady = state.status === 'ready'
+  useEffect(() => {
+    if (!isReady) return
+    const timer = setInterval(() => {
+      if (transactionInFlightRef.current || document.hidden) return
+      void refreshRef.current({ keepOnFailure: true })
+    }, POSITIONS_REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [isReady])
 
   const setTransaction = useCallback((transaction: GovernanceStakingTransaction | null) => {
     if (mountedRef.current) setState((previous) => ({ ...previous, transaction }))
   }, [])
+
+  const failTransaction = useCallback(
+    (
+      transaction: Pick<GovernanceStakingTransaction, 'kind' | 'release' | 'amount'>,
+      hash: Hash | null,
+      error: unknown,
+    ) => {
+      const reason = describeTransactionError(error)
+      setTransaction({ ...transaction, hash, phase: 'error', error: reason })
+      notifyHost(onTransactionError, {
+        kind: transaction.kind,
+        release: transaction.release,
+        address: account,
+        reason,
+      })
+    },
+    [account, onTransactionError, setTransaction],
+  )
 
   const runTransaction = useCallback(
     async (
@@ -253,8 +298,9 @@ export function useGovernanceStakingAdapter({
               onReplaced: ({ reason }) => replacements.push(reason),
             })
           } catch (error: unknown) {
-            if (!isReceiptTimeout(error) || !mountedRef.current) throw error
+            if (!mountedRef.current) throw error
             setTransaction({ ...transaction, hash, phase: 'confirming', isDelayed: true })
+            if (!isReceiptTimeout(error)) await wait(RECEIPT_RETRY_DELAY_MS)
           }
         }
         if (replacements.some((reason) => reason !== 'repriced')) {
@@ -275,28 +321,23 @@ export function useGovernanceStakingAdapter({
         }
         return true
       } catch (error: unknown) {
-        const reason = describeTransactionError(error)
-        setTransaction({ ...transaction, hash, phase: 'error', error: reason })
-        notifyHost(onTransactionError, { kind, release, address: account, reason })
+        failTransaction(transaction, hash, error)
         return false
       }
     },
-    [account, onTransactionError, onTransactionSuccess, publicClient, setTransaction],
+    [account, failTransaction, onTransactionSuccess, publicClient, setTransaction],
   )
 
-  const withTransactionLock = useCallback(
-    async (action: () => Promise<unknown>) => {
-      if (transactionInFlightRef.current) return
-      transactionInFlightRef.current = true
-      try {
-        await action()
-      } finally {
-        transactionInFlightRef.current = false
-        await refresh()
-      }
-    },
-    [refresh],
-  )
+  const withTransactionLock = useCallback(async (action: () => Promise<unknown>) => {
+    if (transactionInFlightRef.current) return
+    transactionInFlightRef.current = true
+    try {
+      await action()
+    } finally {
+      transactionInFlightRef.current = false
+      await refreshRef.current()
+    }
+  }, [])
 
   const withdraw = useCallback(
     async (release: GovernanceStakingRelease, amountRaw: bigint) => {
@@ -321,7 +362,8 @@ export function useGovernanceStakingAdapter({
   const claimRewards = useCallback(
     async (release: GovernanceStakingRelease) => {
       const position = positionsRef.current.find((candidate) => candidate.release === release)
-      if (!walletClient || !isOnFuse || !position || position.pendingRewardsRaw <= 0n) return
+      if (!walletClient || !isOnFuse || !position || position.isDeprecated) return
+      if (position.pendingRewardsRaw <= 0n) return
 
       await withTransactionLock(() =>
         runTransaction('claim', release, null, () =>
@@ -345,15 +387,26 @@ export function useGovernanceStakingAdapter({
       const goodDollar = { address: GOODDOLLAR_FUSE_ADDRESS, abi: goodDollarAbi }
 
       await withTransactionLock(async () => {
-        const [balanceRaw, allowanceRaw] = await Promise.all([
-          publicClient.readContract({ ...goodDollar, functionName: 'balanceOf', args: [account] }),
-          publicClient.readContract({
-            ...goodDollar,
-            functionName: 'allowance',
-            args: [account, stakingAddress],
-          }),
-        ])
-        if (!isAmountWithin(amountRaw, balanceRaw)) return
+        let allowanceRaw: bigint
+        try {
+          const [balanceRaw, currentAllowanceRaw] = await Promise.all([
+            publicClient.readContract({
+              ...goodDollar,
+              functionName: 'balanceOf',
+              args: [account],
+            }),
+            publicClient.readContract({
+              ...goodDollar,
+              functionName: 'allowance',
+              args: [account, stakingAddress],
+            }),
+          ])
+          if (!isAmountWithin(amountRaw, balanceRaw)) throw new InsufficientBalanceError()
+          allowanceRaw = currentAllowanceRaw
+        } catch (error: unknown) {
+          failTransaction({ kind: 'deposit', release: DEPOSIT_RELEASE, amount }, null, error)
+          return
+        }
 
         if (allowanceRaw < amountRaw) {
           const approved = await runTransaction('approve', DEPOSIT_RELEASE, amount, () =>
@@ -379,6 +432,7 @@ export function useGovernanceStakingAdapter({
     [
       account,
       depositsEnabled,
+      failTransaction,
       isOnFuse,
       publicClient,
       runTransaction,
@@ -391,15 +445,18 @@ export function useGovernanceStakingAdapter({
     if (!provider) return
     const wallet = provider as EIP1193Provider
     setState((previous) => ({ ...previous, networkError: null }))
+    const switchChain = () =>
+      wallet.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: FUSE_CHAIN_PARAMETERS.chainId }],
+      })
     try {
       try {
-        await wallet.request({
-          method: 'wallet_switchEthereumChain',
-          params: [{ chainId: FUSE_CHAIN_PARAMETERS.chainId }],
-        })
+        await switchChain()
       } catch (error: unknown) {
         if (!isUnknownChainError(error)) throw error
         await wallet.request({ method: 'wallet_addEthereumChain', params: [FUSE_CHAIN_PARAMETERS] })
+        await switchChain()
       }
     } catch (error: unknown) {
       if (mountedRef.current) {
@@ -412,11 +469,20 @@ export function useGovernanceStakingAdapter({
     if (!transactionInFlightRef.current) setTransaction(null)
   }, [setTransaction])
 
+  const connectWallet = useCallback(async () => {
+    setState((previous) => ({ ...previous, error: null }))
+    try {
+      await connect()
+    } catch (error: unknown) {
+      if (mountedRef.current) {
+        setState((previous) => ({ ...previous, error: describeConnectError(error) }))
+      }
+    }
+  }, [connect])
+
   const actions = useMemo(
     () => ({
-      connect: async () => {
-        await connect()
-      },
+      connect: connectWallet,
       switchToFuse,
       refresh,
       withdraw,
@@ -424,7 +490,7 @@ export function useGovernanceStakingAdapter({
       deposit,
       dismissTransaction,
     }),
-    [claimRewards, connect, deposit, dismissTransaction, refresh, switchToFuse, withdraw],
+    [claimRewards, connectWallet, deposit, dismissTransaction, refresh, switchToFuse, withdraw],
   )
 
   return { state, actions }

@@ -3,9 +3,12 @@ import test from 'node:test'
 
 import { FUSE_DEFAULT_RPC_URLS } from './network.ts'
 import {
+  CONNECT_MESSAGES,
+  InsufficientBalanceError,
   NETWORK_SWITCH_MESSAGES,
   TRANSACTION_ERROR_MESSAGES,
   TransactionReplacedError,
+  describeConnectError,
   describeNetworkSwitchError,
   describeTransactionError,
   explorerTransactionUrl,
@@ -136,5 +139,17 @@ test('explains a wallet that has not authorised the account or network', () => {
   assert.equal(
     describeTransactionError({ cause: { code: 4100 } }),
     TRANSACTION_ERROR_MESSAGES.unauthorized,
+  )
+})
+
+test('explains a failed wallet connection without raw wallet text', () => {
+  assert.equal(describeConnectError({ code: 4001 }), CONNECT_MESSAGES.rejected)
+  assert.equal(describeConnectError(new Error('boom')), CONNECT_MESSAGES.failed)
+})
+
+test('explains a stake that the wallet balance no longer covers', () => {
+  assert.equal(
+    describeTransactionError(new InsufficientBalanceError()),
+    TRANSACTION_ERROR_MESSAGES.insufficientBalance,
   )
 })

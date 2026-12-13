@@ -116,6 +116,9 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
               title="See your stake and rewards"
               body="Connect your wallet to see the G$ you staked on Fuse and the GOOD it has earned."
             />
+            {state.error && (
+              <Alert type="error" title="Wallet not connected" message={state.error} />
+            )}
             <Button fullWidth onPress={() => void actions.connect()}>
               <ButtonText>Connect wallet</ButtonText>
             </Button>

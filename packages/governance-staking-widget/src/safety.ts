@@ -13,6 +13,7 @@ export const TRANSACTION_ERROR_MESSAGES = {
     'Your wallet has not allowed this site to use this account on Fuse. Reconnect your wallet with Fuse allowed, then try again.',
   wrongChain: 'Switch your wallet to Fuse and try again.',
   insufficientGas: 'Your wallet does not have enough FUSE to pay the network fee.',
+  insufficientBalance: 'Your wallet no longer holds enough G$ for this amount.',
   reverted: 'The transaction was reverted on Fuse.',
   replaced: 'The transaction was cancelled or replaced in your wallet.',
   timeout: 'Fuse has not confirmed the transaction yet. Check the explorer before trying again.',
@@ -25,6 +26,11 @@ export const NETWORK_SWITCH_MESSAGES = {
     'Your wallet could not switch to Fuse. Add the Fuse network in your wallet and try again.',
 } as const
 
+export const CONNECT_MESSAGES = {
+  rejected: 'You declined the connection in your wallet.',
+  failed: 'No wallet could be reached. Open or install a wallet and try again.',
+} as const
+
 export type TransactionErrorMessage =
   (typeof TRANSACTION_ERROR_MESSAGES)[keyof typeof TRANSACTION_ERROR_MESSAGES]
 
@@ -35,6 +41,7 @@ const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
   UnauthorizedProviderError: TRANSACTION_ERROR_MESSAGES.unauthorized,
   ChainMismatchError: TRANSACTION_ERROR_MESSAGES.wrongChain,
   InsufficientFundsError: TRANSACTION_ERROR_MESSAGES.insufficientGas,
+  InsufficientBalanceError: TRANSACTION_ERROR_MESSAGES.insufficientBalance,
   ContractFunctionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
   TransactionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
   TransactionReplacedError: TRANSACTION_ERROR_MESSAGES.replaced,
@@ -43,6 +50,10 @@ const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
 
 export class TransactionRevertedError extends Error {
   override name = 'TransactionRevertedError'
+}
+
+export class InsufficientBalanceError extends Error {
+  override name = 'InsufficientBalanceError'
 }
 
 export class TransactionReplacedError extends Error {
@@ -99,6 +110,12 @@ export function describeNetworkSwitchError(error: unknown): string {
   return hasErrorCode(error, EIP1193_USER_REJECTED)
     ? NETWORK_SWITCH_MESSAGES.rejected
     : NETWORK_SWITCH_MESSAGES.failed
+}
+
+export function describeConnectError(error: unknown): string {
+  return hasErrorCode(error, EIP1193_USER_REJECTED)
+    ? CONNECT_MESSAGES.rejected
+    : CONNECT_MESSAGES.failed
 }
 
 export function resolveRpcUrls(rpcUrl: string | undefined): readonly string[] {

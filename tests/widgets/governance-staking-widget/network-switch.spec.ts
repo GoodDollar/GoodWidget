@@ -5,11 +5,12 @@ const STAKER = '0x6458941ddd4eab65716296935090ae62b9796c30'
 
 interface WalletOptions {
   rejectAddChain: boolean
+  switchesOnAdd?: boolean
 }
 
 async function installWalletWithoutFuse(page: Page, options: WalletOptions): Promise<void> {
   await page.addInitScript(
-    ({ account, rejectAddChain }) => {
+    ({ account, rejectAddChain, switchesOnAdd }) => {
       const listeners: Record<string, Array<(value: unknown) => void>> = {}
       let chainId = '0x1'
       let knowsFuse = false
@@ -39,6 +40,7 @@ async function installWalletWithoutFuse(page: Page, options: WalletOptions): Pro
             if (method === 'wallet_addEthereumChain') {
               if (rejectAddChain) throw { code: 4001, message: 'User rejected the request.' }
               knowsFuse = true
+              if (!switchesOnAdd) return null
               chainId = '0x7a'
               emit('chainChanged', chainId)
               return null
@@ -48,7 +50,11 @@ async function installWalletWithoutFuse(page: Page, options: WalletOptions): Pro
         },
       })
     },
-    { account: STAKER, rejectAddChain: options.rejectAddChain },
+    {
+      account: STAKER,
+      rejectAddChain: options.rejectAddChain,
+      switchesOnAdd: options.switchesOnAdd ?? true,
+    },
   )
   await page.goto('/iframe.html?id=widgets-governancestakingwidget-showcase--injected-wallet')
 }
@@ -76,6 +82,12 @@ test('adds Fuse to a wallet that does not know it, then switches', async ({ page
       blockExplorerUrls: ['https://explorer.fuse.io'],
     },
   ])
+})
+
+test('switches to Fuse when the wallet adds it without switching', async ({ page }) => {
+  await installWalletWithoutFuse(page, { rejectAddChain: false, switchesOnAdd: false })
+  await page.getByRole('button', { name: 'Switch to Fuse' }).click()
+  await expect(page.getByText('Your wallet is on another network')).toHaveCount(0)
 })
 
 test('explains a declined request to add Fuse', async ({ page }) => {
