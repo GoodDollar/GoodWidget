@@ -162,3 +162,13 @@ test('mobile layout fits a 390px viewport', async ({ page }) => {
   expect(overflows).toBe(false)
   await capture(page, 'gsw-17-mobile')
 })
+
+test('docs page renders the guide and its live examples', async ({ page }) => {
+  await page.goto(
+    '/iframe.html?viewMode=docs&id=widgets-governancestakingwidget-showcase--governancestakingwidget',
+  )
+  await expect(page.getByRole('heading', { name: 'GovernanceStakingWidget' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'How to mount it' })).toBeVisible()
+  await expect(page.getByText('Retired contract is withdraw-only')).toBeVisible()
+  await capture(page, 'gsw-18-docs-page')
+})
