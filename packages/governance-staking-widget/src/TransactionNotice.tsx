@@ -29,7 +29,7 @@ interface TransactionNoticeProps {
 }
 
 export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeProps) {
-  const { kind, amount, phase, hash, error } = transaction
+  const { kind, amount, phase, hash, error, isDelayed } = transaction
   const subject = SUBJECTS[kind](amount)
   const explorerUrl = explorerTransactionUrl(hash)
   const isSettled = phase === 'success' || phase === 'error'
@@ -40,7 +40,15 @@ export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeP
         <Alert type="info" title={subject} message="Confirm the request in your wallet." />
       )}
       {phase === 'confirming' && (
-        <Alert type="info" title={subject} message="Waiting for Fuse to confirm the transaction." />
+        <Alert
+          type={isDelayed ? 'warning' : 'info'}
+          title={subject}
+          message={
+            isDelayed
+              ? 'Fuse is taking longer than usual. Actions stay locked until this transaction confirms.'
+              : 'Waiting for Fuse to confirm the transaction.'
+          }
+        />
       )}
       {phase === 'success' && (
         <Alert type="success" title={`${subject}: done`} message={SUCCESS_MESSAGES[kind](amount)} />

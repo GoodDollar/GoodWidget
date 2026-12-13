@@ -18,6 +18,8 @@ export const TRANSACTION_ERROR_MESSAGES = {
 export type TransactionErrorMessage =
   (typeof TRANSACTION_ERROR_MESSAGES)[keyof typeof TRANSACTION_ERROR_MESSAGES]
 
+const RECEIPT_TIMEOUT_ERROR = 'WaitForTransactionReceiptTimeoutError'
+
 const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
   UserRejectedRequestError: TRANSACTION_ERROR_MESSAGES.rejected,
   ChainMismatchError: TRANSACTION_ERROR_MESSAGES.wrongChain,
@@ -25,7 +27,7 @@ const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
   ContractFunctionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
   TransactionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
   TransactionReplacedError: TRANSACTION_ERROR_MESSAGES.replaced,
-  WaitForTransactionReceiptTimeoutError: TRANSACTION_ERROR_MESSAGES.timeout,
+  [RECEIPT_TIMEOUT_ERROR]: TRANSACTION_ERROR_MESSAGES.timeout,
 }
 
 export class TransactionRevertedError extends Error {
@@ -34,6 +36,10 @@ export class TransactionRevertedError extends Error {
 
 export class TransactionReplacedError extends Error {
   override name = 'TransactionReplacedError'
+}
+
+export function isReceiptTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === RECEIPT_TIMEOUT_ERROR
 }
 
 export function describeTransactionError(error: unknown): TransactionErrorMessage {

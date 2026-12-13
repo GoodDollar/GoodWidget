@@ -123,6 +123,19 @@ export const Confirming: Story = {
   args: { state: { transaction: { ...WITHDRAWAL, phase: 'confirming', hash: TRANSACTION_HASH } } },
 }
 
+export const ConfirmingDelayed: Story = {
+  args: {
+    state: {
+      transaction: {
+        ...WITHDRAWAL,
+        phase: 'confirming',
+        hash: TRANSACTION_HASH,
+        isDelayed: true,
+      },
+    },
+  },
+}
+
 export const WithdrawSuccess: Story = {
   args: { state: { transaction: { ...WITHDRAWAL, phase: 'success', hash: TRANSACTION_HASH } } },
 }

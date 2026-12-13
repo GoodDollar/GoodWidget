@@ -11,6 +11,7 @@ import {
   type Hash,
   type PublicClient,
   type ReplacementReason,
+  type TransactionReceipt,
 } from 'viem'
 import {
   FUSE_CHAIN,
@@ -29,6 +30,7 @@ import {
   TransactionReplacedError,
   TransactionRevertedError,
   describeTransactionError,
+  isReceiptTimeout,
   notifyHost,
   resolveRpcUrls,
 } from './safety.ts'
@@ -238,11 +240,19 @@ export function useGovernanceStakingAdapter({
         hash = await send()
         setTransaction({ ...transaction, hash, phase: 'confirming' })
 
-        const receipt = await publicClient.waitForTransactionReceipt({
-          hash,
-          timeout: RECEIPT_TIMEOUT_MS,
-          onReplaced: ({ reason }) => replacements.push(reason),
-        })
+        let receipt: TransactionReceipt | null = null
+        while (!receipt) {
+          try {
+            receipt = await publicClient.waitForTransactionReceipt({
+              hash,
+              timeout: RECEIPT_TIMEOUT_MS,
+              onReplaced: ({ reason }) => replacements.push(reason),
+            })
+          } catch (error: unknown) {
+            if (!isReceiptTimeout(error) || !mountedRef.current) throw error
+            setTransaction({ ...transaction, hash, phase: 'confirming', isDelayed: true })
+          }
+        }
         if (replacements.some((reason) => reason !== 'repriced')) {
           throw new TransactionReplacedError()
         }

@@ -30,6 +30,7 @@ export interface GovernanceStakingTransaction {
   amount: string | null
   hash: string | null
   error: string | null
+  isDelayed?: boolean
 }
 
 export interface GovernanceStakingWidgetState {

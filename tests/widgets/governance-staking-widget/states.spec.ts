@@ -107,6 +107,13 @@ test('actions are locked while a transaction is in flight', async ({ page }) => 
   await expect(page.getByText('Waiting for Fuse to confirm the transaction.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Claim GOOD' })).toBeDisabled()
   await capture(page, 'gsw-11-confirming')
+
+  await openStory(page, 'confirming-delayed')
+  await expect(page.getByText('Fuse is taking longer than usual.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Withdraw G$' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Dismiss' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'View transaction on Fuse Explorer' })).toBeVisible()
+  await capture(page, 'gsw-19-confirming-delayed')
 })
 
 test('successful withdrawal links to the explorer', async ({ page }) => {

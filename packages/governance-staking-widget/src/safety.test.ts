@@ -7,6 +7,7 @@ import {
   TransactionReplacedError,
   describeTransactionError,
   explorerTransactionUrl,
+  isReceiptTimeout,
   notifyHost,
   resolveRpcUrls,
 } from './safety.ts'
@@ -97,4 +98,13 @@ test('reports a transaction cancelled or replaced in the wallet', () => {
     describeTransactionError(new TransactionReplacedError()),
     TRANSACTION_ERROR_MESSAGES.replaced,
   )
+})
+
+test('recognises only a receipt timeout as a reason to keep waiting', () => {
+  const timeout = new Error('timed out')
+  timeout.name = 'WaitForTransactionReceiptTimeoutError'
+  assert.equal(isReceiptTimeout(timeout), true)
+  assert.equal(isReceiptTimeout(new Error('timed out')), false)
+  assert.equal(isReceiptTimeout({ name: 'WaitForTransactionReceiptTimeoutError' }), false)
+  assert.equal(isReceiptTimeout(null), false)
 })
