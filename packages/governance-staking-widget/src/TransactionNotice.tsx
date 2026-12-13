@@ -51,7 +51,7 @@ export function TransactionNotice({ transaction, onDismiss }: TransactionNoticeP
       {explorerUrl && <Anchor href={explorerUrl}>View transaction on Fuse Explorer</Anchor>}
       {isSettled && (
         <Button variant="text" onPress={onDismiss}>
-          <ButtonText>Dismiss</ButtonText>
+          <ButtonText color="$primary">Dismiss</ButtonText>
         </Button>
       )}
     </YStack>

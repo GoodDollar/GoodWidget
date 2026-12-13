@@ -30,7 +30,7 @@ export function PositionCard({
   const hasRewards = position.pendingRewardsRaw > 0n
 
   return (
-    <Card data-testid={`gsw-position-${position.release}`}>
+    <Card width="100%" data-testid={`gsw-position-${position.release}`}>
       <YStack gap="$4">
         <YStack gap="$1">
           <Text variant="label">
@@ -79,12 +79,12 @@ export function PositionCard({
         ) : (
           <XStack gap="$3">
             <Button
-              variant="outline"
+              variant="secondary"
               flex={1}
               disabled={actionsDisabled || !hasStake}
               onPress={() => setIsWithdrawing(true)}
             >
-              <ButtonText>Withdraw G$</ButtonText>
+              <ButtonText color="$primary">Withdraw G$</ButtonText>
             </Button>
             {!position.isDeprecated && (
               <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>

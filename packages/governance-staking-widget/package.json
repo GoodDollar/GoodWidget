@@ -34,7 +34,8 @@
     "dev": "tsup --watch",
     "lint": "eslint src/",
     "clean": "rm -rf dist .turbo",
-    "test": "node --test --experimental-strip-types src/*.test.ts"
+    "test": "node --test --experimental-strip-types src/*.test.ts",
+    "verify:fork": "node --experimental-strip-types scripts/verify-fork.ts"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
@@ -56,6 +57,7 @@
   },
   "files": [
     "dist",
-    "integration-manifest.json"
+    "integration-manifest.json",
+    "README.md"
   ]
 }

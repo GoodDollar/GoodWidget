@@ -65,9 +65,9 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
   const canDeposit = state.depositsEnabled && (state.status === 'ready' || state.status === 'empty')
 
   return (
-    <YStack gap="$4" padding="$4" data-testid={`gsw-${state.status}`}>
+    <YStack width="100%" gap="$4" padding="$4" data-testid={`gsw-${state.status}`}>
       {state.status === 'disconnected' && (
-        <Card>
+        <Card width="100%">
           <YStack gap="$4">
             <Message
               title="GOOD governance staking"
@@ -81,7 +81,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       )}
 
       {state.status === 'loading' && (
-        <Card>
+        <Card width="100%">
           <XStack gap="$3" alignItems="center">
             <Spinner size="sm" />
             <Text secondary>Loading your staking positions</Text>
@@ -92,8 +92,8 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       {state.status === 'error' && (
         <YStack gap="$3">
           <Alert type="error" title="Positions unavailable" message={state.error ?? ''} />
-          <Button variant="outline" fullWidth onPress={() => void actions.refresh()}>
-            <ButtonText>Try again</ButtonText>
+          <Button variant="secondary" fullWidth onPress={() => void actions.refresh()}>
+            <ButtonText color="$primary">Try again</ButtonText>
           </Button>
         </YStack>
       )}
@@ -116,7 +116,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       )}
 
       {state.status === 'empty' && (
-        <Card>
+        <Card width="100%">
           <Message
             title="No governance stake in this wallet"
             body="This wallet has no G$ staked for GOOD on Fuse and no GOOD left to claim."
@@ -135,7 +135,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       ))}
 
       {canDeposit && (
-        <Card data-testid="gsw-deposit">
+        <Card width="100%" data-testid="gsw-deposit">
           <YStack gap="$3">
             <Message
               title="Stake more G$"
@@ -154,12 +154,12 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
               />
             ) : (
               <Button
-                variant="outline"
+                variant="secondary"
                 fullWidth
                 disabled={actionsDisabled || state.walletBalanceRaw <= 0n}
                 onPress={() => setIsDepositing(true)}
               >
-                <ButtonText>Stake G$</ButtonText>
+                <ButtonText color="$primary">Stake G$</ButtonText>
               </Button>
             )}
           </YStack>

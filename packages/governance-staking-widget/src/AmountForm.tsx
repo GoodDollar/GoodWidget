@@ -58,8 +58,8 @@ export function AmountForm({
         </Text>
       )}
       <XStack gap="$3">
-        <Button variant="outline" flex={1} onPress={onCancel}>
-          <ButtonText>Cancel</ButtonText>
+        <Button variant="secondary" flex={1} onPress={onCancel}>
+          <ButtonText color="$primary">Cancel</ButtonText>
         </Button>
         <Button flex={1} disabled={disabled || validationError !== null} onPress={submit}>
           <ButtonText>{submitLabel}</ButtonText>
