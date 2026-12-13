@@ -20,6 +20,7 @@ import {
 import { version } from '../package.json'
 import { AmountForm } from './AmountForm.tsx'
 import { PositionCard } from './PositionCard.tsx'
+import { SecondaryButton } from './SecondaryButton.tsx'
 import { TransactionNotice } from './TransactionNotice.tsx'
 import { useGovernanceStakingAdapter } from './adapter.ts'
 import { FUSE_CHAIN_ID } from './network.ts'
@@ -110,9 +111,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
       {state.status === 'error' && (
         <YStack gap="$3">
           <Alert type="error" title="Positions unavailable" message={state.error ?? ''} />
-          <Button variant="secondary" fullWidth onPress={() => void actions.refresh()}>
-            <ButtonText color="$primary">Try again</ButtonText>
-          </Button>
+          <SecondaryButton label="Try again" fullWidth onPress={() => void actions.refresh()} />
         </YStack>
       )}
 
@@ -156,7 +155,7 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
         <Card width="100%" data-testid="gsw-deposit">
           <YStack gap="$3">
             <Message
-              title="Stake more G$"
+              title={state.positions.length > 0 ? 'Stake more G$' : 'Stake G$'}
               body="Staked G$ earns GOOD every block. You can withdraw it at any time."
             />
             {isDepositing ? (
@@ -172,14 +171,12 @@ function GovernanceStakingInner(props: GovernanceStakingInnerProps) {
                 }}
               />
             ) : (
-              <Button
-                variant="secondary"
+              <SecondaryButton
+                label="Stake G$"
                 fullWidth
                 disabled={actionsDisabled || state.walletBalanceRaw <= 0n}
                 onPress={() => setIsDepositing(true)}
-              >
-                <ButtonText color="$primary">Stake G$</ButtonText>
-              </Button>
+              />
             )}
           </YStack>
         </Card>

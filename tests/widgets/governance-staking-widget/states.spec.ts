@@ -166,6 +166,22 @@ test('deposit form appears only when deposits are enabled', async ({ page }) => 
   await capture(page, 'gsw-16-deposits-enabled')
 })
 
+test('outlined buttons keep a readable label on hover', async ({ page }) => {
+  await openStory(page, 'deposits-enabled')
+  const button = page.getByTestId('gsw-deposit').getByRole('button', { name: 'Stake G$' })
+  await button.hover()
+  const colors = await button.evaluate((element) => {
+    const label = element.querySelector('span') ?? element
+    return {
+      fill: getComputedStyle(element).backgroundColor,
+      text: getComputedStyle(label).color,
+    }
+  })
+  expect(colors.fill).not.toBe(colors.text)
+  expect(colors.fill).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+  await capture(page, 'gsw-22-outlined-button-hover')
+})
+
 test('mobile layout fits a 390px viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openStory(page, 'current-and-retired')

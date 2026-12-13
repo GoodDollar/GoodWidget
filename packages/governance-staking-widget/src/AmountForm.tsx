@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Button, ButtonText, Input, Text, XStack, YStack } from '@goodwidget/ui'
+import { SecondaryButton } from './SecondaryButton.tsx'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
 import {
   formatTokenAmount,
@@ -68,9 +69,7 @@ export function AmountForm({
         </Button>
       </XStack>
       <XStack gap="$3">
-        <Button variant="secondary" flex={1} onPress={onCancel}>
-          <ButtonText color="$primary">Cancel</ButtonText>
-        </Button>
+        <SecondaryButton label="Cancel" flex={1} onPress={onCancel} />
         <Button flex={1} disabled={disabled || validationError !== null} onPress={submit}>
           <ButtonText>{submitLabel}</ButtonText>
         </Button>

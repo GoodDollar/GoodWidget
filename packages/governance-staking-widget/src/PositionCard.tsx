@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Button, ButtonText, Card, Text, TokenAmount, XStack, YStack } from '@goodwidget/ui'
 import { AmountForm } from './AmountForm.tsx'
+import { SecondaryButton } from './SecondaryButton.tsx'
 import { GOODDOLLAR_DECIMALS } from './contracts.ts'
 import { groupThousands } from './format.ts'
 import type { GovernanceStakingPosition } from './widgetRuntimeContract.ts'
@@ -74,14 +75,12 @@ export function PositionCard({
           />
         ) : (
           <XStack gap="$3">
-            <Button
-              variant="secondary"
+            <SecondaryButton
+              label="Withdraw G$"
               flex={1}
               disabled={actionsDisabled || !hasStake}
               onPress={() => setIsWithdrawing(true)}
-            >
-              <ButtonText color="$primary">Withdraw G$</ButtonText>
-            </Button>
+            />
             {!position.isDeprecated && (
               <Button flex={1} disabled={actionsDisabled || !hasRewards} onPress={onClaim}>
                 <ButtonText>Claim GOOD</ButtonText>
