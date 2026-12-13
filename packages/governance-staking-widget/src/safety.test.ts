@@ -126,3 +126,15 @@ test('explains a failed network switch without raw wallet text', () => {
   assert.equal(describeNetworkSwitchError({ code: 4902 }), NETWORK_SWITCH_MESSAGES.failed)
   assert.equal(describeNetworkSwitchError(new Error('boom')), NETWORK_SWITCH_MESSAGES.failed)
 })
+
+test('explains a wallet that has not authorised the account or network', () => {
+  assert.equal(describeTransactionError({ code: 4100 }), TRANSACTION_ERROR_MESSAGES.unauthorized)
+  assert.equal(
+    describeTransactionError({ name: 'UnauthorizedProviderError' }),
+    TRANSACTION_ERROR_MESSAGES.unauthorized,
+  )
+  assert.equal(
+    describeTransactionError({ cause: { code: 4100 } }),
+    TRANSACTION_ERROR_MESSAGES.unauthorized,
+  )
+})

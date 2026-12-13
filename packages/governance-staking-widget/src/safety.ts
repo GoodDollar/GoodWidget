@@ -1,6 +1,7 @@
 import { FUSE_DEFAULT_RPC_URLS, FUSE_EXPLORER_URL } from './network.ts'
 
 const EIP1193_USER_REJECTED = 4001
+const EIP1193_UNAUTHORIZED = 4100
 const EIP1193_UNKNOWN_CHAIN = 4902
 const MAX_ERROR_CAUSE_DEPTH = 5
 const TRANSACTION_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/
@@ -8,6 +9,8 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export const TRANSACTION_ERROR_MESSAGES = {
   rejected: 'You rejected the request in your wallet.',
+  unauthorized:
+    'Your wallet has not allowed this site to use this account on Fuse. Reconnect your wallet with Fuse allowed, then try again.',
   wrongChain: 'Switch your wallet to Fuse and try again.',
   insufficientGas: 'Your wallet does not have enough FUSE to pay the network fee.',
   reverted: 'The transaction was reverted on Fuse.',
@@ -29,6 +32,7 @@ const RECEIPT_TIMEOUT_ERROR = 'WaitForTransactionReceiptTimeoutError'
 
 const ERROR_NAME_MESSAGES: Record<string, TransactionErrorMessage> = {
   UserRejectedRequestError: TRANSACTION_ERROR_MESSAGES.rejected,
+  UnauthorizedProviderError: TRANSACTION_ERROR_MESSAGES.unauthorized,
   ChainMismatchError: TRANSACTION_ERROR_MESSAGES.wrongChain,
   InsufficientFundsError: TRANSACTION_ERROR_MESSAGES.insufficientGas,
   ContractFunctionRevertedError: TRANSACTION_ERROR_MESSAGES.reverted,
@@ -55,6 +59,7 @@ export function describeTransactionError(error: unknown): TransactionErrorMessag
     if (!current || typeof current !== 'object') break
     const { code, name, cause } = current as { code?: unknown; name?: unknown; cause?: unknown }
     if (code === EIP1193_USER_REJECTED) return TRANSACTION_ERROR_MESSAGES.rejected
+    if (code === EIP1193_UNAUTHORIZED) return TRANSACTION_ERROR_MESSAGES.unauthorized
     if (typeof name === 'string' && Object.hasOwn(ERROR_NAME_MESSAGES, name)) {
       return ERROR_NAME_MESSAGES[name]
     }
