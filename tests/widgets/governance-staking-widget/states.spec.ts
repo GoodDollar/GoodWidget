@@ -218,7 +218,7 @@ test('docs page renders the guide and its live examples', async ({ page }) => {
   )
   await expect(page.getByRole('heading', { name: 'GovernanceStakingWidget' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'How to mount it' })).toBeVisible()
-  await expect(page.getByText('Retired contract is withdraw-only')).toBeVisible()
+  await expect(page.getByText('Retired contract: claim unavailable')).toBeVisible()
   await expect(
     page.frameLocator('iframe').first().getByText('No injected wallet found'),
   ).toBeVisible()
