@@ -1,4 +1,4 @@
-import { Separator as TamaguiSeparator } from 'tamagui'
+import { isWeb, Separator as TamaguiSeparator } from 'tamagui'
 import { createComponent } from '../createComponent'
 
 /**
@@ -19,7 +19,7 @@ export const Separator = createComponent(TamaguiSeparator as any, {
   backgroundColor: '$borderColor',
   borderWidth: 0,
   borderColor: 'transparent',
-  maxHeight: 'none',
+  maxHeight: isWeb ? 'none' : 'auto',
 
   variants: {
     size: {
@@ -38,8 +38,8 @@ export const Separator = createComponent(TamaguiSeparator as any, {
     vertical: {
       true: {
         height: '100%',
-        minHeight: 'unset',
-        maxHeight: 'none',
+        minHeight: 0,
+        maxHeight: isWeb ? 'none' : 'auto',
         width: 1,
       },
     },
