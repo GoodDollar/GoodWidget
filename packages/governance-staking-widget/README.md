@@ -44,3 +44,11 @@ Contract addresses are fixed in the package and cannot be changed by the host.
 anvil --fork-url https://rpc.fuse.io --port 8546 --auto-impersonate
 pnpm --filter @goodwidget/governance-staking-widget verify:fork
 ```
+
+With the fork running, the `Widgets / GovernanceStakingWidget / Showcase / Local Fork` story drives the widget in a browser as a real staker, with no wallet extension. To run that flow as a test:
+
+```sh
+GSW_FORK=1 pnpm exec playwright test tests/widgets/governance-staking-widget/fork.spec.ts
+```
+
+The run spends the stakers' positions, so restart the fork before repeating it.
