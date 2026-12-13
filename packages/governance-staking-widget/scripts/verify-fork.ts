@@ -191,10 +191,13 @@ async function verifyDeposit() {
 
 const forkBlock = await publicClient.getBlockNumber()
 const untouched = await testClient.snapshot()
-await verifyRelease('v2')
-await verifyRelease('v1')
-await verifyDeposit()
-await testClient.revert({ id: untouched })
+try {
+  await verifyRelease('v2')
+  await verifyRelease('v1')
+  await verifyDeposit()
+} finally {
+  await testClient.revert({ id: untouched })
+}
 
 console.log(`Fuse fork at block ${forkBlock} (${FORK_URL}), reset to its starting state`)
 console.table(results)
