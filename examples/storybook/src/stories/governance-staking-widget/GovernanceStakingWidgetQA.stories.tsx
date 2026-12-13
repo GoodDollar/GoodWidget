@@ -64,7 +64,7 @@ interface FixtureArgs {
 
 function Fixture({ defaultTheme, state }: FixtureArgs) {
   return (
-    <div style={{ width: 420, maxWidth: '100%' }}>
+    <div style={{ width: 'min(420px, calc(100vw - 32px))' }}>
       <GovernanceStakingWidget
         defaultTheme={defaultTheme}
         adapterFactory={() => ({
@@ -88,7 +88,7 @@ const meta: Meta<FixtureArgs> = {
   title: 'QA/GovernanceStakingWidget/Runtime Fixtures',
   component: Fixture,
   tags: ['autodocs', 'qa'],
-  parameters: { layout: 'padded' },
+  parameters: { layout: 'centered' },
   argTypes: {
     defaultTheme: { control: 'radio', options: ['dark', 'light'] },
     state: { control: false },

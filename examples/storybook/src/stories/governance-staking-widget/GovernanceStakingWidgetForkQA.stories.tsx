@@ -33,7 +33,7 @@ function SimulatedStakerFixture({
   )
 
   return (
-    <div style={{ width: 420, maxWidth: '100%' }}>
+    <div style={{ width: 'min(420px, calc(100vw - 32px))' }}>
       <GovernanceStakingWidget
         provider={provider}
         defaultTheme={defaultTheme}
@@ -48,7 +48,7 @@ const meta: Meta<SimulatedStakerArgs> = {
   title: 'QA/GovernanceStakingWidget/Fuse Fork',
   component: SimulatedStakerFixture,
   tags: ['qa', 'manual'],
-  parameters: { layout: 'padded' },
+  parameters: { layout: 'centered' },
   argTypes: {
     defaultTheme: { control: 'radio', options: ['dark', 'light'] },
     depositsEnabled: { control: 'boolean' },

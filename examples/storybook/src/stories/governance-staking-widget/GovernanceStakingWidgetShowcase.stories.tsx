@@ -15,7 +15,10 @@ function InjectedWalletShowcase({ defaultTheme, depositsEnabled }: ShowcaseArgs)
 
   if (!isInjectedProviderUsable(provider)) {
     return (
-      <div data-testid="GovernanceStakingWidget-no-wallet" style={{ width: 420, maxWidth: '100%' }}>
+      <div
+        data-testid="GovernanceStakingWidget-no-wallet"
+        style={{ width: 'min(420px, calc(100vw - 32px))' }}
+      >
         <strong>No injected wallet found</strong>
         <p>Enable an EIP-1193 wallet in this browser, then refresh Storybook.</p>
       </div>
@@ -23,7 +26,7 @@ function InjectedWalletShowcase({ defaultTheme, depositsEnabled }: ShowcaseArgs)
   }
 
   return (
-    <div style={{ width: 420, maxWidth: '100%' }}>
+    <div style={{ width: 'min(420px, calc(100vw - 32px))' }}>
       <GovernanceStakingWidget
         provider={provider}
         defaultTheme={defaultTheme}
@@ -38,7 +41,7 @@ const meta: Meta<ShowcaseArgs> = {
   title: 'Widgets/GovernanceStakingWidget/Showcase',
   component: InjectedWalletShowcase,
   tags: ['integrator', 'manual', 'showcase'],
-  parameters: { layout: 'padded' },
+  parameters: { layout: 'centered' },
   argTypes: {
     defaultTheme: { control: 'radio', options: ['dark', 'light'] },
     depositsEnabled: { control: 'boolean' },

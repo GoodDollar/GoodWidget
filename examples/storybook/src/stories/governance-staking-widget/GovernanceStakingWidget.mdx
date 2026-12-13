@@ -14,7 +14,7 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
     title="Try it with your wallet"
     description="Connects to the wallet in this browser and reads live positions from Fuse. Use the Controls panel to switch theme or turn deposits on."
   >
-    <Canvas of={ShowcaseStories.InjectedWallet} />
+    <Canvas of={ShowcaseStories.InjectedWallet} layout="padded" />
   </DocsSection>
 
   <DocsSection
@@ -81,7 +81,7 @@ export function StakingPanel({ provider }: { provider?: unknown }) {
   title="Two contracts, different actions"
   description="A wallet can hold a position in the current staking contract, the retired one, or both."
 >
-  <Canvas of={QAStories.CurrentAndRetired} />
+  <Canvas of={QAStories.CurrentAndRetired} layout="padded" />
   <DocsCallout title="Retired contract is withdraw-only" tone="info">
     The retired contract pays its rewards in a superseded GOOD token, so the widget shows the staked
     G$ and lets people withdraw it, without a rewards figure or a claim button.
