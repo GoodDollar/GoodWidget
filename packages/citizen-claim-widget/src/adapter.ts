@@ -66,6 +66,15 @@ const CHAIN_CONFIGS: Record<number, Chain> = {
 const SUPPORTED_CHAINS = citizenSdkCapabilities.chains
 const AVAILABLE_ENVIRONMENTS = citizenSdkCapabilities.environments
 
+type MaybePromise<T> = T | Promise<T>
+
+function thenMaybePromise<T, U>(
+  value: MaybePromise<T>,
+  fn: (resolved: T) => U,
+): MaybePromise<U> {
+  return value instanceof Promise ? value.then(fn) : fn(value)
+}
+
 function getRpcCacheStorage(): ViemFallbackStorage {
   try {
     if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
@@ -316,7 +325,7 @@ export function useCitizenClaimAdapter(
   // clients for entitlement/stat reads as well as claim execution so the
   // widget does not silently switch back to its fallback RPCs.
   const getPublicClientForChain = useCallback(
-    async (targetChainId: number): Promise<PublicClient | null> => {
+    (targetChainId: number): MaybePromise<PublicClient | null> => {
       if (isCustodialExecution) {
         const configuredClients = claimExecution?.clientsByChain[targetChainId]
         return (
@@ -420,7 +429,9 @@ export function useCitizenClaimAdapter(
   // entitlement to read and never send a transaction through it.
   // ---------------------------------------------------------------------------
   const createReadOnlyClientsForChain = useCallback(
-    async (targetChainId: number) => {
+    (
+      targetChainId: number,
+    ): MaybePromise<Awaited<ReturnType<typeof resolveClientsForChain>> | null> => {
       if (!address) return null
 
       if (isCustodialExecution) {
@@ -432,7 +443,7 @@ export function useCitizenClaimAdapter(
       const rpcUrl = chain?.rpcUrls.default.http[0]
       if (!chain || !rpcUrl) return null
 
-      const [publicClient, walletClient] = await Promise.all([
+      return Promise.all([
         fallbackRpcClient.createPublicClient({
           chain,
           fallbackRpcs: [rpcUrl],
@@ -442,15 +453,14 @@ export function useCitizenClaimAdapter(
           chain,
           fallbackRpcs: [rpcUrl],
         }),
-      ])
-      return { publicClient, walletClient }
+      ]).then(([publicClient, walletClient]) => ({ publicClient, walletClient }))
     },
     [address, claimExecution, fallbackRpcClient, isCustodialExecution, normalizeClientBundle],
   )
 
   const createReadOnlySdkForChain = useCallback(
-    async (targetChainId: number) =>
-      createSdkInstances(await createReadOnlyClientsForChain(targetChainId)),
+    (targetChainId: number) =>
+      thenMaybePromise(createReadOnlyClientsForChain(targetChainId), createSdkInstances),
     [createReadOnlyClientsForChain, createSdkInstances],
   )
 
@@ -471,7 +481,8 @@ export function useCitizenClaimAdapter(
       await Promise.all(
         SUPPORTED_CHAINS.map(async (supportedChainId) => {
           try {
-            const sdk = await createReadOnlySdkForChain(supportedChainId)
+            const sdkOrPromise = createReadOnlySdkForChain(supportedChainId)
+            const sdk = sdkOrPromise instanceof Promise ? await sdkOrPromise : sdkOrPromise
             if (!sdk) return
             const result = await sdk.claimSDK.checkEntitlement()
             if (result.amount <= 0n) return
@@ -491,7 +502,11 @@ export function useCitizenClaimAdapter(
       await Promise.all(
         SUPPORTED_CHAINS.map(async (supportedChainId) => {
           try {
-            const publicClient = await getPublicClientForChain(supportedChainId)
+            const publicClientOrPromise = getPublicClientForChain(supportedChainId)
+            const publicClient =
+              publicClientOrPromise instanceof Promise
+                ? await publicClientOrPromise
+                : publicClientOrPromise
             if (!publicClient) return
             const entitlement = await checkGenericEntitlement({
               publicClient,
@@ -524,7 +539,11 @@ export function useCitizenClaimAdapter(
     await Promise.all(
       SUPPORTED_CHAINS.map(async (supportedChainId) => {
         try {
-          const publicClient = await getPublicClientForChain(supportedChainId)
+          const publicClientOrPromise = getPublicClientForChain(supportedChainId)
+          const publicClient =
+            publicClientOrPromise instanceof Promise
+              ? await publicClientOrPromise
+              : publicClientOrPromise
           if (!publicClient) return
           const stats = await checkGenericDailyStats({
             publicClient,
@@ -623,7 +642,8 @@ export function useCitizenClaimAdapter(
 
     // A personalized status read, but still address-only: no connected
     // account or passed-down provider is required, only the address itself.
-    const sdk = await createReadOnlySdkForChain(statusChainId)
+    const sdkOrPromise = createReadOnlySdkForChain(statusChainId)
+    const sdk = sdkOrPromise instanceof Promise ? await sdkOrPromise : sdkOrPromise
     if (!sdk) {
       // The address is known and statusChainId passed the supported-chain
       // check above, so a null sdk here means client/RPC setup itself
