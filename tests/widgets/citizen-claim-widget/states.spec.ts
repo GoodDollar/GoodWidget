@@ -427,11 +427,10 @@ test('CitizenClaimWidget real flow: drawer opens after single-chain claim succes
 test('CitizenClaimWidget real flow: single-claim fallback runs and opens drawer when claimablesByChain is empty', async ({
   page,
 }) => {
-  // Abort fallback RPCs so findAltEntitlement settles immediately with no alt-chain claimables.
-  await page.route('https://forno.celo.org/**', (route) => route.abort())
-  await page.route('https://rpc.fuse.io/**', (route) => route.abort())
-  await page.route('https://fuse-rpc.gateway.pokt.network/**', (route) => route.abort())
-  await page.route('https://rpc.ankr.com/**', (route) => route.abort())
+  // Clear any cached Chainlist discovery and abort all external HTTPS RPC requests
+  // so findAltEntitlement settles immediately with no alt-chain claimables.
+  await setupDeterministicRpcDiscovery(page)
+  await page.route('https://**/*', (route) => route.abort())
 
   await page.goto(MOCK_WIDGET_SINGLE_CLAIM_FALLBACK_STORY)
   await page.waitForLoadState('domcontentloaded')
