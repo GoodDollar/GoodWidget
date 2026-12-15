@@ -2259,6 +2259,7 @@ export function useAiCreditsAdapter({
       ...state,
       minDepositUsd: paymentMinimums.minDepositUsd,
       minStreamUsd: paymentMinimums.minStreamUsd,
+      isFirstDeposit: paymentMinimums.isFirstDeposit,
       depositBlockedReason: paymentMinimums.depositBlockedReason,
     },
     actions,

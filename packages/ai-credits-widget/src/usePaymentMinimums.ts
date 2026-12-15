@@ -65,7 +65,12 @@ export function usePaymentMinimums(request: MinimumsRequest) {
     }
     void Promise.resolve(
       skipValidation
-        ? Promise.resolve({ firstDepositUsd: '1.00', minDepositUsd: '1.00', minStreamUsd: '1.00' })
+        ? Promise.resolve({
+            firstDepositUsd: '1.00',
+            minDepositUsd: '1.00',
+            minStreamUsd: '1.00',
+            isFirstDeposit: true,
+          })
         : publicClient.then((client) => fetchVaultPaymentMinimums(client, vault, payer as Address)),
     ).then(
       (minimums) => {
@@ -133,6 +138,8 @@ export function usePaymentMinimums(request: MinimumsRequest) {
         ? (minimumsCurrent?.minimums?.firstDepositUsd ?? null)
         : (minimumsCurrent?.minimums?.minDepositUsd ?? null),
     minStreamUsd: minimumsCurrent?.minimums?.minStreamUsd ?? null,
+    isFirstDeposit:
+      balanceCurrent?.buyerBalance === 0n || (minimumsCurrent?.minimums?.isFirstDeposit ?? true),
     depositBlockedReason:
       minimumsCurrent?.minimumError ??
       balanceCurrent?.balanceError ??
