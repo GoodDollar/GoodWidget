@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "2.0.0",
+  "hostContractVersion": "1.0.0",
+  "widgetId": "goodwidget.governance-staking",
+  "packageName": "@goodwidget/governance-staking-widget",
+  "entries": {
+    "react": {
+      "export": "GovernanceStakingWidget"
+    },
+    "webComponent": {
+      "registerPath": "./register",
+      "tagName": "gw-governance-staking-widget"
+    }
+  }
+}
