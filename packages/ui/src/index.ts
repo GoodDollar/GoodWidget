@@ -30,7 +30,7 @@ export { defaultTokenPreset, goodWalletV2Preset } from './presets'
 
 // createComponent + Manifest
 export { createComponent } from './createComponent'
-export { getThemeManifest, getComponentManifest, registerComponent } from './manifest'
+export { getThemeManifest, getComponentManifest, registerComponent, subscribeThemeManifest } from './manifest'
 export type { ThemeManifest, ComponentManifestEntry } from './manifest'
 
 // Layout

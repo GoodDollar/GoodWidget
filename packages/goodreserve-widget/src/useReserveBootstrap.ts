@@ -17,6 +17,7 @@ import {
   CELO_CHAIN_ID,
   DEFAULT_GD_DECIMALS,
   getStableDecimals,
+  isChainAllowed,
   XDC_CHAIN_ID,
 } from './constants'
 import { mapReserveError } from './errors'
@@ -166,7 +167,7 @@ export function useReserveBootstrap(
   xdcRpcUrl?: string,
 ) {
   const network = useReserveNetwork(refs, environment)
-  const { address, chainId, isConnected, provider } = network
+  const { address, allowedChainIds, chainId, isConnected, provider } = network
   const previousWalletRef = useRef<{ chainId: typeof chainId; address: typeof address; provider: typeof provider } | null>(null)
   const bootstrapRequestIdRef = useRef(0)
 
@@ -174,7 +175,8 @@ export function useReserveBootstrap(
   // chain/environment pairs have Reserve contracts deployed.
   // Keep the signing provider separate; only the public XDC reads use this URL.
   const rpcUrl = chainId === XDC_CHAIN_ID ? reserveXdcRpcUrl(xdcRpcUrl) : undefined
-  const chainSupported = chainId !== null && GoodReserveSDK.isChainEnvSupported(chainId, environment)
+  const chainSupported = chainId !== null && GoodReserveSDK.isChainEnvSupported(chainId, environment) &&
+    isChainAllowed(allowedChainIds, chainId)
 
   const refreshBalances = useCallback(async () => {
     const sdk = refs.sdkRef.current

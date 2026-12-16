@@ -80,6 +80,8 @@ export interface ReserveSwapWidgetAdapterResult {
   targetChainId?: number | null
   networkError?: string | null
   environment?: ReserveWidgetEnvironment
+  /** Chains the host allows Reserve to use; null or omitted means no restriction. */
+  allowedChainIds?: number[] | null
 }
 
 export interface ReserveSwapSuccessDetail {

@@ -2,7 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { GoodWidgetProvider } from '@goodwidget/core'
 import type { EIP1193Provider, GoodWidgetThemeOverrides, GoodWidgetConfig } from '@goodwidget/core'
-import { getThemeManifest } from '@goodwidget/ui'
+import { getThemeManifest, subscribeThemeManifest } from '@goodwidget/ui'
 import type { ThemeManifest } from '@goodwidget/ui'
 import { injectStylesIntoShadow, getResetCSS, syncRuntimeStylesIntoShadow } from './shadowStyles'
 import { readCSSOverrides, observeCSSChanges } from './cssPropertyBridge'
@@ -87,10 +87,14 @@ export function createMiniAppElement(
   } = options
   const normalizedProps = normalizePropDefs(propDefs)
 
-  const manifest = getThemeManifest()
+  // Lazy widgets register themeable components after this element is defined,
+  // so the manifest is re-read from the registry rather than snapshotted.
+  const currentManifest = (): ThemeManifest => getThemeManifest()
 
   class GoodWidgetElement extends HTMLElementBase {
-    static themeManifest: ThemeManifest = manifest
+    static get themeManifest(): ThemeManifest {
+      return currentManifest()
+    }
 
     #root: ReactDOM.Root | null = null
     #mountPoint: HTMLElement | null = null
@@ -100,6 +104,8 @@ export function createMiniAppElement(
     #config: GoodWidgetConfig | undefined = undefined
     #cssOverrides: GoodWidgetThemeOverrides | undefined = undefined
     #disconnectObserver: (() => void) | null = null
+    #disconnectManifestSync: (() => void) | null = null
+    #manifestRefreshQueued = false
     #disconnectStyleSync: (() => void) | null = null
     #extraProps: Record<string, unknown> = {}
 
@@ -164,8 +170,7 @@ export function createMiniAppElement(
     }
 
     connectedCallback() {
-      this.#disconnectObserver?.()
-      this.#disconnectObserver = null
+      this.#unbindCSSOverrides()
       this.#disconnectStyleSync?.()
       this.#disconnectStyleSync = null
 
@@ -185,11 +190,16 @@ export function createMiniAppElement(
         this.#mountPoint = this
       }
 
-      this.#cssOverrides = readCSSOverrides(this, manifest)
-
-      this.#disconnectObserver = observeCSSChanges(this, manifest, (overrides) => {
-        this.#cssOverrides = overrides
-        this.#render()
+      this.#bindCSSOverrides()
+      this.#disconnectManifestSync = subscribeThemeManifest(() => {
+        if (this.#manifestRefreshQueued) return
+        this.#manifestRefreshQueued = true
+        queueMicrotask(() => {
+          this.#manifestRefreshQueued = false
+          if (!this.#root) return
+          this.#bindCSSOverrides()
+          this.#render()
+        })
       })
 
       this.#root = ReactDOM.createRoot(this.#mountPoint)
@@ -197,8 +207,7 @@ export function createMiniAppElement(
     }
 
     disconnectedCallback() {
-      this.#disconnectObserver?.()
-      this.#disconnectObserver = null
+      this.#unbindCSSOverrides()
       this.#disconnectStyleSync?.()
       this.#disconnectStyleSync = null
       this.#root?.unmount()
@@ -222,6 +231,23 @@ export function createMiniAppElement(
     [setBridgedProperty](name: string, value: unknown): void {
       this.#extraProps[name] = value
       this.#render()
+    }
+
+    #bindCSSOverrides() {
+      this.#disconnectObserver?.()
+      const manifest = currentManifest()
+      this.#cssOverrides = readCSSOverrides(this, manifest)
+      this.#disconnectObserver = observeCSSChanges(this, manifest, (overrides) => {
+        this.#cssOverrides = overrides
+        this.#render()
+      })
+    }
+
+    #unbindCSSOverrides() {
+      this.#disconnectObserver?.()
+      this.#disconnectObserver = null
+      this.#disconnectManifestSync?.()
+      this.#disconnectManifestSync = null
     }
 
     #render() {
