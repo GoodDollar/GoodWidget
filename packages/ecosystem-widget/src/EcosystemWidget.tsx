@@ -64,12 +64,19 @@ function WidgetLoading({ label }: { label: string }) {
   )
 }
 
+const CHAIN_READ_TIMEOUT_MS = 3000
+
 function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps, ...host }: EcosystemWidgetProps) {
   const wallet = useWallet()
   const [selected, setSelected] = useState<EcosystemWidgetId | undefined>(widgets[0])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [liveChain, setLiveChain] = useState<{ chainId: number; basis: number | null } | null>(null)
+  const [checkingChain, setCheckingChain] = useState(false)
+  // A widget (Reserve) can switch the wallet without chainChanged, so a live read
+  // outranks the tracked chain until the tracked chain itself changes.
+  const chainId = liveChain && liveChain.basis === wallet.chainId ? liveChain.chainId : wallet.chainId
   const enabled = Array.from(new Set(widgets.filter((id) => Object.hasOwn(definitions, id))))
   const current = selected && enabled.includes(selected) ? selected : enabled[0]
   const definition = current ? definitions[current] : null
@@ -77,7 +84,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     ? definitions[current].chains.filter((id) => !supportedChains?.[current] || supportedChains[current]!.includes(id))
     : []
   const executableChains = chainChoices.filter((id) => !wallet.availableChainIds || wallet.availableChainIds.includes(id))
-  const canUseChain = wallet.chainId != null && executableChains.includes(wallet.chainId)
+  const canUseChain = chainId != null && executableChains.includes(chainId)
   const switchTarget = executableChains[0]
   const claimProps = widgetProps?.['citizen-claim']
   const custodialExecution = claimProps?.claimExecution
@@ -107,7 +114,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   const shared = {
     provider: host.provider,
     addressOverride: wallet.address,
-    chainIdOverride: wallet.chainId,
+    chainIdOverride: chainId,
     connectOverride: wallet.connect,
     switchChainOverride: host.switchChainOverride,
     availableChainIdsOverride: executableChains,
@@ -116,10 +123,31 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     defaultTheme: host.defaultTheme,
     hideHeader: true,
   }
+  const refreshChain = async () => {
+    const provider = wallet.provider
+    if (!provider) return
+    const basis = wallet.chainId
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const id = await Promise.race([
+        provider.request({ method: 'eth_chainId' }),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), CHAIN_READ_TIMEOUT_MS) }),
+      ])
+      const parsed = typeof id === 'string' ? parseInt(id, 16) : NaN
+      if (Number.isFinite(parsed)) setLiveChain({ chainId: parsed, basis })
+    } catch {
+      // An unanswered read keeps the tracked chain.
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   const select = (id: EcosystemWidgetId) => {
     setError(null)
     setSelected(id)
     setDrawerOpen(false)
+    if (id === current) { void refreshChain(); return }
+    setCheckingChain(true)
+    void refreshChain().finally(() => setCheckingChain(false))
   }
   const connect = async () => {
     setConnecting(true)
@@ -130,7 +158,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   const switchNetwork = async () => {
     if (switchTarget == null) return
     setError(null)
-    try { await wallet.switchChain(switchTarget) } catch (e) { setError(e instanceof Error ? e.message : 'Unable to switch network.') }
+    try { await wallet.switchChain(switchTarget); await refreshChain() } catch (e) { setError(e instanceof Error ? e.message : 'Unable to switch network.') }
   }
 
   return (
@@ -140,7 +168,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
       <YStack width="100%" flexShrink={0}>
         <EcosystemHeader
           address={wallet.address}
-          chainId={wallet.chainId ?? undefined}
+          chainId={chainId ?? undefined}
           hideConnect={nativeMode}
           onConnect={nativeMode ? undefined : () => { void connect() }}
           connecting={connecting}
@@ -154,10 +182,12 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
             nativeMode
               ? <Text>Waiting for the host wallet.</Text>
               : <ConnectPrompt onConnect={() => { void connect() }} connecting={connecting} />
-          ) : !isCustodialClaim && wallet.chainId == null ? (
+          ) : checkingChain ? (
+            <WidgetLoading label={definition?.label ?? 'widget'} />
+          ) : !isCustodialClaim && chainId == null ? (
             <Text>Waiting for the wallet network.</Text>
           ) : !isCustodialClaim && !canUseChain && definition ? (
-            <WidgetUnavailable widgetName={definition.label} networkName={`chain ${wallet.chainId}`} onSwitchNetwork={switchTarget == null ? undefined : () => { void switchNetwork() }} />
+            <WidgetUnavailable widgetName={definition.label} networkName={`chain ${chainId}`} onSwitchNetwork={switchTarget == null ? undefined : () => { void switchNetwork() }} />
           ) : (
             <WidgetLoadBoundary key={current}>
               <Suspense fallback={<WidgetLoading label={definition?.label ?? 'widget'} />}>

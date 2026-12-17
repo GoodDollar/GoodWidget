@@ -105,6 +105,19 @@ test('unsupported network prevents the selected widget from mounting', async ({ 
   await screenshot(page, 'unsupported-network-desktop')
 })
 
+test('shell follows a wallet chain change that emitted no chainChanged event', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(page.getByTestId('widget-version').filter({ hasText: 'GoodReserve v' })).toBeVisible()
+  await page.getByRole('button', { name: 'Move wallet to XDC silently' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Streaming', exact: true }).click()
+  await expect(page.getByText('Not available on this network')).toBeVisible()
+  await expect(page.getByTestId('widget-version').filter({ hasText: 'Streaming v' })).toHaveCount(0)
+  await screenshot(page, 'silent-chain-unsupported-desktop')
+  await page.getByRole('button', { name: 'Switch network' }).click()
+  await expect(page.getByTestId('widget-version').filter({ hasText: 'Streaming v' })).toBeVisible()
+  await expect(page.getByText('Not available on this network')).toHaveCount(0)
+})
+
 test('empty configuration explains that no widgets are enabled', async ({ page }) => {
   await gotoFixture(page, 'no-enabled-widgets')
   await expect(page.getByText('No widgets are enabled.')).toBeVisible()

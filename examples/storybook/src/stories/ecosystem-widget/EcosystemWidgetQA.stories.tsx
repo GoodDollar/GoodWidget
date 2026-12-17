@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, within } from '@storybook/test'
 import type { EIP1193Provider } from '@goodwidget/core'
@@ -146,3 +146,38 @@ export const NativeWalletDark: Story = {
 export const NoEnabledWidgets: Story = {
   render: () => <Fixture connectedInitially widgets={[]} />,
 }
+
+// The wallet changes chain (as Reserve does) without emitting chainChanged.
+function SilentChainFixture() {
+  const walletChain = useRef(MOCK_CHAIN_ID)
+  const provider = useMemo<EIP1193Provider>(() => {
+    const mock = createMockEip1193Provider()
+    return {
+      on: mock.on,
+      removeListener: mock.removeListener,
+      request: async (args) => {
+        if (args.method === 'eth_chainId') return `0x${walletChain.current.toString(16)}`
+        if (args.method === 'wallet_switchEthereumChain') {
+          const [{ chainId }] = args.params as [{ chainId: string }]
+          walletChain.current = parseInt(chainId, 16)
+          return null
+        }
+        return mock.request(args)
+      },
+    }
+  }, [])
+
+  return (
+    <div>
+      <button type="button" onClick={() => { walletChain.current = 50 }}>Move wallet to XDC silently</button>
+      <EcosystemWidget
+        widgets={['goodreserve', 'streaming']}
+        provider={provider}
+        addressOverride={MOCK_ADDRESS}
+        widgetProps={fixtureWidgetProps}
+      />
+    </div>
+  )
+}
+
+export const SilentChainSwitch: Story = { render: () => <SilentChainFixture /> }
