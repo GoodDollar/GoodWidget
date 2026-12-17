@@ -111,6 +111,9 @@ export type CitizenClaimNextTaskProps = Pick<
   | 'onNextTaskDismissed'
 >
 
+/** Props that opt the widget into the News tab. */
+export type CitizenClaimNewsProps = Pick<CitizenClaimWidgetProps, 'newsFeed' | 'onNewsItemClicked'>
+
 function CitizenClaimWidgetStoryShell({
   provider,
   dataTestId,
@@ -119,6 +122,7 @@ function CitizenClaimWidgetStoryShell({
   environment = 'development',
   initialTab,
   nextTaskProps,
+  newsProps,
 }: {
   provider: unknown
   dataTestId: string
@@ -127,6 +131,7 @@ function CitizenClaimWidgetStoryShell({
   environment?: CitizenClaimWidgetEnvironment
   initialTab?: CitizenClaimWidgetProps['initialTab']
   nextTaskProps?: CitizenClaimNextTaskProps
+  newsProps?: CitizenClaimNewsProps
 }) {
   const [activeChainId, setActiveChainId] = useState<number | null>(null)
 
@@ -163,6 +168,7 @@ function CitizenClaimWidgetStoryShell({
         themeOverrides={themeOverrides}
         initialTab={initialTab}
         {...nextTaskProps}
+        {...newsProps}
       />
     </div>
   )
@@ -209,12 +215,14 @@ export function CustodialLocalFixtureStory({
   environment,
   initialTab,
   nextTaskProps,
+  newsProps,
 }: {
   defaultTheme?: 'light' | 'dark'
   themeOverrides?: CitizenClaimWidgetProps['themeOverrides']
   environment?: CitizenClaimWidgetEnvironment
   initialTab?: CitizenClaimWidgetProps['initialTab']
   nextTaskProps?: CitizenClaimNextTaskProps
+  newsProps?: CitizenClaimNewsProps
 } = {}) {
   try {
     const provider = createCustodialEip1193Provider()
@@ -227,6 +235,7 @@ export function CustodialLocalFixtureStory({
         environment={environment}
         initialTab={initialTab}
         nextTaskProps={nextTaskProps}
+        newsProps={newsProps}
       />
     )
   } catch (error: unknown) {
@@ -323,12 +332,16 @@ export function CustodialClaimExecutionClaimAllStory() {
 
 export function MockClaimExecutionWidgetStory({
   nextTaskProps,
+  newsProps,
+  initialTab,
   singleChain = false,
   allFail = false,
   partialSuccess = false,
   emptyClaimables = false,
 }: {
   nextTaskProps?: CitizenClaimNextTaskProps
+  newsProps?: CitizenClaimNewsProps
+  initialTab?: CitizenClaimWidgetProps['initialTab']
   singleChain?: boolean
   allFail?: boolean
   partialSuccess?: boolean
@@ -364,7 +377,9 @@ export function MockClaimExecutionWidgetStory({
       chainId={42220}
       defaultTheme="dark"
       claimExecution={claimExecution}
+      initialTab={initialTab}
       {...nextTaskProps}
+      {...newsProps}
     />
   )
 }

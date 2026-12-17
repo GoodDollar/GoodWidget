@@ -1,0 +1,153 @@
+import React, { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react'
+import { Newsfeed, type NewsfeedConfig, type NewsItemClickPayload } from '@goodwidget/newsfeed'
+import { Button, YStack } from '@goodwidget/ui'
+import { NEWS_FEED_URLS } from '../../fixtures/newsFeedFixtures'
+import { withDefaultPreset } from '../helpers/withDefaultPreset'
+
+const meta: Meta<typeof Newsfeed> = {
+  title: 'QA/Newsfeed/Fixtures',
+  component: Newsfeed,
+  tags: ['autodocs', 'qa'],
+  parameters: {
+    layout: 'padded',
+    docs: {
+      description: {
+        component:
+          'Standalone `@goodwidget/newsfeed` fixtures. Every story reads from an in-page fixture feed (`fixtures/newsFeedFixtures.ts`), so no network is needed and nothing here imports Citizen Claim or GoodWallet.',
+      },
+    },
+  },
+  decorators: [withDefaultPreset],
+}
+export default meta
+type Story = StoryObj<typeof Newsfeed>
+
+const source = (feedUrl: string, extra: Partial<NewsfeedConfig> = {}): NewsfeedConfig => ({
+  feedUrl,
+  publicationLabel: 'Publication',
+  ...extra,
+})
+
+export const Populated: Story = {
+  args: {
+    source: source(NEWS_FEED_URLS.populated, { tag: 'fixture-tag', context: 'fixture-context' }),
+  },
+}
+
+export const NoPublicationLabel: Story = {
+  args: { source: { feedUrl: NEWS_FEED_URLS.populated } },
+}
+
+export const Loading: Story = {
+  args: { source: source(NEWS_FEED_URLS.hang) },
+}
+
+export const Empty: Story = {
+  args: { source: source(NEWS_FEED_URLS.empty) },
+}
+
+export const Unavailable: Story = {
+  args: { source: source(NEWS_FEED_URLS.error) },
+}
+
+export const MalformedResponse: Story = {
+  args: { source: source(NEWS_FEED_URLS.malformed) },
+}
+
+/** First request fails with a 503. Retry succeeds. */
+export const UnavailableThenRetry: Story = {
+  args: { source: source(NEWS_FEED_URLS.failOnce) },
+}
+
+export const LongText: Story = {
+  args: { source: source(NEWS_FEED_URLS.longText) },
+}
+
+export const MissingAndBrokenImages: Story = {
+  args: { source: source(NEWS_FEED_URLS.images) },
+}
+
+export const PartialData: Story = {
+  args: { source: source(NEWS_FEED_URLS.partial) },
+}
+
+function ClickLogStory() {
+  const [log, setLog] = useState<NewsItemClickPayload[]>([])
+  return (
+    <YStack gap="$4" width="100%">
+      <Newsfeed
+        source={source(NEWS_FEED_URLS.populated)}
+        onItemClick={(payload) => setLog((l) => [...l, payload])}
+      />
+      <pre data-testid="news-click-log" style={{ margin: 0, fontSize: 12 }}>
+        {JSON.stringify(log)}
+      </pre>
+    </YStack>
+  )
+}
+
+/** The host callback receives `{ id, url }` once per activation of the article link. */
+export const ClickCallback: Story = {
+  render: () => <ClickLogStory />,
+}
+
+function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div data-testid={label} style={{ width: '100%' }}>
+      <p style={{ fontWeight: 600, margin: '0 0 8px' }}>{label}</p>
+      {children}
+    </div>
+  )
+}
+
+/** Two different sources on one page. Their results are not shared. */
+export const TwoSources: Story = {
+  render: () => (
+    <YStack gap="$6" width="100%">
+      <Labeled label="feed-a">
+        <Newsfeed
+          source={source(NEWS_FEED_URLS.populated, { publicationLabel: 'Source A' })}
+          testID="NewsfeedA"
+        />
+      </Labeled>
+      <Labeled label="feed-b">
+        <Newsfeed
+          source={source(NEWS_FEED_URLS.second, { publicationLabel: 'Source B' })}
+          testID="NewsfeedB"
+        />
+      </Labeled>
+    </YStack>
+  ),
+}
+
+/** The same source mounted twice shares one request. */
+export const SameSourceTwice: Story = {
+  render: () => (
+    <YStack gap="$6" width="100%">
+      <Labeled label="feed-a">
+        <Newsfeed source={source(NEWS_FEED_URLS.populated)} testID="NewsfeedA" />
+      </Labeled>
+      <Labeled label="feed-b">
+        <Newsfeed source={source(NEWS_FEED_URLS.populated)} testID="NewsfeedB" />
+      </Labeled>
+    </YStack>
+  ),
+}
+
+function SwitchSourceStory() {
+  const [useSecond, setUseSecond] = useState(false)
+  return (
+    <YStack gap="$4" width="100%">
+      <Button onPress={() => setUseSecond((v) => !v)}>
+        {useSecond ? 'Use first source' : 'Use second source'}
+      </Button>
+      <Newsfeed source={source(useSecond ? NEWS_FEED_URLS.second : NEWS_FEED_URLS.populated)} />
+    </YStack>
+  )
+}
+
+/** Changing the `source` prop reloads the feed. */
+export const SwitchingSource: Story = {
+  render: () => <SwitchSourceStory />,
+}

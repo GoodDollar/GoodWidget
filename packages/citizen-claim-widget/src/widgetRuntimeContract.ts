@@ -4,6 +4,7 @@ import type {
   NextTaskContent,
   NextTaskDismissReason,
 } from '@goodwidget/ui'
+import type { NewsfeedAdapter, NewsfeedConfig, NewsItemClickPayload } from '@goodwidget/newsfeed'
 import type { Account, Chain, PublicClient, Transport, WalletClient } from 'viem'
 
 export type CitizenClaimWidgetEnvironment = 'production' | 'staging' | 'development'
@@ -182,6 +183,15 @@ export interface CitizenClaimWidgetProps {
   onNextTaskShown?: (payload: { contentId?: string }) => void
   onNextTaskClicked?: (payload: { ctaTarget: string }) => void
   onNextTaskDismissed?: (payload: { reason: NextTaskDismissReason }) => void
+  /**
+   * Enables the News tab. Pass a feed config (`feedUrl`, optional `tag`, `context`, `pageSize`,
+   * `publicationLabel`) or a custom adapter. Off by default: when omitted, or when the value is
+   * invalid (an invalid non-empty value logs one warning), the News tab is not shown and
+   * `initialTab: 'news-feed'` falls back to 'claim'.
+   */
+  newsFeed?: NewsfeedConfig | NewsfeedAdapter
+  /** Fired when the user opens a news article. The article opens in a new tab. */
+  onNewsItemClicked?: (payload: NewsItemClickPayload) => void
   /**
    * Integrator-owned live address (e.g. from a wallet-connection SDK's own
    * reactive account hook). See `GoodWidgetProviderProps.addressOverride`.
