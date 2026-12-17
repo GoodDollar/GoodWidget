@@ -147,10 +147,16 @@ export const NoEnabledWidgets: Story = {
   render: () => <Fixture connectedInitially widgets={[]} />,
 }
 
-// The wallet changes chain (as Reserve does) without emitting chainChanged;
-// the extra buttons emit chainChanged for the later-event scenarios.
+// The wallet changes chain (as Reserve does) without emitting chainChanged; the extra
+// buttons emit chainChanged, move the host's chainIdOverride, replace the provider and
+// hold eth_chainId reads, replace the account (answered by hand: read 1 with XDC, read 2 with Celo).
 function SilentChainFixture() {
   const walletChain = useRef(MOCK_CHAIN_ID)
+  const holding = useRef(false)
+  const heldReads = useRef<Array<(chainId: number) => void>>([])
+  const [replaced, setReplaced] = useState(false)
+  const [account, setAccount] = useState(MOCK_ADDRESS)
+  const [hostChain, setHostChain] = useState<number | undefined>(undefined)
   const chainListeners = useRef(new Set<(chainId: string) => void>())
   const emitChain = (chainId: number) => {
     walletChain.current = chainId
@@ -168,6 +174,9 @@ function SilentChainFixture() {
         else mock.removeListener(event, listener)
       },
       request: async (args) => {
+        if (args.method === 'eth_chainId' && holding.current) {
+          return new Promise((resolve) => { heldReads.current.push((id) => resolve(`0x${id.toString(16)}`)) })
+        }
         if (args.method === 'eth_chainId') return `0x${walletChain.current.toString(16)}`
         if (args.method === 'wallet_switchEthereumChain') {
           const [{ chainId }] = args.params as [{ chainId: string }]
@@ -178,16 +187,32 @@ function SilentChainFixture() {
       },
     }
   }, [])
+  const replacementProvider = useMemo<EIP1193Provider>(() => {
+    const mock = createMockEip1193Provider()
+    return {
+      on: mock.on,
+      removeListener: mock.removeListener,
+      request: async (args) => (args.method === 'eth_chainId' ? `0x${MOCK_CHAIN_ID.toString(16)}` : mock.request(args)),
+    }
+  }, [])
 
   return (
     <div>
       <button type="button" onClick={() => { walletChain.current = 50 }}>Move wallet to XDC silently</button>
+      <button type="button" onClick={() => setHostChain(42220)}>Host chain Celo</button>
+      <button type="button" onClick={() => setHostChain(50)}>Host chain XDC</button>
+      <button type="button" onClick={() => setReplaced(true)}>Replace wallet provider</button>
+      <button type="button" onClick={() => setAccount('0x000000000000000000000000000000000000dEaD')}>Replace wallet account</button>
+      <button type="button" onClick={() => { holding.current = true; heldReads.current = [] }}>Hold chain reads</button>
+      <button type="button" onClick={() => heldReads.current[0]?.(50)}>Answer held read 1 with XDC</button>
+      <button type="button" onClick={() => heldReads.current[1]?.(42220)}>Answer held read 2 with Celo</button>
       <button type="button" onClick={() => emitChain(42220)}>Wallet chainChanged to Celo</button>
       <button type="button" onClick={() => emitChain(50)}>Wallet chainChanged to XDC</button>
       <EcosystemWidget
         widgets={['goodreserve', 'streaming']}
-        provider={provider}
-        addressOverride={MOCK_ADDRESS}
+        provider={replaced ? replacementProvider : provider}
+        addressOverride={account}
+        chainIdOverride={hostChain}
         widgetProps={fixtureWidgetProps}
       />
     </div>

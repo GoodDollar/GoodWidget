@@ -72,19 +72,27 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [liveChain, setLiveChain] = useState<{ chainId: number; basis: number | null } | null>(null)
+  const [liveChain, setLiveChain] = useState<{ chainId: number; provider: unknown; basis: number | null; address: string | null } | null>(null)
   const [checkingChain, setCheckingChain] = useState(false)
-  const chainEpoch = useRef(0)
+  const latestRead = useRef(0)
   // A widget (Reserve) can switch the wallet without chainChanged, so a live read
-  // outranks the tracked chain, but any later chainChanged supersedes the read.
+  // outranks the tracked chain. Only the latest read may publish or release the gate,
+  // and any chainChanged or provider/chain/address transition drops the snapshot and
+  // every read still in flight.
+  const invalidateReads = () => {
+    latestRead.current += 1
+    setLiveChain(null)
+    setCheckingChain(false)
+  }
   useEffect(() => {
     const provider = wallet.provider
     if (!provider) return
-    const onChainChanged = () => { chainEpoch.current += 1; setLiveChain(null) }
-    provider.on('chainChanged', onChainChanged)
-    return () => provider.removeListener('chainChanged', onChainChanged)
+    provider.on('chainChanged', invalidateReads)
+    return () => provider.removeListener('chainChanged', invalidateReads)
   }, [wallet.provider])
-  const chainId = liveChain && liveChain.basis === wallet.chainId ? liveChain.chainId : wallet.chainId
+  useEffect(invalidateReads, [wallet.provider, wallet.chainId, wallet.address])
+  const liveValid = liveChain != null && liveChain.provider === wallet.provider && liveChain.basis === wallet.chainId && liveChain.address === wallet.address
+  const chainId = liveValid ? liveChain.chainId : wallet.chainId
   const enabled = Array.from(new Set(widgets.filter((id) => Object.hasOwn(definitions, id))))
   const current = selected && enabled.includes(selected) ? selected : enabled[0]
   const definition = current ? definitions[current] : null
@@ -133,9 +141,10 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   }
   const refreshChain = async () => {
     const provider = wallet.provider
-    if (!provider) return
+    const read = ++latestRead.current
+    if (!provider) { setCheckingChain(false); return }
     const basis = wallet.chainId
-    const epoch = chainEpoch.current
+    const address = wallet.address
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const id = await Promise.race([
@@ -143,11 +152,13 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), CHAIN_READ_TIMEOUT_MS) }),
       ])
       const parsed = typeof id === 'string' ? parseInt(id, 16) : NaN
-      if (Number.isFinite(parsed) && epoch === chainEpoch.current) setLiveChain({ chainId: parsed, basis })
+      if (read !== latestRead.current) return
+      if (Number.isFinite(parsed)) setLiveChain({ chainId: parsed, provider, basis, address })
     } catch {
       // An unanswered read keeps the tracked chain.
     } finally {
       clearTimeout(timer)
+      if (read === latestRead.current) setCheckingChain(false)
     }
   }
   const select = (id: EcosystemWidgetId) => {
@@ -156,7 +167,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     setDrawerOpen(false)
     if (id === current) { void refreshChain(); return }
     setCheckingChain(true)
-    void refreshChain().finally(() => setCheckingChain(false))
+    void refreshChain()
   }
   const connect = async () => {
     setConnecting(true)
