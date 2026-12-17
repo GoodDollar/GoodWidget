@@ -104,7 +104,9 @@ export function useGoodReserveAdapter(
   }, [applyStatePatch, requestQuoteRefresh])
 
   // 1. Bootstrap: wallet connection, SDK construction, chain handling.
-  const { chainId, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk, targetChainId, networkError } =
+  const {
+    allowedChainIds, chainId, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk, targetChainId, networkError,
+  } =
     useReserveBootstrap(refs, applyStatePatch, mockState, environment, requestQuoteRefresh, xdcRpcUrl)
 
   // 2. Quote pipeline: debounced input → SDK quote → display derivation.
@@ -118,6 +120,7 @@ export function useGoodReserveAdapter(
     readActiveChainId,
     refreshBalances,
     refreshExpiredQuote,
+    allowedChainIds,
   )
 
   // 4. UI action adapters — direction, amount, overlay, slippage, refresh.
@@ -231,5 +234,5 @@ export function useGoodReserveAdapter(
     ],
   )
 
-  return { state: { ...state, ...(mockState ?? {}) }, actions, targetChainId, networkError, environment }
+  return { state: { ...state, ...(mockState ?? {}) }, actions, targetChainId, networkError, environment, allowedChainIds }
 }

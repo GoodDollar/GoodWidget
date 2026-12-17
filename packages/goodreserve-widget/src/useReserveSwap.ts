@@ -3,6 +3,7 @@ import { parseUnits } from 'viem'
 import type {
   ReserveSwapWidgetAdapterState,
 } from './widgetRuntimeContract'
+import { isChainAllowed } from './constants'
 import { mapReserveError } from './errors'
 import type { ReserveRefs } from './useReserveBootstrap'
 
@@ -23,6 +24,7 @@ export function useReserveSwap(
   readActiveChainId: () => Promise<number | null>,
   refreshBalances: () => Promise<void>,
   refreshExpiredQuote: () => void,
+  allowedChainIds: readonly number[] | null,
 ) {
   return useCallback(async () => {
     const sdk = refs.sdkRef.current
@@ -47,6 +49,10 @@ export function useReserveSwap(
       if (activeChainId !== state.chainId) {
         // The wallet read reconciles network state even without chainChanged.
         applyStatePatch({ status: 'idle', inputAmount: '', quote: null, quoteExpiresAt: null })
+        return
+      }
+      if (!isChainAllowed(allowedChainIds, activeChainId)) {
+        applyStatePatch({ status: 'unsupported_chain', inputAmount: '', quote: null, quoteExpiresAt: null })
         return
       }
 
@@ -111,6 +117,7 @@ export function useReserveSwap(
       refs.swapRequestRef.current = false
     }
   }, [
+    allowedChainIds,
     applyStatePatch,
     readActiveChainId,
     refreshBalances,

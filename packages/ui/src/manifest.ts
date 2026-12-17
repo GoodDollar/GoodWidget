@@ -13,9 +13,21 @@ export interface ThemeManifest {
 }
 
 const componentRegistry = new Map<string, ComponentManifestEntry>()
+const manifestListeners = new Set<() => void>()
 
 export function registerComponent(entry: ComponentManifestEntry): void {
+  const previous = componentRegistry.get(entry.name)
   componentRegistry.set(entry.name, entry)
+  if (previous && previous.themeKeys.join(',') === entry.themeKeys.join(',')) return
+  for (const listener of [...manifestListeners]) listener()
+}
+
+/** Calls `listener` whenever a component with new theme keys is registered, e.g. when a lazy widget chunk loads. */
+export function subscribeThemeManifest(listener: () => void): () => void {
+  manifestListeners.add(listener)
+  return () => {
+    manifestListeners.delete(listener)
+  }
 }
 
 export function getComponentManifest(name: string): ComponentManifestEntry | undefined {
