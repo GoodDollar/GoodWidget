@@ -147,14 +147,26 @@ export const NoEnabledWidgets: Story = {
   render: () => <Fixture connectedInitially widgets={[]} />,
 }
 
-// The wallet changes chain (as Reserve does) without emitting chainChanged.
+// The wallet changes chain (as Reserve does) without emitting chainChanged;
+// the extra buttons emit chainChanged for the later-event scenarios.
 function SilentChainFixture() {
   const walletChain = useRef(MOCK_CHAIN_ID)
+  const chainListeners = useRef(new Set<(chainId: string) => void>())
+  const emitChain = (chainId: number) => {
+    walletChain.current = chainId
+    chainListeners.current.forEach((listener) => listener(`0x${chainId.toString(16)}`))
+  }
   const provider = useMemo<EIP1193Provider>(() => {
     const mock = createMockEip1193Provider()
     return {
-      on: mock.on,
-      removeListener: mock.removeListener,
+      on: (event, listener) => {
+        if (event === 'chainChanged') chainListeners.current.add(listener as (chainId: string) => void)
+        else mock.on(event, listener)
+      },
+      removeListener: (event, listener) => {
+        if (event === 'chainChanged') chainListeners.current.delete(listener as (chainId: string) => void)
+        else mock.removeListener(event, listener)
+      },
       request: async (args) => {
         if (args.method === 'eth_chainId') return `0x${walletChain.current.toString(16)}`
         if (args.method === 'wallet_switchEthereumChain') {
@@ -170,6 +182,8 @@ function SilentChainFixture() {
   return (
     <div>
       <button type="button" onClick={() => { walletChain.current = 50 }}>Move wallet to XDC silently</button>
+      <button type="button" onClick={() => emitChain(42220)}>Wallet chainChanged to Celo</button>
+      <button type="button" onClick={() => emitChain(50)}>Wallet chainChanged to XDC</button>
       <EcosystemWidget
         widgets={['goodreserve', 'streaming']}
         provider={provider}

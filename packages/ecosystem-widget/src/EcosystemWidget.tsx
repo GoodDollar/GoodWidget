@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { GoodWidgetProvider, useWallet, WalletControls } from '@goodwidget/core'
 import type { GoodWidgetProviderProps } from '@goodwidget/core'
 import type { CitizenClaimWidgetProps } from '@goodwidget/citizen-claim-widget'
@@ -74,8 +74,16 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   const [error, setError] = useState<string | null>(null)
   const [liveChain, setLiveChain] = useState<{ chainId: number; basis: number | null } | null>(null)
   const [checkingChain, setCheckingChain] = useState(false)
+  const chainEpoch = useRef(0)
   // A widget (Reserve) can switch the wallet without chainChanged, so a live read
-  // outranks the tracked chain until the tracked chain itself changes.
+  // outranks the tracked chain, but any later chainChanged supersedes the read.
+  useEffect(() => {
+    const provider = wallet.provider
+    if (!provider) return
+    const onChainChanged = () => { chainEpoch.current += 1; setLiveChain(null) }
+    provider.on('chainChanged', onChainChanged)
+    return () => provider.removeListener('chainChanged', onChainChanged)
+  }, [wallet.provider])
   const chainId = liveChain && liveChain.basis === wallet.chainId ? liveChain.chainId : wallet.chainId
   const enabled = Array.from(new Set(widgets.filter((id) => Object.hasOwn(definitions, id))))
   const current = selected && enabled.includes(selected) ? selected : enabled[0]
@@ -127,6 +135,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     const provider = wallet.provider
     if (!provider) return
     const basis = wallet.chainId
+    const epoch = chainEpoch.current
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const id = await Promise.race([
@@ -134,7 +143,7 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
         new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), CHAIN_READ_TIMEOUT_MS) }),
       ])
       const parsed = typeof id === 'string' ? parseInt(id, 16) : NaN
-      if (Number.isFinite(parsed)) setLiveChain({ chainId: parsed, basis })
+      if (Number.isFinite(parsed) && epoch === chainEpoch.current) setLiveChain({ chainId: parsed, basis })
     } catch {
       // An unanswered read keeps the tracked chain.
     } finally {

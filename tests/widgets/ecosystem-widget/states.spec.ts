@@ -118,6 +118,22 @@ test('shell follows a wallet chain change that emitted no chainChanged event', a
   await expect(page.getByText('Not available on this network')).toHaveCount(0)
 })
 
+for (const [name, events] of [
+  ['the wallet returns to the tracked chain', ['Celo']],
+  ['the wallet reports XDC and then Celo', ['XDC', 'Celo']],
+] as const) {
+  test(`a chainChanged after a live chain read supersedes it: ${name}`, async ({ page }) => {
+    await gotoFixture(page, 'silent-chain-switch')
+    await expect(page.getByTestId('widget-version').filter({ hasText: 'GoodReserve v' })).toBeVisible()
+    await page.getByRole('button', { name: 'Move wallet to XDC silently' }).click()
+    await page.getByRole('navigation').getByRole('button', { name: 'Streaming', exact: true }).click()
+    await expect(page.getByText('Not available on this network')).toBeVisible()
+    for (const chain of events) await page.getByRole('button', { name: `Wallet chainChanged to ${chain}` }).click()
+    await expect(page.getByTestId('widget-version').filter({ hasText: 'Streaming v' })).toBeVisible()
+    await expect(page.getByText('Not available on this network')).toHaveCount(0)
+  })
+}
+
 test('empty configuration explains that no widgets are enabled', async ({ page }) => {
   await gotoFixture(page, 'no-enabled-widgets')
   await expect(page.getByText('No widgets are enabled.')).toBeVisible()
