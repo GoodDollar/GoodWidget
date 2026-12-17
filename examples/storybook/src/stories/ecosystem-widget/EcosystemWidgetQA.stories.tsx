@@ -149,13 +149,14 @@ export const NoEnabledWidgets: Story = {
 
 // The wallet changes chain (as Reserve does) without emitting chainChanged; the extra
 // buttons emit chainChanged, move the host's chainIdOverride, replace the provider and
-// hold eth_chainId reads, replace the account (answered by hand: read 1 with XDC, read 2 with Celo).
+// hold eth_chainId reads, replace the account, change the widgets prop (answered by hand: read 1 with XDC, read 2 with Celo).
 function SilentChainFixture() {
   const walletChain = useRef(MOCK_CHAIN_ID)
   const holding = useRef(false)
   const heldReads = useRef<Array<(chainId: number) => void>>([])
   const [replaced, setReplaced] = useState(false)
   const [account, setAccount] = useState(MOCK_ADDRESS)
+  const [enabledWidgets, setEnabledWidgets] = useState<EcosystemWidgetProps['widgets']>(['goodreserve', 'streaming'])
   const [hostChain, setHostChain] = useState<number | undefined>(undefined)
   const chainListeners = useRef(new Set<(chainId: string) => void>())
   const emitChain = (chainId: number) => {
@@ -199,6 +200,9 @@ function SilentChainFixture() {
   return (
     <div>
       <button type="button" onClick={() => { walletChain.current = 50 }}>Move wallet to XDC silently</button>
+      <button type="button" onClick={() => { walletChain.current = MOCK_CHAIN_ID }}>Move wallet to Celo silently</button>
+      <button type="button" onClick={() => setEnabledWidgets(['streaming'])}>Enable Streaming only</button>
+      <button type="button" onClick={() => setEnabledWidgets(['goodreserve', 'streaming'])}>Enable Reserve and Streaming</button>
       <button type="button" onClick={() => setHostChain(42220)}>Host chain Celo</button>
       <button type="button" onClick={() => setHostChain(50)}>Host chain XDC</button>
       <button type="button" onClick={() => setReplaced(true)}>Replace wallet provider</button>
@@ -209,7 +213,7 @@ function SilentChainFixture() {
       <button type="button" onClick={() => emitChain(42220)}>Wallet chainChanged to Celo</button>
       <button type="button" onClick={() => emitChain(50)}>Wallet chainChanged to XDC</button>
       <EcosystemWidget
-        widgets={['goodreserve', 'streaming']}
+        widgets={enabledWidgets}
         provider={replaced ? replacementProvider : provider}
         addressOverride={account}
         chainIdOverride={hostChain}

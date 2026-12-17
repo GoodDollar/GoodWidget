@@ -96,6 +96,14 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
   const enabled = Array.from(new Set(widgets.filter((id) => Object.hasOwn(definitions, id))))
   const current = selected && enabled.includes(selected) ? selected : enabled[0]
   const definition = current ? definitions[current] : null
+  // `current` also changes without select() (the widgets prop, or a fallback), so the
+  // gate closes in render, before the new widget can mount on a stale chain.
+  const [seenCurrent, setSeenCurrent] = useState(current)
+  if (current !== seenCurrent) {
+    setSeenCurrent(current)
+    if (current) setCheckingChain(true)
+  }
+  const readFor = useRef(current)
   const chainChoices = current
     ? definitions[current].chains.filter((id) => !supportedChains?.[current] || supportedChains[current]!.includes(id))
     : []
@@ -165,10 +173,13 @@ function Shell({ widgets = [], nativeMode = false, supportedChains, widgetProps,
     setError(null)
     setSelected(id)
     setDrawerOpen(false)
-    if (id === current) { void refreshChain(); return }
-    setCheckingChain(true)
-    void refreshChain()
+    if (id === current) void refreshChain()
   }
+  useEffect(() => {
+    if (readFor.current === current) return
+    readFor.current = current
+    if (current) void refreshChain()
+  }, [current])
   const connect = async () => {
     setConnecting(true)
     setError(null)

@@ -251,6 +251,98 @@ test('an older chain read cannot overwrite the answer of a newer selection', asy
   await expect(reserveVersion(page)).toBeVisible()
 })
 
+const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
+const loadingStreaming = (page: Page) => page.getByRole('status', { name: 'Loading Streaming' })
+
+test('a widgets prop change validates the live chain: Streaming does not mount on a stale Celo', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Move wallet to XDC silently')
+  await press(page, 'Enable Streaming only')
+  await expect(unavailable(page)).toBeVisible()
+  await expect(page.getByText('chain 50')).toBeVisible()
+  await expect(page.getByText('XDC', { exact: true })).toBeVisible()
+  await expect(streamingVersion(page)).toHaveCount(0)
+})
+
+test('a widgets prop change gives Streaming the live chain when the tracked chain is stale', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Wallet chainChanged to XDC')
+  await press(page, 'Move wallet to Celo silently')
+  await press(page, 'Enable Streaming only')
+  await expect(streamingVersion(page)).toBeVisible()
+  await expect(unavailable(page)).toHaveCount(0)
+  await expect(page.getByText('Celo', { exact: true })).toBeVisible()
+})
+
+test('a widgets prop change without a silent switch mounts the new widget on the same chain', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Enable Streaming only')
+  await expect(streamingVersion(page)).toBeVisible()
+  await expect(unavailable(page)).toHaveCount(0)
+  await press(page, 'Enable Reserve and Streaming')
+  await expect(reserveVersion(page)).toBeVisible()
+})
+
+test('a widgets prop change holds the gate until the latest read: an older answer cannot release it', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Hold chain reads')
+  await press(page, 'Enable Streaming only')
+  await expect(loadingStreaming(page)).toBeVisible()
+  await press(page, 'Enable Reserve and Streaming')
+  await expect(page.getByRole('status', { name: 'Loading Reserve' })).toBeVisible()
+  await press(page, 'Answer held read 1 with XDC')
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('status', { name: 'Loading Reserve' })).toBeVisible()
+  await expect(reserveVersion(page)).toHaveCount(0)
+  await press(page, 'Answer held read 2 with Celo')
+  await expect(reserveVersion(page)).toBeVisible()
+})
+
+test('a widgets prop change: an older answer arriving after a newer one cannot publish', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Hold chain reads')
+  await press(page, 'Enable Streaming only')
+  await press(page, 'Enable Reserve and Streaming')
+  await press(page, 'Answer held read 2 with Celo')
+  await expect(reserveVersion(page)).toBeVisible()
+  const xdcLabels = page.getByText('XDC', { exact: true })
+  const before = await xdcLabels.count()
+  await press(page, 'Answer held read 1 with XDC')
+  await page.waitForTimeout(300)
+  await expect(xdcLabels).toHaveCount(before)
+})
+
+for (const replacement of ['Replace wallet provider', 'Replace wallet account']) {
+  test(`a widgets prop change then ${replacement.toLowerCase()} discards the pending read`, async ({ page }) => {
+    await gotoFixture(page, 'silent-chain-switch')
+    await expect(reserveVersion(page)).toBeVisible()
+    await press(page, 'Hold chain reads')
+    await press(page, 'Enable Streaming only')
+    await expect(loadingStreaming(page)).toBeVisible()
+    await press(page, replacement)
+    await press(page, 'Answer held read 1 with XDC')
+    await expect(streamingVersion(page)).toBeVisible()
+    await expect(unavailable(page)).toHaveCount(0)
+  })
+}
+
+test('a widgets prop change with an unanswered read stays fail-open after the timeout', async ({ page }) => {
+  await gotoFixture(page, 'silent-chain-switch')
+  await expect(reserveVersion(page)).toBeVisible()
+  await press(page, 'Hold chain reads')
+  await press(page, 'Enable Streaming only')
+  await expect(loadingStreaming(page)).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(loadingStreaming(page)).toBeVisible()
+  await expect(streamingVersion(page)).toBeVisible({ timeout: 8_000 })
+  await expect(loadingStreaming(page)).toHaveCount(0)
+})
+
 test('empty configuration explains that no widgets are enabled', async ({ page }) => {
   await gotoFixture(page, 'no-enabled-widgets')
   await expect(page.getByText('No widgets are enabled.')).toBeVisible()
