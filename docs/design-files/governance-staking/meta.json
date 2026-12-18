@@ -1,0 +1,239 @@
+{
+  "specVersion": 1,
+  "kind": "meta",
+  "feature": "governance-staking",
+  "description": "Hand-authored facts the Penpot file cannot express: which Penpot component maps to which code, and behaviour notes. Reviewed by a human; validated against the repo and presets.ts by spec-to-tamagui.mjs.",
+  "statusLegend": {
+    "exists": "Reuse as-is. File and export must resolve in the repo (validated).",
+    "extend": "Reuse an existing component and add behaviour/variants (named in `change`).",
+    "new": "Does not exist. `proposedFile` is a suggestion, final location is decided in the [Feature].",
+    "third-party": "Rendered by a third-party SDK. The Penpot frame is a placeholder, nothing to build.",
+    "slot": "Placeholder for an embedded widget (Claim, AI Credits, ...). Mount the existing widget as-is; nothing to build or restyle."
+  },
+  "componentMap": {
+    "Button": {
+      "status": "exists",
+      "file": "packages/ui/src/components/Button.tsx",
+      "export": "Button",
+      "notes": "Primary for Confirm, Try again, Connect wallet, Switch to Fuse and Claim GOOD; secondary (outlined) for Withdraw and Cancel; ghost icon button for Refresh (as in bridging-widget HistoryTab). Busy buttons (\"Confirm in your wallet...\", \"Withdrawing...\", \"Claiming...\") are Button primary plus a small Spinner in the label, disabled while busy; there is no loading Button variant."
+    },
+    "TokenAmount": {
+      "status": "exists",
+      "file": "packages/ui/src/components/TokenAmount.tsx",
+      "export": "TokenAmount",
+      "notes": "Use size sm with formattedAmount and token G$ or GOOD. Amounts are always two decimals in the design; pass formattedAmount, not abbreviated compact notation."
+    },
+    "Spinner": {
+      "status": "exists",
+      "file": "packages/ui/src/components-test/Spinner.tsx",
+      "export": "Spinner",
+      "notes": "Size sm, inside busy buttons and the loading states."
+    },
+    "WalletChip": {
+      "status": "exists",
+      "file": "packages/ui/src/components/WalletChip.tsx",
+      "export": "WalletChip",
+      "notes": "Shown in the External wallet header only; the Embedded (GoodWallet) header has no chips."
+    },
+    "ChainBadge": {
+      "status": "exists",
+      "file": "packages/ui/src/components-test/ChainBadge.tsx",
+      "export": "ChainBadge",
+      "notes": "Fuse, or Ethereum on the wrong-network board."
+    },
+    "AiCreditsTextField": {
+      "status": "extend",
+      "file": "packages/ai-credits-widget/src/components/buy/AmountPicker.tsx",
+      "export": "AmountPicker",
+      "change": "The Withdraw amount field uses the AI Credits text field look (label, input, helper or error text). Build it from the ui Input the way AmountPicker does; do not import the AI Credits widget into this package. Promoting a shared amount field to packages/ui is a design-system decision."
+    },
+    "GovTabs": {
+      "status": "extend",
+      "file": "packages/ui/src/components/WidgetTabs.tsx",
+      "export": "WidgetTabs",
+      "change": "Use WidgetTabs with tabs Staking and History, activeTab staking, withConnectionStatus false (the header is GovHeader)."
+    },
+    "GovTabsHistory": {
+      "status": "extend",
+      "file": "packages/ui/src/components/WidgetTabs.tsx",
+      "export": "WidgetTabs",
+      "change": "Same WidgetTabs with activeTab history."
+    },
+    "GovTabsDisconnected": {
+      "status": "extend",
+      "file": "packages/ui/src/components/WidgetTabs.tsx",
+      "export": "WidgetTabs",
+      "change": "Same WidgetTabs with isTabDisabled returning true for history when no wallet is connected (the design dims it to 0.4 and it is not tappable; WidgetTabs already does this)."
+    },
+    "GovHeader": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHeader.tsx",
+      "notes": "External wallet header: title, ChainBadge (Fuse), WalletChip with the address and Connected. Title is \"Your G$ stake\" while deposits are off."
+    },
+    "GovHeaderEmbedded": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHeader.tsx",
+      "notes": "Variant of GovHeader for the GoodWallet embed: title only, no chips (the host owns the wallet connection)."
+    },
+    "GovHeaderDisconnected": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHeader.tsx",
+      "notes": "Variant of GovHeader with no wallet: title and a \"Wallet not connected\" status."
+    },
+    "GovWalletSummary": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovWalletSummary.tsx",
+      "notes": "Card with wallet facts only: Available G$ and Total staked G$ (sum of the current and older stakes). GOOD amounts are not shown here."
+    },
+    "GovAvailable": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovWalletSummary.tsx",
+      "notes": "Variant of GovWalletSummary for a wallet with no stake: Available G$ only."
+    },
+    "GovStakeCurrent": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovStakeCard.tsx",
+      "notes": "Current stake card (Fuse, current contract): Staked G$, Claimable GOOD, Withdraw (secondary) and Claim GOOD (primary). Claim GOOD is shown only when a verified claim route exists and the claimable balance is above 0."
+    },
+    "GovStakeCurrentNoClaim": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovStakeCard.tsx",
+      "notes": "Variant of the current stake card when claimable GOOD is 0: no Claim GOOD button, a short note says GOOD to claim will appear here."
+    },
+    "GovStakeCurrentUpdated": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovStakeCard.tsx",
+      "notes": "Current stake card after a Withdraw or Claim succeeds: updated amounts plus an inline confirmation (Withdrew X G$ + Y GOOD, or Claimed Y GOOD, with a View on explorer link). Withdraw pays out unclaimed GOOD."
+    },
+    "GovStakeOlderRetired": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovStakeCard.tsx",
+      "notes": "Older stake card (retired contract): Staked G$ and GOOD rewards in GOOD (old). Withdraw only; Claim is not available, a note says so. Withdrawing returns the G$ plus the old GOOD rewards. The card disappears once fully withdrawn. Withdraw opens the same amount step as the current stake (partial or full). A partial withdrawal uses the same review drawer as the current stake, pays out the old GOOD rewards in full, and the card stays with the reduced stake and an inline confirmation. Only a full withdrawal removes the card."
+    },
+    "GovStakeMini": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovStakeCard.tsx",
+      "notes": "Compact stake summary at the top of the Withdraw amount step for the current stake (Staked G$ and Claimable GOOD) and for the older stake (Staked G$ and GOOD rewards in GOOD (old))."
+    },
+    "GovWithdrawAmount": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovWithdrawAmount.tsx",
+      "notes": "Amount step before the review drawer, used for the current stake (W1, W2) and the older stake (O1, O2): amount field with a Max button, helper text (partial: how much stays staked; Max: full withdrawal) and Back and Review withdrawal buttons. Cancel on the review drawer returns to this step with the amount kept."
+    },
+    "GovWithdrawAmountError": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovWithdrawAmount.tsx",
+      "notes": "Error variant: amount of 0 is rejected with \"Enter an amount greater than 0\" and Review withdrawal stays blocked. A withdraw amount is always positive. Applies to both stakes (W3, O3)."
+    },
+    "GovDrawerReview": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Drawer.tsx",
+      "export": "Drawer",
+      "change": "Review drawer: Withdraw G$ or Claim GOOD, a Position/Amount/Also pays out/After list, Confirm (primary) and Cancel; Cancel closes the drawer and returns to the amount step with the amount kept. Use Drawer height fit. The same drawer is reused for Withdraw (current and older stake) and Claim.",
+      "notes": "Match the transaction flow of GoodReserve, Bridging and AI Credits so a design-system update reaches every widget."
+    },
+    "GovDrawerBusy": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Drawer.tsx",
+      "export": "Drawer",
+      "change": "Same drawer while a transaction is in flight: Confirm becomes a busy Button (\"Confirm in your wallet...\", then \"Withdrawing...\" or \"Claiming...\"). Hide Cancel and the close button while in flight (Drawer hideCloseButton). A View on explorer link appears once a transaction hash exists."
+    },
+    "GovDrawerRejected": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Drawer.tsx",
+      "export": "Drawer",
+      "change": "Same drawer after the wallet rejects: inline message, Confirm is available again, Cancel returns."
+    },
+    "GovDrawerFailed": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Drawer.tsx",
+      "export": "Drawer",
+      "change": "Same drawer after an on-chain failure: inline error, Try again (primary) and Cancel."
+    },
+    "GovTxNotice": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovTxNotice.tsx",
+      "notes": "Inline success notice on the card after the drawer closes (Withdrew 250.00 G$ + 12.40 GOOD, Claimed 12.40 GOOD, or the plain notice for the older stake) with a View on explorer link."
+    },
+    "GovConnect": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovConnect.tsx",
+      "notes": "Disconnected body: Connect your wallet, short explanation, Connect wallet button. In GoodWallet the host connects the wallet, so only the External mode shows this."
+    },
+    "GovWrongNetwork": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovWrongNetwork.tsx",
+      "notes": "Wrong network body: explanation and Switch to Fuse button. No stake or actions are shown on another network."
+    },
+    "GovReadError": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovReadError.tsx",
+      "notes": "Read error body: a short message and Try again. No numbers are shown when the reads fail."
+    },
+    "GovEmpty": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovEmpty.tsx",
+      "notes": "Connected with no stake: \"No staking position\" and \"This wallet has no stake on Fuse.\" Stake is hidden while deposits are off."
+    },
+    "GovLoadingSummary": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Skeleton.tsx",
+      "export": "SkeletonBlock",
+      "change": "Compose SkeletonBlock into the wallet summary layout for the loading board."
+    },
+    "GovLoadingStake": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Skeleton.tsx",
+      "export": "SkeletonBlock",
+      "change": "Compose SkeletonBlock into the stake card layout for the loading board."
+    },
+    "GovHistoryHeader": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryHeader.tsx",
+      "notes": "History tab heading (Staking history) with a ghost icon Refresh button (Icon name refresh, as in bridging-widget HistoryTab)."
+    },
+    "GovHistoryRow": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryRow.tsx",
+      "notes": "One entry in a Card: action text (Staked 800.00 G$, Withdrew 250.00 G$ + 12.40 GOOD, Claimed 12.40 GOOD), a Current badge, the date (formatted in the user locale, e.g. Dec 17, 2026, 10:42 AM) and a View on explorer link. Entries are listed newest first."
+    },
+    "GovHistoryRowOlder": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryRow.tsx",
+      "notes": "Variant of GovHistoryRow for the older contract: Older badge (warning) and the (old) GOOD unit. Date uses the user locale, as in GovHistoryRow."
+    },
+    "GovHistoryMore": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryRow.tsx",
+      "notes": "Show more button under the list; loads older entries."
+    },
+    "GovHistoryLoading": {
+      "status": "extend",
+      "file": "packages/ui/src/components-test/Spinner.tsx",
+      "export": "Spinner",
+      "change": "History tab loading state: a Spinner with a short caption in a Card (not skeleton rows)."
+    },
+    "GovHistoryEmpty": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryEmpty.tsx",
+      "notes": "No staking activity yet, with an explanation and a Refresh button."
+    },
+    "GovHistoryError": {
+      "status": "new",
+      "proposedFile": "packages/governance-staking-widget/src/components/GovHistoryError.tsx",
+      "notes": "History read error with Try again; a failed refresh keeps any rows already shown (as in bridging-widget HistoryTab)."
+    }
+  },
+  "icons": {
+    "note": "Glyph paths are not machine-readable from Penpot. Use Icon.tsx names: refresh for the History Refresh button, and the external-link glyph beside View on explorer."
+  },
+  "openQuestions": [
+    "Dates in History use the user locale (confirmed, e.g. Dec 17, 2026, 10:42 AM). The design shows placeholder dates, the explorer link target, the transaction hash (0x9f3...a21) and the wallet address (0x1a2...f9c).",
+    "No generic Drawer exists in the Penpot library: the drawer is local (modelled on AI Credits and packages/ui Drawer.tsx). Promoting it to the library belongs to the design-system work and was not done here.",
+    "Library Button non-primary labels bind to the white button.textColor, invisible on light cards; the design overrides the label fill to card.color. Fix the token in the design system.",
+    "Light theme contrast: the primary button (white on #00B0FF) is 2.43:1 in Light and 3.59:1 in Dark; Dark secondary text on cards is 4.16:1. Design-system tokens, not changed in this file.",
+    "Library text uses Avenir Next where the code uses Inter; the design follows the library.",
+    "Dark was left active (the GoodWidget default). Light and Dark were reviewed by token values only; no visual check or captures were possible through the API.",
+    "Stake is hidden while deposits are off, so there is no Stake flow and no Stepper in the drawer. When deposits open, add Stake boards and a Stepper."
+  ]
+}
