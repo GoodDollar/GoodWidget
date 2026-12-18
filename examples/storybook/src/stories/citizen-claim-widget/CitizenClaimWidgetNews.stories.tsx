@@ -28,6 +28,7 @@ type NewsState =
 interface CitizenClaimWidgetNewsArgs {
   newsState: NewsState
   initialTab: NonNullable<CitizenClaimWidgetProps['initialTab']>
+  theme: 'dark' | 'light'
 }
 
 const FEED_BY_STATE: Record<Exclude<NewsState, 'off' | 'invalid'>, string> = {
@@ -95,16 +96,22 @@ const meta: Meta<CitizenClaimWidgetNewsArgs> = {
       options: ['claim', 'news-feed', 'invite-rewards'],
       description: 'Tab selected on mount.',
     },
+    theme: {
+      control: 'radio',
+      options: ['dark', 'light'],
+      description: 'Passed to the widget as defaultTheme.',
+    },
   },
-  args: { newsState: 'populated', initialTab: 'claim' },
+  args: { newsState: 'populated', initialTab: 'claim', theme: 'dark' },
 }
 export default meta
 type Story = StoryObj<CitizenClaimWidgetNewsArgs>
 
-const render: Story['render'] = ({ newsState, initialTab }) => (
+const render: Story['render'] = ({ newsState, initialTab, theme }) => (
   <MockClaimExecutionWidgetStory
-    key={`${newsState}-${initialTab}`}
+    key={`${newsState}-${initialTab}-${theme}`}
     initialTab={initialTab}
+    defaultTheme={theme}
     newsProps={newsPropsFor(newsState)}
   />
 )
@@ -153,7 +160,7 @@ export const NewsOffInitialTabFallback: Story = {
 /** An invalid `newsFeed` hides the tab and makes no request. */
 export const NewsInvalidConfig: Story = { render, args: { newsState: 'invalid' } }
 
-function CustomElementNewsStory({ newsState, initialTab }: CitizenClaimWidgetNewsArgs) {
+function CustomElementNewsStory({ newsState, initialTab, theme }: CitizenClaimWidgetNewsArgs) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const claimExecution = useMemo(
     () =>
@@ -181,6 +188,7 @@ function CustomElementNewsStory({ newsState, initialTab }: CitizenClaimWidgetNew
       widget.chainId = 42220
       widget.claimExecution = claimExecution
       widget.initialTab = initialTab
+      widget.defaultTheme = theme
       const news = newsPropsFor(newsState)
       if (news.newsFeed) widget.newsFeed = news.newsFeed
       onClicked = (event) =>
@@ -194,7 +202,7 @@ function CustomElementNewsStory({ newsState, initialTab }: CitizenClaimWidgetNew
       if (element && onClicked) element.removeEventListener('news-item-clicked', onClicked)
       element?.remove()
     }
-  }, [claimExecution, initialTab, newsState])
+  }, [claimExecution, initialTab, newsState, theme])
 
   return <div ref={hostRef} data-testid="CitizenClaimWidget-custom-element-host" />
 }
@@ -205,7 +213,7 @@ function CustomElementNewsStory({ newsState, initialTab }: CitizenClaimWidgetNew
  */
 export const CustomElement: Story = {
   render: (args) => (
-    <CustomElementNewsStory key={`${args.newsState}-${args.initialTab}`} {...args} />
+    <CustomElementNewsStory key={`${args.newsState}-${args.initialTab}-${args.theme}`} {...args} />
   ),
   args: { initialTab: 'news-feed' },
 }

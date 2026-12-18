@@ -12,7 +12,7 @@ import { isNewsfeedAdapter } from './source.ts'
 import type { NewsItemClickPayload, NewsfeedSource } from './types.ts'
 import { useNewsfeed } from './useNewsfeed.ts'
 
-const SKELETON_COUNT = 3
+const SKELETON_COUNT = 2
 
 export type NewsfeedProps = {
   source: NewsfeedSource
@@ -28,7 +28,7 @@ export function Newsfeed({ source, onItemClick, testID = 'Newsfeed' }: NewsfeedP
 
   if (status === 'loading') {
     return (
-      <YStack gap="$4" width="100%" testID={`${testID}-loading`} aria-busy={true}>
+      <YStack gap="$3" width="100%" testID={`${testID}-loading`} aria-busy={true}>
         {Array.from({ length: SKELETON_COUNT }, (_, index) => (
           <NewsCardSkeleton key={index} testID={`NewsCardSkeleton-${index}`} />
         ))}
@@ -40,7 +40,7 @@ export function Newsfeed({ source, onItemClick, testID = 'Newsfeed' }: NewsfeedP
   if (status === 'empty') return <NewsStateEmpty />
 
   return (
-    <YStack gap="$4" width="100%" testID={`${testID}-list`}>
+    <YStack gap="$3" width="100%" testID={`${testID}-list`}>
       {items.map((item, index) => (
         <NewsCard
           key={item.id}

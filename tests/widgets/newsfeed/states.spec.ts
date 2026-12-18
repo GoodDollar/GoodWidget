@@ -39,11 +39,12 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.locator('#storybook-root').screenshot({ path: `${SHOTS}/${name}.png` })
 }
 
-test('Newsfeed shows three skeleton cards while loading', async ({ page }) => {
+test('Newsfeed shows two skeleton cards, 12px apart, while loading', async ({ page }) => {
   await gotoStory(page, 'loading')
   await expect(page.getByTestId('Newsfeed-loading')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('Newsfeed-loading')).toHaveAttribute('aria-busy', 'true')
-  await expect(page.locator('[data-testid^="NewsCardSkeleton-"]')).toHaveCount(3)
+  await expect(page.locator('[data-testid^="NewsCardSkeleton-"]')).toHaveCount(2)
+  await expect(page.getByTestId('Newsfeed-loading')).toHaveCSS('row-gap', '12px')
   await expect(page.getByTestId('Newsfeed-list')).toHaveCount(0)
   await shot(page, 'newsfeed-01-loading')
 })
@@ -53,6 +54,7 @@ test('Newsfeed renders the configured source with cards, badge, date and link', 
 }) => {
   await gotoStory(page, 'populated')
   await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('Newsfeed-list')).toHaveCSS('row-gap', '12px')
   await expect(page.locator('[data-testid^="NewsCard-"][data-testid$="-title"]')).toHaveCount(3)
   await expect(page.getByTestId('NewsCard-0-title')).toHaveText(
     'Example headline 1 for a news item',
@@ -78,6 +80,54 @@ test('Newsfeed renders the configured source with cards, badge, date and link', 
     hasHeaders: false,
   })
   await shot(page, 'newsfeed-02-populated')
+})
+
+test('Newsfeed renders in the Light theme with a visible, readable article link icon', async ({
+  page,
+}) => {
+  await page.goto('/iframe.html?id=qa-newsfeed-fixtures--populated&viewMode=story&args=theme:light')
+  await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+  const card = page.getByTestId('NewsCard-0')
+  await expect(card).toBeVisible()
+  const colors = await page.evaluate(() => {
+    const parse = (value: string): number[] =>
+      (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+    const lum = ([r, g, b]: number[]) => {
+      const f = (c: number) => {
+        const s = c / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+    const link = document.querySelector('[data-testid="NewsCard-0-link"]') as HTMLElement
+    const svg = link.querySelector('svg') as SVGElement
+    const rect = svg.getBoundingClientRect()
+    const stroke = parse(getComputedStyle(svg.querySelector('path') as SVGPathElement).stroke)
+    let node: HTMLElement | null = link
+    let bg = [0, 0, 0]
+    while (node) {
+      const value = getComputedStyle(node).backgroundColor
+      if (value && !/rgba\(.*,\s*0\)$/.test(value) && value !== 'transparent') {
+        bg = parse(value)
+        break
+      }
+      node = node.parentElement
+    }
+    const [l1, l2] = [lum(stroke), lum(bg)].sort((a, b) => b - a)
+    return {
+      width: rect.width,
+      height: rect.height,
+      bgLum: lum(bg),
+      contrast: (l1 + 0.05) / (l2 + 0.05),
+    }
+  })
+  expect(colors.bgLum).toBeGreaterThan(0.5)
+  expect(colors.width).toBeGreaterThan(0)
+  expect(colors.height).toBeGreaterThan(0)
+  expect(colors.contrast).toBeGreaterThanOrEqual(4.5)
+  await expect(page.getByTestId('NewsCard-0-link')).toBeVisible()
+  await expect(page.getByText('Read full article').first()).toBeVisible()
+  await shot(page, 'newsfeed-10-populated-light')
 })
 
 test('Newsfeed shows no badge when there is no publication label', async ({ page }) => {

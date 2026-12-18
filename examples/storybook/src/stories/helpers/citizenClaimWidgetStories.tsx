@@ -334,6 +334,7 @@ export function MockClaimExecutionWidgetStory({
   nextTaskProps,
   newsProps,
   initialTab,
+  defaultTheme = 'dark',
   singleChain = false,
   allFail = false,
   partialSuccess = false,
@@ -342,6 +343,7 @@ export function MockClaimExecutionWidgetStory({
   nextTaskProps?: CitizenClaimNextTaskProps
   newsProps?: CitizenClaimNewsProps
   initialTab?: CitizenClaimWidgetProps['initialTab']
+  defaultTheme?: 'light' | 'dark'
   singleChain?: boolean
   allFail?: boolean
   partialSuccess?: boolean
@@ -375,7 +377,7 @@ export function MockClaimExecutionWidgetStory({
       environment="development"
       data-testid="CitizenClaimWidget-mock-claim-execution"
       chainId={42220}
-      defaultTheme="dark"
+      defaultTheme={defaultTheme}
       claimExecution={claimExecution}
       initialTab={initialTab}
       {...nextTaskProps}

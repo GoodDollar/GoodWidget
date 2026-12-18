@@ -1,11 +1,21 @@
-import React, { useState } from 'react'
-import type { Meta, StoryObj } from '@storybook/react'
+import React, { useState, type ComponentProps } from 'react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react'
+import { GoodWidgetProvider } from '@goodwidget/core'
 import { Newsfeed, type NewsfeedConfig, type NewsItemClickPayload } from '@goodwidget/newsfeed'
 import { Button, YStack } from '@goodwidget/ui'
 import { NEWS_FEED_URLS } from '../../fixtures/newsFeedFixtures'
-import { withDefaultPreset } from '../helpers/withDefaultPreset'
 
-const meta: Meta<typeof Newsfeed> = {
+type NewsfeedStoryArgs = ComponentProps<typeof Newsfeed> & { theme?: 'dark' | 'light' }
+
+const withThemeControl: Decorator<NewsfeedStoryArgs> = (Story, { args }) => (
+  <GoodWidgetProvider key={args.theme ?? 'dark'} defaultTheme={args.theme ?? 'dark'}>
+    <YStack padding="$4">
+      <Story />
+    </YStack>
+  </GoodWidgetProvider>
+)
+
+const meta: Meta<NewsfeedStoryArgs> = {
   title: 'QA/Newsfeed/Fixtures',
   component: Newsfeed,
   tags: ['autodocs', 'qa'],
@@ -18,10 +28,18 @@ const meta: Meta<typeof Newsfeed> = {
       },
     },
   },
-  decorators: [withDefaultPreset],
+  argTypes: {
+    theme: {
+      control: 'radio',
+      options: ['dark', 'light'],
+      description: 'Passed to the provider as defaultTheme.',
+    },
+  },
+  args: { theme: 'dark' },
+  decorators: [withThemeControl],
 }
 export default meta
-type Story = StoryObj<typeof Newsfeed>
+type Story = StoryObj<NewsfeedStoryArgs>
 
 const source = (feedUrl: string, extra: Partial<NewsfeedConfig> = {}): NewsfeedConfig => ({
   feedUrl,
