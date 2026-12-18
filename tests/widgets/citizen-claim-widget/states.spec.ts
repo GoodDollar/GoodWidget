@@ -643,6 +643,87 @@ test.describe('CitizenClaimWidget News tab', () => {
     await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-06-loading.png`, fullPage: true })
   })
 
+  // The widget has no root test id, so its edge is the closest ancestor that holds both the tab bar
+  // and the content under test. Measuring against it (not the viewport) is what proves the inset.
+  async function insetsFromWidgetEdge(
+    page: Page,
+    testId: string,
+  ): Promise<{
+    left: number
+    right: number
+    widgetWidth: number
+    contentWidth: number
+  }> {
+    return page.evaluate((id) => {
+      const content = document.querySelector(`[data-testid="${id}"]`) as HTMLElement
+      const tab = Array.from(document.querySelectorAll('*')).find(
+        (el) => el.children.length === 0 && el.textContent === 'Claim',
+      ) as HTMLElement
+      let root: HTMLElement | null = content
+      while (root && !root.contains(tab)) root = root.parentElement
+      const widget = (root as HTMLElement).getBoundingClientRect()
+      const box = content.getBoundingClientRect()
+      return {
+        left: Math.round(box.left - widget.left),
+        right: Math.round(widget.right - box.right),
+        widgetWidth: Math.round(widget.width),
+        contentWidth: Math.round(box.width),
+      }
+    }, testId)
+  }
+
+  for (const [label, width] of [
+    ['desktop', 600],
+    ['mobile', 375],
+  ] as const) {
+    test(`News tab content sits 16px inside the widget edge on every state at ${label} width`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1100 })
+      const states: Array<[string, string, string]> = [
+        ['news-tab-populated', 'NewsCard-0', 'cards'],
+        ['news-tab-loading', 'NewsCardSkeleton-0', 'loading'],
+        ['news-tab-empty', 'NewsStateEmpty', 'empty'],
+        ['news-tab-unavailable', 'NewsStateUnavailable', 'unavailable'],
+      ]
+      for (const [story, testId, name] of states) {
+        await openStory(page, story)
+        await expect(page.getByTestId(testId)).toBeVisible({ timeout: 20_000 })
+        const insets = await insetsFromWidgetEdge(page, testId)
+        expect(insets, `${name} at ${label}`).toMatchObject({ left: 16, right: 16 })
+        expect(insets.contentWidth, `${name} at ${label}`).toBe(insets.widgetWidth - 32)
+        if (width === 600) expect(insets.widgetWidth).toBe(480)
+        if (name === 'cards' && width === 600) expect(insets.contentWidth).toBe(448)
+      }
+    })
+  }
+
+  test('an empty News result is not cached: returning to News loads the feed again', async ({
+    page,
+  }) => {
+    await openStory(page, 'news-tab-empty-then-items')
+    await expect(page.getByText('No news yet')).toBeVisible({ timeout: 20_000 })
+    expect(await feedRequests(page)).toHaveLength(1)
+
+    await claimTab(page).click()
+    await expect(claimButton(page)).toBeVisible()
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-testid^="NewsCard-"][data-testid$="-title"]')).toHaveCount(3)
+    await expect(page.getByText('No news yet')).toHaveCount(0)
+    const log = await feedRequests(page)
+    expect(log.map((r) => r.path)).toEqual(['/feeds/empty-then-items', '/feeds/empty-then-items'])
+    await page.screenshot({
+      path: `${NEWS_SHOTS}/ccw-news-08-empty-then-items.png`,
+      fullPage: true,
+    })
+
+    await claimTab(page).click()
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible()
+    expect(await feedRequests(page)).toHaveLength(2)
+  })
+
   test('News item link calls onNewsItemClicked once per activation', async ({ page }) => {
     await page
       .context()

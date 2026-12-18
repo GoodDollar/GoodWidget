@@ -22,7 +22,7 @@ export function clearNewsCache(): void {
 
 /**
  * Loads items once per key for the page session. Concurrent callers share one request;
- * that request is only aborted when every caller has aborted. Failures are never cached.
+ * that request is only aborted when every caller has aborted. Failures and empty results are never cached.
  * `bypass` skips stored results (used by Retry) but still joins a request that is already running.
  */
 export function loadNewsCached(
@@ -50,7 +50,7 @@ export function loadNewsCached(
     created.promise.then(
       (items) => {
         if (inFlight.get(key) === created) {
-          results.set(key, items)
+          if (items.length > 0) results.set(key, items)
           inFlight.delete(key)
         }
       },

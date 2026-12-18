@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { loadNewsCached, peekCachedNews } from './cache.ts'
-import { DEFAULT_PAGE_SIZE, fetchNewsfeed } from './fetchNewsfeed.ts'
+import { DEFAULT_PAGE_SIZE, fetchNewsfeed, loadWithTimeout } from './fetchNewsfeed.ts'
 import { getPageSize, getSourceKey, isNewsfeedAdapter } from './source.ts'
 import type { NewsItem, NewsfeedSource } from './types.ts'
 
@@ -13,13 +13,13 @@ function settled(key: string, items: NewsItem[]): NewsfeedState {
   return { key, status: items.length > 0 ? 'success' : 'empty', items }
 }
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
-}
-
 function loadPageZero(source: NewsfeedSource, signal: AbortSignal): Promise<unknown[]> {
   if (isNewsfeedAdapter(source)) {
-    return source.load({ page: 0, pageSize: DEFAULT_PAGE_SIZE, signal })
+    return loadWithTimeout(
+      (adapterSignal) =>
+        source.load({ page: 0, pageSize: DEFAULT_PAGE_SIZE, signal: adapterSignal }),
+      signal,
+    )
   }
   return fetchNewsfeed(source, { page: 0, pageSize: getPageSize(source), signal })
 }
@@ -55,8 +55,8 @@ export function useNewsfeed(source: NewsfeedSource): {
       bypass,
     }).then(
       (items) => setState(settled(key, items)),
-      (error) => {
-        if (controller.signal.aborted || isAbortError(error)) return
+      () => {
+        if (controller.signal.aborted) return
         setState({ key, status: 'error', items: [] })
       },
     )

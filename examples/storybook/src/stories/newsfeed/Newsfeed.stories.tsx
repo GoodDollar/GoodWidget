@@ -1,9 +1,14 @@
 import React, { useState, type ComponentProps } from 'react'
 import type { Decorator, Meta, StoryObj } from '@storybook/react'
 import { GoodWidgetProvider } from '@goodwidget/core'
-import { Newsfeed, type NewsfeedConfig, type NewsItemClickPayload } from '@goodwidget/newsfeed'
+import {
+  Newsfeed,
+  type NewsfeedAdapter,
+  type NewsfeedConfig,
+  type NewsItemClickPayload,
+} from '@goodwidget/newsfeed'
 import { Button, YStack } from '@goodwidget/ui'
-import { NEWS_FEED_URLS } from '../../fixtures/newsFeedFixtures'
+import { NEWS_FEED_URLS, NEWS_FIXTURE_ORIGIN } from '../../fixtures/newsFeedFixtures'
 
 type NewsfeedStoryArgs = ComponentProps<typeof Newsfeed> & { theme?: 'dark' | 'light' }
 
@@ -168,4 +173,72 @@ function SwitchSourceStory() {
 /** Changing the `source` prop reloads the feed. */
 export const SwitchingSource: Story = {
   render: () => <SwitchSourceStory />,
+}
+
+declare global {
+  interface Window {
+    __newsAdapterAborted?: boolean
+  }
+}
+
+const fixtureEntries = async (signal: AbortSignal) => {
+  const response = await fetch(NEWS_FEED_URLS.populated, { signal })
+  return ((await response.json()) as { data: unknown[] }).data
+}
+
+const adapters = {
+  labelled: {
+    sourceId: `${NEWS_FIXTURE_ORIGIN}/adapter/labelled`,
+    publicationLabel: 'Adapter label',
+    load: ({ signal }) => fixtureEntries(signal),
+  },
+  unlabelled: {
+    sourceId: `${NEWS_FIXTURE_ORIGIN}/adapter/unlabelled`,
+    load: ({ signal }) => fixtureEntries(signal),
+  },
+  abortError: {
+    sourceId: `${NEWS_FIXTURE_ORIGIN}/adapter/abort-error`,
+    load: () => Promise.reject(new DOMException('The operation was aborted', 'AbortError')),
+  },
+  neverSettles: {
+    sourceId: `${NEWS_FIXTURE_ORIGIN}/adapter/never-settles`,
+    load: () => new Promise<unknown[]>(() => {}),
+  },
+  observesSignal: {
+    sourceId: `${NEWS_FIXTURE_ORIGIN}/adapter/observes-signal`,
+    load: ({ signal }) =>
+      new Promise<unknown[]>((_, reject) => {
+        signal.addEventListener('abort', () => {
+          window.__newsAdapterAborted = true
+          reject(new DOMException('Aborted', 'AbortError'))
+        })
+      }),
+  },
+} satisfies Record<string, NewsfeedAdapter>
+
+/** An adapter with `publicationLabel` shows the badge on every card. */
+export const AdapterWithLabel: Story = { args: { source: adapters.labelled } }
+
+/** An adapter without `publicationLabel` shows no badge. */
+export const AdapterWithoutLabel: Story = { args: { source: adapters.unlabelled } }
+
+/** The adapter rejects with an AbortError the widget did not cause. It must not load forever. */
+export const AdapterRejectsAbortError: Story = { args: { source: adapters.abortError } }
+
+/** The adapter never settles and ignores the signal. After 15 seconds the widget gives up. */
+export const AdapterNeverSettles: Story = { args: { source: adapters.neverSettles } }
+
+function UnmountStory() {
+  const [mounted, setMounted] = useState(true)
+  return (
+    <YStack gap="$4" width="100%">
+      <Button onPress={() => setMounted(false)}>Unmount</Button>
+      {mounted ? <Newsfeed source={adapters.observesSignal} /> : null}
+    </YStack>
+  )
+}
+
+/** Unmounting while the adapter is loading aborts its signal and shows no error. */
+export const AdapterUnmountedWhileLoading: Story = {
+  render: () => <UnmountStory />,
 }

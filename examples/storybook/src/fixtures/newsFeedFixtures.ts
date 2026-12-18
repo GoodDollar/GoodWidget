@@ -13,6 +13,7 @@ export const NEWS_FEED_URLS = {
   empty: `${NEWS_FIXTURE_ORIGIN}/feeds/empty`,
   error: `${NEWS_FIXTURE_ORIGIN}/feeds/error`,
   failOnce: `${NEWS_FIXTURE_ORIGIN}/feeds/fail-once`,
+  emptyThenItems: `${NEWS_FIXTURE_ORIGIN}/feeds/empty-then-items`,
   malformed: `${NEWS_FIXTURE_ORIGIN}/feeds/malformed`,
   hang: `${NEWS_FIXTURE_ORIGIN}/feeds/hang`,
   slow: `${NEWS_FIXTURE_ORIGIN}/feeds/slow`,
@@ -135,6 +136,7 @@ export function installNewsFeedFixture(): void {
   window.__newsFeedRequests = []
   const realFetch = window.fetch.bind(window)
   const failOnceSeen = new Set<string>()
+  const emptyThenItemsSeen = new Set<string>()
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -167,6 +169,13 @@ export function installNewsFeedFixture(): void {
       if (!failOnceSeen.has(url.pathname)) {
         failOnceSeen.add(url.pathname)
         return json({ error: 'fixture failure' }, 503)
+      }
+      return json(payloadFor('populated'))
+    }
+    if (name === 'empty-then-items') {
+      if (!emptyThenItemsSeen.has(url.pathname)) {
+        emptyThenItemsSeen.add(url.pathname)
+        return json(payloadFor('empty'))
       }
       return json(payloadFor('populated'))
     }

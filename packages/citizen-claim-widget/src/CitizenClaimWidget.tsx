@@ -740,9 +740,11 @@ function CitizenClaimShell({
           <ToastContainer />
         </>
       ) : activeTab === 'news-feed' && newsFeed ? (
-        <NewsTabBoundary>
-          <Newsfeed source={newsFeed} onItemClick={onNewsItemClicked} />
-        </NewsTabBoundary>
+        <YStack width="100%" paddingHorizontal="$4">
+          <NewsTabBoundary>
+            <Newsfeed source={newsFeed} onItemClick={onNewsItemClicked} />
+          </NewsTabBoundary>
+        </YStack>
       ) : (
         <Card width="100%">
           <YStack alignItems="center" justifyContent="center" minHeight={320}>

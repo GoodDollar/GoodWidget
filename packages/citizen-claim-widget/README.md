@@ -112,7 +112,8 @@ The News tab is off by default. Pass `newsFeed` to show it:
 ```
 
 - The widget requests `GET <feedUrl>?page=0&pageSize=<n>[&tag=][&context=]` and expects `{ "data": [...] }`. Each entry uses `id`, `title`, `content`, `link`, `picture.url` and `publishedAt`. Entries without an `id` or `title` are skipped, and only http(s) links and images are used. The feed must allow cross-origin `GET` requests from the host page.
-- Results are cached for the page session. A failed load shows "News is unavailable" with a Retry button and is never cached.
-- Instead of a config you can pass an adapter, `{ sourceId, load({ page, pageSize, signal }) }`, whose `load` resolves to the feed's `data` array.
+- Results are cached for the page session. Empty results are not cached, so an empty feed is requested again when the News tab is reopened. A failed load shows "News is unavailable" with a Retry button and is never cached.
+- Instead of a config you can pass an adapter, `{ sourceId, publicationLabel?, load({ page, pageSize, signal }) }`, whose `load` resolves to the feed's `data` array. `publicationLabel` is the optional badge text, as for the config. An adapter load times out after 15 seconds like a URL feed (the `signal` is aborted and "News is unavailable" is shown, even if `load` ignores the signal).
 - An invalid `newsFeed` hides the News tab and logs one console warning. `initialTab: 'news-feed'` falls back to `claim` while the tab is hidden.
+- The News tab content has 16px of horizontal padding inside the widget, so cards are 448px wide in a 480px widget.
 - Custom element: set `el.newsFeed = { ... }` as a property and listen for `news-item-clicked` (`event.detail = { id, url }`).

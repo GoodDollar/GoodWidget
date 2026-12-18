@@ -8,7 +8,6 @@ import {
 
 import { formatPublishedDate } from './normalize.ts'
 import { invokeHostCallbackSafely } from './safeUrl.ts'
-import { isNewsfeedAdapter } from './source.ts'
 import type { NewsItemClickPayload, NewsfeedSource } from './types.ts'
 import { useNewsfeed } from './useNewsfeed.ts'
 
@@ -22,9 +21,7 @@ export type NewsfeedProps = {
 
 export function Newsfeed({ source, onItemClick, testID = 'Newsfeed' }: NewsfeedProps) {
   const { status, items, retry } = useNewsfeed(source)
-  const publicationLabel = isNewsfeedAdapter(source)
-    ? undefined
-    : source.publicationLabel?.trim() || undefined
+  const publicationLabel = source.publicationLabel?.trim() || undefined
 
   if (status === 'loading') {
     return (

@@ -17,6 +17,8 @@ export type NewsfeedLoadParams = {
 export type NewsfeedAdapter = {
   /** Stable identifier used for caching and request sharing. */
   sourceId: string
+  /** Text of the badge on each card. No badge is shown when this is empty. */
+  publicationLabel?: string
   /** Returns the raw feed entries (the contents of the feed's `data` array). */
   load(params: NewsfeedLoadParams): Promise<unknown[]>
 }

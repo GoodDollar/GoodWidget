@@ -298,3 +298,65 @@ test('Newsfeed reloads when the source changes', async ({ page }) => {
   await expect(page.getByText('Example headline 1 for a news item')).toHaveCount(0)
   expect((await requests(page)).map((r) => r.path)).toEqual(['/feeds/populated', '/feeds/second'])
 })
+
+test('Newsfeed shows the adapter publicationLabel badge on every card', async ({ page }) => {
+  await gotoStory(page, 'adapter-with-label')
+  await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+  const badges = page.locator('[data-testid$="-badge"]')
+  await expect(badges).toHaveCount(3)
+  await expect(page.getByTestId('NewsCard-0-badge')).toHaveText('Adapter label')
+  await expect(page.getByTestId('NewsCard-2-badge')).toHaveText('Adapter label')
+  await shot(page, 'newsfeed-11-adapter-with-label')
+})
+
+test('Newsfeed shows no badge for an adapter without a publicationLabel', async ({ page }) => {
+  await gotoStory(page, 'adapter-without-label')
+  await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('NewsCard-0-title')).toBeVisible()
+  await expect(page.locator('[data-testid$="-badge"]')).toHaveCount(0)
+})
+
+test('Newsfeed shows "News is unavailable" when an adapter rejects with an AbortError the widget did not cause', async ({
+  page,
+}) => {
+  await gotoStory(page, 'adapter-rejects-abort-error')
+  await expect(page.getByText('News is unavailable')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByTestId('Newsfeed-loading')).toHaveCount(0)
+})
+
+test('Newsfeed gives up on an adapter that never settles after 15 seconds', async ({ page }) => {
+  await page.clock.install()
+  await gotoStory(page, 'adapter-never-settles')
+  await expect(page.getByTestId('Newsfeed-loading')).toBeVisible({ timeout: 20_000 })
+
+  await page.clock.fastForward(14_000)
+  await expect(page.getByTestId('Newsfeed-loading')).toBeVisible()
+  await expect(page.getByText('News is unavailable')).toHaveCount(0)
+
+  await page.clock.fastForward(2_000)
+  await expect(page.getByText('News is unavailable')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByTestId('Newsfeed-loading')).toHaveCount(0)
+  await shot(page, 'newsfeed-12-adapter-timeout')
+})
+
+test('Newsfeed aborts the adapter signal on unmount and shows no error', async ({ page }) => {
+  const pageErrors: string[] = []
+  page.on('pageerror', (error) => pageErrors.push(error.message))
+  await page.clock.install()
+  await gotoStory(page, 'adapter-unmounted-while-loading')
+  await expect(page.getByTestId('Newsfeed-loading')).toBeVisible({ timeout: 20_000 })
+
+  await page.getByRole('button', { name: 'Unmount' }).click()
+  await expect(page.getByTestId('Newsfeed-loading')).toHaveCount(0)
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __newsAdapterAborted?: boolean }).__newsAdapterAborted,
+    ),
+  ).toBe(true)
+
+  await page.clock.fastForward(16_000)
+  await expect(page.getByText('News is unavailable')).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})

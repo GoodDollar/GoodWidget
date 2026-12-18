@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { clearNewsCache, loadNewsCached, peekCachedNews } from './cache.ts'
-import { buildFeedUrl, fetchNewsfeed } from './fetchNewsfeed.ts'
+import { buildFeedUrl, fetchNewsfeed, loadWithTimeout } from './fetchNewsfeed.ts'
 import { normalizeNewsItems } from './normalize.ts'
 import { invokeHostCallbackSafely, toSafeHttpUrl } from './safeUrl.ts'
 import { getSourceKey, isNewsfeedConfigValid } from './source.ts'
@@ -106,6 +106,18 @@ test('isNewsfeedConfigValid validates configs and adapters', () => {
   assert.equal(isNewsfeedConfigValid({ feedUrl: 'https://feed.example.com', tag: 1 }), false)
   assert.equal(isNewsfeedConfigValid({ sourceId: 'fixtures', load: async () => [] }), true)
   assert.equal(isNewsfeedConfigValid({ sourceId: '', load: async () => [] }), false)
+  assert.equal(
+    isNewsfeedConfigValid({
+      sourceId: 'fixtures',
+      publicationLabel: 'GoodDollar',
+      load: async () => [],
+    }),
+    true,
+  )
+  assert.equal(
+    isNewsfeedConfigValid({ sourceId: 'fixtures', publicationLabel: 1, load: async () => [] }),
+    false,
+  )
 })
 
 test('getSourceKey separates feeds that differ by endpoint, tag, context or page size', () => {
@@ -271,5 +283,82 @@ test('loadNewsCached turns a throwing adapter into a rejection', async () => {
       },
       { signal: never },
     ),
+  )
+})
+
+test('loadNewsCached does not cache empty results but still shares the request', async () => {
+  clearNewsCache()
+  let calls = 0
+  let release: () => void = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  const load = async () => {
+    calls += 1
+    await gate
+    return calls === 1 ? [] : [{ id: '1', title: 'One' }]
+  }
+  const pending = [
+    loadNewsCached('empty', load, { signal: never }),
+    loadNewsCached('empty', load, { signal: never }),
+  ]
+  release()
+  const [first, second] = await Promise.all(pending)
+  assert.equal(calls, 1)
+  assert.deepEqual([first, second], [[], []])
+  assert.equal(peekCachedNews('empty'), undefined)
+
+  const later = await loadNewsCached('empty', load, { signal: never })
+  assert.equal(calls, 2)
+  assert.equal(later.length, 1)
+  assert.equal(peekCachedNews('empty')?.length, 1)
+})
+
+test('loadWithTimeout passes results through and clears its timer', async () => {
+  const entries = await loadWithTimeout(async () => [{ id: '1' }], never, 20)
+  assert.deepEqual(entries, [{ id: '1' }])
+  await assert.rejects(
+    loadWithTimeout(
+      async () => {
+        throw new NewsfeedError('http', 'nope')
+      },
+      never,
+      20,
+    ),
+    (error: unknown) => error instanceof NewsfeedError && error.kind === 'http',
+  )
+})
+
+test('loadWithTimeout times out an adapter that never settles and aborts its signal', async () => {
+  let adapterSignal: AbortSignal | undefined
+  await assert.rejects(
+    loadWithTimeout(
+      (signal) => {
+        adapterSignal = signal
+        return new Promise<unknown[]>(() => {})
+      },
+      never,
+      20,
+    ),
+    (error: unknown) => error instanceof NewsfeedError && error.kind === 'timeout',
+  )
+  assert.equal(adapterSignal?.aborted, true)
+})
+
+test('loadWithTimeout rejects with an AbortError only when the caller aborts', async () => {
+  const caller = new AbortController()
+  let adapterSignal: AbortSignal | undefined
+  const pending = loadWithTimeout(
+    (signal) => {
+      adapterSignal = signal
+      return new Promise<unknown[]>(() => {})
+    },
+    caller.signal,
+    1000,
+  )
+  caller.abort()
+  await assert.rejects(pending, (error: unknown) => (error as Error).name === 'AbortError')
+  assert.equal(adapterSignal?.aborted, true)
+  await assert.rejects(
+    loadWithTimeout(() => new Promise<unknown[]>(() => {}), caller.signal, 1000),
+    (error: unknown) => (error as Error).name === 'AbortError',
   )
 })

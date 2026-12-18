@@ -17,6 +17,7 @@ type NewsState =
   | 'populated'
   | 'long-text'
   | 'empty'
+  | 'empty-then-items'
   | 'unavailable'
   | 'loading'
   | 'slow'
@@ -35,6 +36,7 @@ const FEED_BY_STATE: Record<Exclude<NewsState, 'off' | 'invalid'>, string> = {
   populated: NEWS_FEED_URLS.populated,
   'long-text': NEWS_FEED_URLS.longText,
   empty: NEWS_FEED_URLS.empty,
+  'empty-then-items': NEWS_FEED_URLS.emptyThenItems,
   unavailable: NEWS_FEED_URLS.error,
   loading: NEWS_FEED_URLS.hang,
   slow: NEWS_FEED_URLS.slow,
@@ -81,6 +83,7 @@ const meta: Meta<CitizenClaimWidgetNewsArgs> = {
         'populated',
         'long-text',
         'empty',
+        'empty-then-items',
         'unavailable',
         'loading',
         'slow',
@@ -125,6 +128,11 @@ export const NewsTabLongText: Story = {
   args: { initialTab: 'news-feed', newsState: 'long-text' },
 }
 export const NewsTabEmpty: Story = { render, args: { initialTab: 'news-feed', newsState: 'empty' } }
+/** The feed is empty on the first request and has items on the next one. */
+export const NewsTabEmptyThenItems: Story = {
+  render,
+  args: { initialTab: 'news-feed', newsState: 'empty-then-items' },
+}
 export const NewsTabUnavailable: Story = {
   render,
   args: { initialTab: 'news-feed', newsState: 'unavailable' },

@@ -2,7 +2,52 @@ import { NewsfeedError } from './types.ts'
 import type { NewsfeedConfig } from './types.ts'
 
 export const DEFAULT_PAGE_SIZE = 20
-const REQUEST_TIMEOUT_MS = 15_000
+export const REQUEST_TIMEOUT_MS = 15_000
+
+/**
+ * Runs an adapter load with the same timeout as URL feeds. The timeout aborts the signal handed to
+ * `load` and rejects even when the adapter ignores that signal; a caller abort rejects with an AbortError.
+ */
+export function loadWithTimeout(
+  load: (signal: AbortSignal) => Promise<unknown[]>,
+  callerSignal: AbortSignal,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<unknown[]> {
+  return new Promise<unknown[]>((resolve, reject) => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const cleanup = () => {
+      clearTimeout(timer)
+      callerSignal.removeEventListener('abort', onCallerAbort)
+    }
+    const onCallerAbort = () => {
+      cleanup()
+      controller.abort()
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    if (callerSignal.aborted) {
+      onCallerAbort()
+      return
+    }
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+    timer = setTimeout(() => {
+      cleanup()
+      controller.abort()
+      reject(new NewsfeedError('timeout', 'The news request timed out'))
+    }, timeoutMs)
+
+    new Promise<unknown[]>((done) => done(load(controller.signal))).then(
+      (entries) => {
+        cleanup()
+        resolve(entries)
+      },
+      (error) => {
+        cleanup()
+        reject(error)
+      },
+    )
+  })
+}
 
 export function buildFeedUrl(config: NewsfeedConfig, page: number, pageSize: number): string {
   const url = new URL(config.feedUrl)

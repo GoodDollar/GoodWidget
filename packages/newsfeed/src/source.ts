@@ -15,7 +15,11 @@ export function isNewsfeedConfigValid(source: unknown): source is NewsfeedSource
   const candidate = source as Record<string, unknown>
 
   if (typeof candidate.load === 'function') {
-    return typeof candidate.sourceId === 'string' && candidate.sourceId.trim() !== ''
+    return (
+      typeof candidate.sourceId === 'string' &&
+      candidate.sourceId.trim() !== '' &&
+      isOptionalString(candidate.publicationLabel)
+    )
   }
 
   if (!toSafeHttpUrl(candidate.feedUrl)) return false
