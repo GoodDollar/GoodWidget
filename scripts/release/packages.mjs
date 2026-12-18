@@ -18,6 +18,12 @@ export const packages = [
     dependencies: ['@goodwidget/ui', '@goodwidget/core'],
   },
   {
+    dir: 'packages/newsfeed',
+    name: '@goodwidget/newsfeed',
+    kind: 'shared',
+    dependencies: ['@goodwidget/ui'],
+  },
+  {
     dir: 'packages/ai-credits-widget',
     name: '@goodwidget/ai-credits-widget',
     kind: 'widget',
@@ -27,7 +33,12 @@ export const packages = [
     dir: 'packages/citizen-claim-widget',
     name: '@goodwidget/citizen-claim-widget',
     kind: 'widget',
-    dependencies: ['@goodwidget/ui', '@goodwidget/core', '@goodwidget/embed'],
+    dependencies: [
+      '@goodwidget/ui',
+      '@goodwidget/core',
+      '@goodwidget/embed',
+      '@goodwidget/newsfeed',
+    ],
   },
   {
     dir: 'packages/bridging-widget',

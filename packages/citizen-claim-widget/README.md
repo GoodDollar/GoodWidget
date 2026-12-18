@@ -92,3 +92,28 @@ The custom element dispatches the following DOM CustomEvents:
 - `next-task-clicked`: Dispatched when the user presses the primary CTA (`event.detail = { ctaTarget }`).
 - `next-task-dismissed`: Dispatched when the user dismisses the sheet via the close button, overlay press, or skip link (`event.detail = { reason }`).
 
+
+## News tab (`newsFeed`)
+
+The News tab is off by default. Pass `newsFeed` to show it:
+
+```tsx
+<CitizenClaimWidget
+  provider={provider}
+  newsFeed={{
+    feedUrl: 'https://feed.example.com/posts', // required, http(s)
+    tag: 'ubi', // optional
+    context: 'claim', // optional
+    pageSize: 20, // optional, defaults to 20
+    publicationLabel: 'GoodDollar', // optional badge text; no badge when empty
+  }}
+  onNewsItemClicked={({ id, url }) => analytics.track('news_click', { id, url })}
+/>
+```
+
+- The widget requests `GET <feedUrl>?page=0&pageSize=<n>[&tag=][&context=]` and expects `{ "data": [...] }`. Each entry uses `id`, `title`, `content`, `link`, `picture.url` and `publishedAt`. Entries without an `id` or `title` are skipped, and only http(s) links and images are used. The feed must allow cross-origin `GET` requests from the host page.
+- Results are cached for the page session. Empty results are not cached, so an empty feed is requested again when the News tab is reopened. A failed load shows "News is unavailable" with a Retry button and is never cached.
+- Instead of a config you can pass an adapter, `{ sourceId, publicationLabel?, load({ page, pageSize, signal }) }`, whose `load` resolves to the feed's `data` array. `publicationLabel` is the optional badge text, as for the config. An adapter load times out after 15 seconds like a URL feed (the `signal` is aborted and "News is unavailable" is shown, even if `load` ignores the signal).
+- An invalid `newsFeed` hides the News tab and logs one console warning. `initialTab: 'news-feed'` falls back to `claim` while the tab is hidden.
+- The News tab content has 16px of horizontal padding inside the widget, so cards are 448px wide in a 480px widget.
+- Custom element: set `el.newsFeed = { ... }` as a property and listen for `news-item-clicked` (`event.detail = { id, url }`).

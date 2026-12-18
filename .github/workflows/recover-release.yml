@@ -13,6 +13,7 @@ on:
           - '@goodwidget/ui'
           - '@goodwidget/core'
           - '@goodwidget/embed'
+          - '@goodwidget/newsfeed'
           - '@goodwidget/ai-credits-widget'
           - '@goodwidget/citizen-claim-widget'
           - '@goodwidget/bridging-widget'
