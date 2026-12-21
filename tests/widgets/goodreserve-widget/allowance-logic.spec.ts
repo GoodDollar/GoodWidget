@@ -12,7 +12,7 @@ import {
   waitForAllowance,
   type AllowanceQuery,
 } from '../../../packages/goodreserve-widget/src/allowance'
-import { isAllowanceError } from '../../../packages/goodreserve-widget/src/errors'
+import { isAllowanceError, mapReserveError } from '../../../packages/goodreserve-widget/src/errors'
 
 const QUERY: AllowanceQuery = {
   token: '0x0000000000000000000000000000000000000001',
@@ -97,4 +97,17 @@ test.describe('allowance back-off', () => {
 test('allowance-class errors are recognised', () => {
   expect(isAllowanceError(new Error('ERC20: transfer amount exceeds allowance'))).toBe(true)
   expect(isAllowanceError(new Error('user rejected the request'))).toBe(false)
+})
+
+test('node connection failures that mention allowance() are not allowance errors', () => {
+  const transportError = new Error('HTTP request failed. Details: allowance(address,address)')
+  transportError.name = 'HttpRequestError'
+  const wrappedError = new Error('The contract function "allowance" reverted', {
+    cause: transportError,
+  })
+  expect(isAllowanceError(transportError)).toBe(false)
+  expect(isAllowanceError(wrappedError)).toBe(false)
+  expect(mapReserveError(transportError, 'Swap failed.')).toBe(
+    'Unable to reach the network. Check your connection and try again.',
+  )
 })

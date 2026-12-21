@@ -105,10 +105,18 @@ export function useReserveQuote(
         // Pool stats are read alongside the quote so price impact and exit
         // contribution describe the same pool state as the quoted output. A stats
         // failure only degrades those two rows to "N/A"; it never blocks the quote.
-        const [output, reserveStats] = await Promise.all([
+        // The quote's validity window starts when the quote itself returns, not when the
+        // (possibly slower) stats read finishes.
+        let quoteReceivedAt = Date.now()
+        const quotePromise =
           state.direction === 'buy'
             ? sdk.getBuyQuote(stableToken, input)
-            : sdk.getSellQuote(input, stableToken),
+            : sdk.getSellQuote(input, stableToken)
+        const [output, reserveStats] = await Promise.all([
+          quotePromise.then((quoteOutput) => {
+            quoteReceivedAt = Date.now()
+            return quoteOutput
+          }),
           sdk.getReserveStats().catch(() => null),
         ])
 
@@ -143,7 +151,7 @@ export function useReserveQuote(
             }),
             exitContributionPercent: formatExitContribution(state.direction, reserveStats),
           },
-          quoteExpiresAt: Date.now() + QUOTE_TTL_MS,
+          quoteExpiresAt: quoteReceivedAt + QUOTE_TTL_MS,
           warning: refs.quoteRefreshNoticeRef.current,
           error: null,
         })

@@ -98,6 +98,11 @@ export function useReserveSwap(
         allowanceReading.current === null ||
         allowanceReading.current < allowanceReading.required
       if (refs.sdkRef.current !== sdk || refs.statusRef.current !== 'confirm_dialog') return
+      // The allowance read can be slow; do not ask the wallet to sign for an expired quote.
+      if (state.quoteExpiresAt !== null && Date.now() >= state.quoteExpiresAt) {
+        refreshExpiredQuote()
+        return
+      }
       applyStatePatch({
         status: approvalNeeded ? 'approval_pending' : 'swap_pending',
         error: null,
@@ -146,6 +151,12 @@ export function useReserveSwap(
           throw new Error('Approved allowance not visible yet.')
         }
         refs.forceApprovalRef.current = false
+        // Approval and its confirmation can take a while; do not sign a swap on an expired quote.
+        // The approval stays valid, so the next review will not ask for it again.
+        if (state.quoteExpiresAt !== null && Date.now() >= state.quoteExpiresAt) {
+          refreshExpiredQuote()
+          return
+        }
         applyStatePatch({
           status: 'swap_pending',
           allowance: describeAllowance(
@@ -187,20 +198,30 @@ export function useReserveSwap(
       })
     } catch (err: unknown) {
       if (refs.sdkRef.current === sdk) {
-        // Re-read the allowance so the error shows what is actually approved now. An allowance
-        // failure, or an allowance that is missing/unreadable, makes the next attempt approve again.
-        const allowanceAfterError = await readSwapAllowance(
-          state.direction,
-          state.inputAmount,
-          state.tokenInSymbol,
-        ).catch(() => null)
-        refs.forceApprovalRef.current =
-          isAllowanceError(err) || allowanceAfterError?.view.status !== 'sufficient'
+        // An allowance failure makes the next attempt approve again; the pre-flight read of the
+        // next attempt also forces approval when the allowance is missing or unreadable.
+        refs.forceApprovalRef.current = isAllowanceError(err)
         applyStatePatch({
           status: 'swap_error',
           error: mapReserveError(err, 'Swap failed.'),
-          allowance: allowanceAfterError?.view ?? state.allowance,
+          allowance: state.allowance,
         })
+        // Re-read the allowance without blocking the error screen, so it shows what is approved
+        // now. The result is dropped if the user already moved on from this error.
+        const errorStatusToken = refs.sdkRef.current
+        readSwapAllowance(state.direction, state.inputAmount, state.tokenInSymbol)
+          .then((allowanceAfterError) => {
+            if (
+              allowanceAfterError &&
+              refs.sdkRef.current === errorStatusToken &&
+              refs.statusRef.current === 'swap_error'
+            ) {
+              applyStatePatch({ allowance: allowanceAfterError.view })
+            }
+          })
+          .catch((readError) => {
+            console.error('[GoodReserveWidget] post-error allowance read failed', readError)
+          })
       }
     } finally {
       refs.swapRequestRef.current = false

@@ -92,15 +92,21 @@ export function useReserveHistory(
   applyStatePatch: (patch: Partial<ReserveSwapWidgetAdapterState>) => void,
   mockState: Partial<ReserveSwapWidgetAdapterState> | undefined,
   environment: ReserveWidgetEnvironment,
-  xdcRpcUrl?: string,
+  xdcRpcUrl: string | undefined,
+  rebuildSdk: () => Promise<void>,
 ) {
   // Bumped by "refresh" to re-run the scan with unchanged inputs.
   const [scanRequestNonce, setScanRequestNonce] = useState(0)
   const scanRunIdRef = useRef(0)
 
   const refreshHistory = useCallback(() => {
+    // Without an SDK there is nothing to scan: rebuild it first, then scan again.
+    if (!refs.sdkRef.current) {
+      void rebuildSdk().then(() => setScanRequestNonce((nonce) => nonce + 1))
+      return
+    }
     setScanRequestNonce((nonce) => nonce + 1)
-  }, [])
+  }, [rebuildSdk, refs])
 
   const { activeTab, address, chainId, status } = state
   const sdkAvailable = !STATUSES_WITHOUT_SDK.includes(status)
@@ -111,6 +117,17 @@ export function useReserveHistory(
     const scanRunId = ++scanRunIdRef.current
     const isCancelled = () => scanRunIdRef.current !== scanRunId || !refs.mountedRef.current
     const sdk = refs.sdkRef.current
+    if (shouldScan && !sdk) {
+      // The reserve connection failed during start-up (quote_error); say so instead of staying blank.
+      applyStatePatch({
+        history: {
+          ...IDLE_HISTORY_VIEW,
+          status: 'error',
+          incomplete: true,
+          error: 'Could not connect to the reserve. Retry to reconnect and load your swaps.',
+        },
+      })
+    }
     if (!shouldScan || !sdk || !address || chainId === null || !(chainId in RESERVE_CHAINS)) {
       return () => {
         scanRunIdRef.current++
@@ -166,6 +183,8 @@ export function useReserveHistory(
           fetchSwaps,
           isCancelled,
           onProgress: ({ cache, remainingWeeks, newestWeekDone }) => {
+            // A superseded scan must not overwrite what a newer scan already stored.
+            if (isCancelled()) return
             saveHistoryCache(storage, cacheKey, cache)
             const inputs = { ...viewBase, cache, headBlock }
             publishView({
@@ -191,6 +210,8 @@ export function useReserveHistory(
               (swap) => resolvedByKey.get(`${swap.hash}:${swap.logIndex}`) ?? swap,
             ),
           }
+          // The timestamp lookup is slow; skip the write if a newer scan took over meanwhile.
+          if (isCancelled()) return
           saveHistoryCache(storage, cacheKey, finalCache)
         }
 

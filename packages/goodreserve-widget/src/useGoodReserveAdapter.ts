@@ -142,7 +142,10 @@ export function useGoodReserveAdapter(
   useReserveQuote(refs, state, applyStatePatch, mockState, quoteRefreshNonce)
 
   // 3. Allowance reads: what the broker may currently spend of the input token.
-  const { readSwapAllowance, refreshAllowance } = useReserveAllowance(refs, applyStatePatch)
+  const { readSwapAllowance, refreshAllowance, invalidateAllowanceRefresh } = useReserveAllowance(
+    refs,
+    applyStatePatch,
+  )
 
   // 4. Swap execution: stale-quote guard → approval → buy/sell → success/error.
   const executeSwap = useReserveSwap(
@@ -163,6 +166,7 @@ export function useGoodReserveAdapter(
     mockState,
     environment,
     xdcRpcUrl,
+    bootstrapSdk,
   )
 
   // 6. UI action adapters — direction, amount, overlay, slippage, refresh.
@@ -175,6 +179,9 @@ export function useGoodReserveAdapter(
       setDirection: (direction: ReserveSwapDirection) => {
         // Any pending stale-quote notice is about the previous leg — drop it.
         refs.quoteRefreshNoticeRef.current = null
+        // An allowance failure on the previous leg's token says nothing about this one.
+        refs.forceApprovalRef.current = false
+        invalidateAllowanceRefresh()
         const stableSymbol = getStableSymbol(chainId)
         applyStatePatch({
           direction,
@@ -202,6 +209,8 @@ export function useGoodReserveAdapter(
         if (value === state.inputAmount) return
         // The user re-entered an amount, so the stale-quote notice no longer applies.
         refs.quoteRefreshNoticeRef.current = null
+        // An allowance read for the previous amount must not land on the new one.
+        invalidateAllowanceRefresh()
         // Drop the previous quote immediately: it was computed for the old
         // amount and must not be reviewable while the new quote is pending.
         applyStatePatch({
@@ -214,6 +223,7 @@ export function useGoodReserveAdapter(
       setMaxAmount: () => {
         if (state.inputAmount === state.tokenInBalance) return
         refs.quoteRefreshNoticeRef.current = null
+        invalidateAllowanceRefresh()
         // Full precision on purpose: rounding here would leave dust behind and
         // stop MAX from actually spending the whole balance. The view formats
         // the display separately.
@@ -261,6 +271,7 @@ export function useGoodReserveAdapter(
         void refreshAllowance(state.direction, state.inputAmount, state.tokenInSymbol)
       },
       closeConfirm: () => {
+        invalidateAllowanceRefresh()
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       executeSwap,
@@ -280,6 +291,7 @@ export function useGoodReserveAdapter(
       chainId,
       connect,
       executeSwap,
+      invalidateAllowanceRefresh,
       mockState,
       switchChain,
       refs,

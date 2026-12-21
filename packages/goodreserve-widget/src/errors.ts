@@ -97,8 +97,30 @@ function extractRevertReason(message: string): string | null {
   return reason || null
 }
 
+// viem error class names for failures of the connection to the node (not of the contract call).
+// Their message embeds the called function ("allowance(address owner, ...)"), which would
+// otherwise look like an allowance failure.
+const TRANSPORT_ERROR_NAMES = [
+  'HttpRequestError',
+  'TimeoutError',
+  'WebSocketRequestError',
+  'UrlRequiredError',
+] as const
+
+// True when the error, or any error in its cause chain, is a node connection failure.
+function isTransportError(err: unknown): boolean {
+  let current: unknown = err
+  // The depth cap guards against circular cause chains.
+  for (let depth = 0; depth < 10 && current instanceof Error; depth++) {
+    if ((TRANSPORT_ERROR_NAMES as readonly string[]).includes(current.name)) return true
+    current = current.cause
+  }
+  return false
+}
+
 // True when the error is an allowance failure, so the next attempt must request approval again.
 export function isAllowanceError(err: unknown): boolean {
+  if (isTransportError(err)) return false
   const message = err instanceof Error ? err.message : String(err ?? '')
   const lower = message.toLowerCase()
   return ALLOWANCE_ERROR_NEEDLES.some((needle) => lower.includes(needle))
@@ -112,6 +134,8 @@ export function mapReserveError(err: unknown, fallback: string): string {
   const lower = message.toLowerCase()
 
   for (const rule of RESERVE_ERROR_RULES) {
+    // A node connection failure that merely mentions "allowance" is not an allowance failure.
+    if (rule.match === ALLOWANCE_ERROR_NEEDLES && isTransportError(err)) continue
     if (rule.match.some((needle) => lower.includes(needle))) {
       // Special-case revert: try to extract a clean reason, otherwise use the
       // generic revert message.

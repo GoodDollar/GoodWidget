@@ -136,9 +136,14 @@ export async function scanSwapHistory(
         fromBlock: chunkRange.fromBlock,
         toBlock: Math.min(chunkRange.toBlock, lastConfirmedBlock),
       }
+      // The fetch is authoritative for its range: a cached swap that is no longer returned
+      // (for example after a chain reorganization) is dropped instead of kept forever.
+      const cachedSwapsOutsideChunk = cache.swaps.filter(
+        (swap) => swap.blockNumber < chunkRange.fromBlock || swap.blockNumber > chunkRange.toBlock,
+      )
       cache = {
         ...cache,
-        swaps: mergeSwaps(cache.swaps, foundSwaps),
+        swaps: mergeSwaps(cachedSwapsOutsideChunk, foundSwaps),
         coverage:
           confirmedChunkRange.fromBlock <= confirmedChunkRange.toBlock
             ? addCoverage(cache.coverage, confirmedChunkRange)
@@ -147,7 +152,8 @@ export async function scanSwapHistory(
       nextToBlock = chunkRange.fromBlock - 1
       onProgress({
         cache,
-        remainingWeeks: weekSlices.length - sliceIndex - (nextToBlock < weekSlice.fromBlock ? 1 : 0),
+        remainingWeeks:
+          weekSlices.length - sliceIndex - (nextToBlock < weekSlice.fromBlock ? 1 : 0),
         newestWeekDone: sliceIndex > 0 || nextToBlock < weekSlice.fromBlock,
       })
     }

@@ -109,9 +109,36 @@ export async function waitForAllowance(
   const deadline = Date.now() + ALLOWANCE_BACKOFF_TOTAL_BUDGET_MS
   for (let attempt = 0; Date.now() < deadline; attempt++) {
     if (shouldStop()) return null
-    const allowance = await readAllowanceOrNull(publicClient, query)
+    // A slow read must not run past the budget, so it races against the remaining time.
+    const allowance = await withTimeoutOrNull(
+      readAllowanceOrNull(publicClient, query),
+      deadline - Date.now(),
+    )
     if (allowance !== null && allowance >= requiredAmount) return allowance
-    await new Promise<void>((resolve) => setTimeout(resolve, allowanceBackoffDelayMs(attempt)))
+    // The last pause is cut to the remaining budget so the total never exceeds it.
+    const pauseMs = Math.min(allowanceBackoffDelayMs(attempt), deadline - Date.now())
+    if (pauseMs <= 0) return null
+    await new Promise<void>((resolve) => setTimeout(resolve, pauseMs))
   }
   return null
+}
+
+// Resolves with the promise's value, or null if it does not settle within `timeoutMs`.
+function withTimeoutOrNull<Value>(
+  promise: Promise<Value>,
+  timeoutMs: number,
+): Promise<Value | null> {
+  return new Promise((resolve) => {
+    const timerId = setTimeout(() => resolve(null), Math.max(0, timeoutMs))
+    promise.then(
+      (value) => {
+        clearTimeout(timerId)
+        resolve(value)
+      },
+      () => {
+        clearTimeout(timerId)
+        resolve(null)
+      },
+    )
+  })
 }

@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { parseUnits } from 'viem'
 import type {
   ReserveAllowanceView,
@@ -26,6 +26,9 @@ export function useReserveAllowance(
   refs: ReserveRefs,
   applyStatePatch: (patch: Partial<ReserveSwapWidgetAdapterState>) => void,
 ) {
+  // Identifies the newest confirm-drawer refresh; older reads are discarded when they finish.
+  const latestRefreshIdRef = useRef(0)
+
   // Reads the allowance for spending `inputAmount` of the direction's input token.
   // Returns null when the SDK/wallet is not ready or the amount is not a valid number.
   const readSwapAllowance = useCallback(
@@ -67,13 +70,22 @@ export function useReserveAllowance(
     [refs],
   )
 
+  // Makes any refresh that is still reading stale, e.g. when the review closes or the swap inputs change.
+  const invalidateAllowanceRefresh = useCallback(() => {
+    latestRefreshIdRef.current++
+  }, [])
+
   // Reads and publishes the allowance to widget state (best effort; failures leave the view as-is).
   const refreshAllowance = useCallback(
     async (direction: ReserveSwapDirection, inputAmount: string, tokenInSymbol: string) => {
       const sdk = refs.sdkRef.current
+      const refreshId = ++latestRefreshIdRef.current
       try {
         const reading = await readSwapAllowance(direction, inputAmount, tokenInSymbol)
-        if (reading && refs.sdkRef.current === sdk) applyStatePatch({ allowance: reading.view })
+        const isLatestRefresh = refreshId === latestRefreshIdRef.current
+        if (reading && isLatestRefresh && refs.sdkRef.current === sdk) {
+          applyStatePatch({ allowance: reading.view })
+        }
       } catch (err) {
         console.error('[GoodReserveWidget] allowance refresh failed', err)
       }
@@ -81,5 +93,5 @@ export function useReserveAllowance(
     [applyStatePatch, readSwapAllowance, refs],
   )
 
-  return { readSwapAllowance, refreshAllowance }
+  return { readSwapAllowance, refreshAllowance, invalidateAllowanceRefresh }
 }
