@@ -4,7 +4,7 @@ declare const process: {
 
 interface Window {
   ethereum?: unknown
-  dataLayer: unknown[]
+  dataLayer?: unknown[]
 }
 
 interface ImportMetaEnv {

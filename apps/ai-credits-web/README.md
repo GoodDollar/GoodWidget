@@ -16,7 +16,7 @@ the browser, so do not put secrets in them.
 | `VITE_AI_CREDITS_GOODID_ADDRESS` | Celo GoodID contract used to determine bonus eligibility. | Widget default GoodID address; set explicitly for production. |
 | `VITE_AI_CREDITS_BASE_RPC_URL` | Base Mainnet RPC endpoint used for credit and operator reads. | Public Base RPC default. |
 | `VITE_AI_CREDITS_CELO_RPC_URL` | Celo Mainnet RPC endpoint used for payment and GoodID reads. | Public Celo RPC default. |
-| `VITE_AI_CREDITS_GTM_CONTAINER_ID` | Google Tag Manager container loaded for page-view tracking. The production deploy workflow sets it to `GTM-58L2BHTC`; no Vercel setting is needed. | Unset: no script loads and no `dataLayer` is created (previews, staging, local). |
+| `VITE_AI_CREDITS_GTM_CONTAINER_ID` | Optional Google Tag Manager container loaded for page-view tracking. Not set by the deploy workflow until tracking is approved for production. | Unset: no script loads and no `dataLayer` is created (all environments until enabled). |
 
 Example deployment configuration:
 

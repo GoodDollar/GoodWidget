@@ -34,13 +34,13 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // Second instance with the Tag Manager container configured, so the analytics-enabled
-      // tests run against it while every other test keeps tracking off.
+      // Second instance on a dedicated port (3002 is used by apps/superfluid-campaign-web) with
+      // the Tag Manager container configured, so analytics-enabled tests run against the expected env.
       command:
-        'pnpm --filter @goodwidget/ai-credits-web exec vite --host 127.0.0.1 --port 3002 --strictPort',
-      url: 'http://127.0.0.1:3002',
+        'pnpm --filter @goodwidget/ai-credits-web exec vite --host 127.0.0.1 --port 3004 --strictPort',
+      url: 'http://127.0.0.1:3004',
       env: { VITE_AI_CREDITS_GTM_CONTAINER_ID: 'GTM-58L2BHTC' },
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
   ],

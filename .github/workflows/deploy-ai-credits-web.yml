@@ -149,9 +149,6 @@ jobs:
         run: pnpm exec vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build deployment
-        # Page-view tracking is enabled only in this production build; preview and staging builds leave it unset.
-        env:
-          VITE_AI_CREDITS_GTM_CONTAINER_ID: GTM-58L2BHTC
         run: pnpm exec vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy production

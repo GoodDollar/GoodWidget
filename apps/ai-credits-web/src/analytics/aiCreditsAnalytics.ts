@@ -15,6 +15,17 @@ interface AnalyticsReadyEvent {
   ai_credits_referrer: string
 }
 
+// Reduces the referrer to its origin, or '' when absent, opaque (serialized as 'null'), or invalid.
+function normalizeReferrerOrigin(referrer: string): string {
+  if (!referrer) return ''
+  try {
+    const origin = new URL(referrer).origin
+    return origin === 'null' ? '' : origin
+  } catch {
+    return ''
+  }
+}
+
 // Builds the event the Tag Manager draft listens for. The page URL is one of two fixed values
 // chosen by the `source` query param; the referrer is reduced to its origin.
 function buildAnalyticsReadyEvent(search: string, referrer: string): AnalyticsReadyEvent {
@@ -23,7 +34,7 @@ function buildAnalyticsReadyEvent(search: string, referrer: string): AnalyticsRe
   return {
     event: 'ai_credits_analytics_ready',
     ai_credits_page_url: isAntseed ? ANTSEED_PAGE_URL : REGULAR_PAGE_URL,
-    ai_credits_referrer: referrer ? new URL(referrer).origin : '',
+    ai_credits_referrer: normalizeReferrerOrigin(referrer),
   }
 }
 
@@ -51,17 +62,18 @@ export function initializeAiCreditsAnalytics(containerId: string | undefined) {
   if (!containerId || hasInitializedAnalytics) return
   hasInitializedAnalytics = true
 
-  window.dataLayer = window.dataLayer || []
+  const dataLayer = window.dataLayer ?? []
+  window.dataLayer = dataLayer
 
   // Google's gtag snippet pushes the `arguments` object itself; pushing the rest array instead
   // would not be recognized as a gtag command. The rest parameter only types the call sites.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   function gtag(...gtagCommandArguments: unknown[]) {
-    window.dataLayer.push(arguments)
+    dataLayer.push(arguments)
   }
   gtag('js', new Date())
 
-  window.dataLayer.push(buildAnalyticsReadyEvent(window.location.search, document.referrer))
+  dataLayer.push(buildAnalyticsReadyEvent(window.location.search, document.referrer))
 
   appendGoogleTagManagerScript(containerId)
 }

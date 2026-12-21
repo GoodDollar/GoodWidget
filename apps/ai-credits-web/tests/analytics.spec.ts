@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const ANALYTICS_ENABLED_BASE_URL = 'http://127.0.0.1:3002'
+const ANALYTICS_ENABLED_BASE_URL = 'http://127.0.0.1:3004'
 const REGULAR_PAGE_URL = 'https://aicredits.gooddollar.org/'
 const ANTSEED_PAGE_URL = 'https://aicredits.gooddollar.org/?source=antseed'
 const TAG_MANAGER_REQUEST_PATTERN = '**/www.googletagmanager.com/**'
@@ -106,6 +106,17 @@ test.describe('analytics enabled', () => {
 
     expect(findAnalyticsReadyEvents(dataLayer)[0]).toMatchObject({
       ai_credits_referrer: 'https://example.com',
+    })
+  })
+
+  test('an opaque referrer normalizes to an empty string', async ({ page }) => {
+    await stubTagManager(page)
+
+    await page.goto('/', { referer: 'android-app://com.google.android.gm/' })
+    const dataLayer = await readDataLayerAtTagManagerLoad(page)
+
+    expect(findAnalyticsReadyEvents(dataLayer)[0]).toMatchObject({
+      ai_credits_referrer: '',
     })
   })
 
