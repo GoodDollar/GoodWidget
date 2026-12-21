@@ -299,6 +299,34 @@ function SecurityDetails() {
   )
 }
 
+// Footer shared by the landing page and the widget-only (?source=antseed) view so both
+// links carry the same legal pages.
+function AiCreditsFooter() {
+  return (
+    <XStack
+      tag="footer"
+      width="100%"
+      maxWidth={1120}
+      marginHorizontal="auto"
+      paddingHorizontal="$6"
+      paddingVertical="$6"
+      borderTopWidth={1}
+      borderColor="$borderColor"
+      justifyContent="space-between"
+      alignItems="center"
+      gap="$4"
+      $sm={{ paddingHorizontal: '$4', flexDirection: 'column', alignItems: 'flex-start' }}
+    >
+      <Text bold>GoodDollar × Antseed</Text>
+      <XStack gap="$4" alignItems="center" flexWrap="wrap">
+        <Anchor href={GOODDOLLAR_PRIVACY_POLICY_URL}>Privacy Policy</Anchor>
+        <Anchor href={GOODDOLLAR_TERMS_OF_USE_URL}>Terms and Conditions</Anchor>
+      </XStack>
+      <Text variant="caption">Developer preview · AI credits early beta</Text>
+    </XStack>
+  )
+}
+
 function LandingPage() {
   return (
     <YStack
@@ -382,27 +410,7 @@ function LandingPage() {
         </YStack>
       </YStack>
 
-      <XStack
-        tag="footer"
-        width="100%"
-        maxWidth={1120}
-        marginHorizontal="auto"
-        paddingHorizontal="$6"
-        paddingVertical="$6"
-        borderTopWidth={1}
-        borderColor="$borderColor"
-        justifyContent="space-between"
-        alignItems="center"
-        gap="$4"
-        $sm={{ paddingHorizontal: '$4', flexDirection: 'column', alignItems: 'flex-start' }}
-      >
-        <Text bold>GoodDollar × Antseed</Text>
-        <XStack gap="$4" alignItems="center" flexWrap="wrap">
-          <Anchor href={GOODDOLLAR_PRIVACY_POLICY_URL}>Privacy Policy</Anchor>
-          <Anchor href={GOODDOLLAR_TERMS_OF_USE_URL}>Terms and Conditions</Anchor>
-        </XStack>
-        <Text variant="caption">Developer preview · AI credits early beta</Text>
-      </XStack>
+      <AiCreditsFooter />
     </YStack>
   )
 }
@@ -411,17 +419,21 @@ function LandingPage() {
 // directly without the hero and security sections around it.
 function PurchaseOnlyView() {
   return (
-    <YStack
-      tag="main"
-      width="100%"
-      minHeight="100vh"
-      backgroundColor="$background"
-      justifyContent="center"
-      alignItems="center"
-      padding="$6"
-      data-testid="ai-credits-purchase-only"
-    >
-      <PurchaseFrame />
+    // Outer column keeps the footer below the centered widget on short and tall viewports.
+    <YStack width="100%" minHeight="100vh" backgroundColor="$background">
+      <YStack
+        tag="main"
+        flex={1}
+        width="100%"
+        justifyContent="center"
+        alignItems="center"
+        padding="$6"
+        data-testid="ai-credits-purchase-only"
+      >
+        <PurchaseFrame />
+      </YStack>
+
+      <AiCreditsFooter />
     </YStack>
   )
 }

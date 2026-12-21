@@ -180,16 +180,21 @@ test.describe('analytics not configured', () => {
   })
 })
 
-test('footer links to the GoodDollar privacy policy and terms', async ({ page }) => {
-  await page.goto('/')
+// The footer must carry the legal links on both the regular page and the Antseed widget-only view.
+for (const pagePath of ['/', '/?source=antseed']) {
+  test(`footer links to the GoodDollar privacy policy and terms on ${pagePath}`, async ({
+    page,
+  }) => {
+    await page.goto(pagePath)
 
-  const footer = page.locator('footer')
-  await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
-    'href',
-    'https://www.gooddollar.org/privacy-policy',
-  )
-  await expect(footer.getByRole('link', { name: 'Terms and Conditions' })).toHaveAttribute(
-    'href',
-    'https://www.gooddollar.org/terms-of-use',
-  )
-})
+    const footer = page.locator('footer')
+    await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute(
+      'href',
+      'https://www.gooddollar.org/privacy-policy',
+    )
+    await expect(footer.getByRole('link', { name: 'Terms and Conditions' })).toHaveAttribute(
+      'href',
+      'https://www.gooddollar.org/terms-of-use',
+    )
+  })
+}
