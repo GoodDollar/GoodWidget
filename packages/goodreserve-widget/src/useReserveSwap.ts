@@ -19,6 +19,13 @@ import type { SwapAllowanceReading } from './useReserveAllowance'
 //   - Success / error state transitions.
 // ---------------------------------------------------------------------------
 
+// Statuses in which the reviewed swap (confirm drawer through signing) is still the current draft.
+const ATTEMPT_STATUSES: ReserveSwapWidgetAdapterState['status'][] = [
+  'confirm_dialog',
+  'approval_pending',
+  'swap_pending',
+]
+
 export function useReserveSwap(
   refs: ReserveRefs,
   state: ReserveSwapWidgetAdapterState,
@@ -197,7 +204,13 @@ export function useReserveSwap(
         console.error('post-swap balance refresh failed', err)
       })
     } catch (err: unknown) {
-      if (refs.sdkRef.current === sdk) {
+      // Only publish the failure while this attempt's draft is still on screen; if the user
+      // changed direction or amount meanwhile, a late failure must not overwrite the new draft.
+      const attemptStillOnScreen = ATTEMPT_STATUSES.includes(refs.statusRef.current)
+      if (refs.sdkRef.current === sdk && !attemptStillOnScreen) {
+        console.error('[GoodReserveWidget] swap attempt failed after its draft was replaced', err)
+      }
+      if (refs.sdkRef.current === sdk && attemptStillOnScreen) {
         // An allowance failure makes the next attempt approve again; the pre-flight read of the
         // next attempt also forces approval when the allowance is missing or unreadable.
         refs.forceApprovalRef.current = isAllowanceError(err)

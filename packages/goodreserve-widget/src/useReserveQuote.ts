@@ -113,10 +113,15 @@ export function useReserveQuote(
             : await sdk.getSellQuote(input, stableToken)
         // The quote's validity window starts when the quote itself returns.
         const quoteReceivedAt = Date.now()
+        let statsGraceTimerId: ReturnType<typeof setTimeout> | undefined
         const reserveStats = await Promise.race([
           reserveStatsPromise,
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), RESERVE_STATS_GRACE_MS)),
+          new Promise<null>((resolve) => {
+            statsGraceTimerId = setTimeout(() => resolve(null), RESERVE_STATS_GRACE_MS)
+          }),
         ])
+        // Do not leave the grace timer scheduled when the statistics arrived first.
+        clearTimeout(statsGraceTimerId)
 
         // Drop the response if the input changed, or the SDK was rebuilt for
         // another network, while the request was in flight.

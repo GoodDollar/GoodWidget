@@ -55,6 +55,12 @@ export function getHistoryPublicClient(
   return publicClientPromise
 }
 
+// Drops the cached clients so the next scan builds its transport from the RPC endpoints known
+// now, e.g. when Retry follows a scan in which every endpoint of the old client failed.
+export function discardCachedHistoryClients(): void {
+  publicClientsByKey.clear()
+}
+
 export interface SwapLogFetcherConfig {
   publicClient: PublicClient
   broker: Address

@@ -18,6 +18,7 @@ import {
 import {
   BLOCK_TIME_SECONDS,
   createSwapLogFetcher,
+  discardCachedHistoryClients,
   getHistoryPublicClient,
   resolveSwapTimestamps,
 } from './historyClient'
@@ -100,6 +101,8 @@ export function useReserveHistory(
   const scanRunIdRef = useRef(0)
 
   const refreshHistory = useCallback(() => {
+    // A manual retry may follow a scan where every RPC of the cached client failed.
+    discardCachedHistoryClients()
     // Without an SDK there is nothing to scan: rebuild it first, then scan again.
     if (!refs.sdkRef.current) {
       void rebuildSdk().then(() => setScanRequestNonce((nonce) => nonce + 1))
