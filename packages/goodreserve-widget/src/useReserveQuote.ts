@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { formatUnits, parseUnits } from 'viem'
 import type { ReserveSwapWidgetAdapterState } from './widgetRuntimeContract'
-import { QUOTE_DEBOUNCE_MS, QUOTE_TTL_MS } from './constants'
+import { QUOTE_DEBOUNCE_MS, QUOTE_TTL_MS, RESERVE_STATS_GRACE_MS } from './constants'
 import { mapReserveError } from './errors'
 import { formatExitContribution, formatPriceImpact } from './priceImpact'
 import type { ReserveRefs } from './useReserveBootstrap'
@@ -104,20 +104,18 @@ export function useReserveQuote(
         const stableToken = sdk.getStableTokenAddress()
         // Pool stats are read alongside the quote so price impact and exit
         // contribution describe the same pool state as the quoted output. A stats
-        // failure only degrades those two rows to "N/A"; it never blocks the quote.
-        // The quote's validity window starts when the quote itself returns, not when the
-        // (possibly slower) stats read finishes.
-        let quoteReceivedAt = Date.now()
-        const quotePromise =
+        // failure or a stats read slower than RESERVE_STATS_GRACE_MS only degrades those
+        // two rows to "N/A"; it never blocks the quote.
+        const reserveStatsPromise = sdk.getReserveStats().catch(() => null)
+        const output =
           state.direction === 'buy'
-            ? sdk.getBuyQuote(stableToken, input)
-            : sdk.getSellQuote(input, stableToken)
-        const [output, reserveStats] = await Promise.all([
-          quotePromise.then((quoteOutput) => {
-            quoteReceivedAt = Date.now()
-            return quoteOutput
-          }),
-          sdk.getReserveStats().catch(() => null),
+            ? await sdk.getBuyQuote(stableToken, input)
+            : await sdk.getSellQuote(input, stableToken)
+        // The quote's validity window starts when the quote itself returns.
+        const quoteReceivedAt = Date.now()
+        const reserveStats = await Promise.race([
+          reserveStatsPromise,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), RESERVE_STATS_GRACE_MS)),
         ])
 
         // Drop the response if the input changed, or the SDK was rebuilt for

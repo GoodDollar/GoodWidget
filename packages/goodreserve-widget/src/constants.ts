@@ -25,13 +25,16 @@ export const QUOTE_DEBOUNCE_MS = 400
 // Reserve prices move; a stale quote's minReturn could no longer be safe.
 export const QUOTE_TTL_MS = 60_000
 
+// How long a returned quote waits for the optional pool statistics (price impact and exit
+// contribution) before it is shown without them.
+export const RESERVE_STATS_GRACE_MS = 1_500
+
 // Default slippage persisted in widget-local state.
 export const DEFAULT_SLIPPAGE_PERCENT = 0.1
 
 // Shown when a quote expires between opening the confirm drawer and pressing
 // Confirm. The widget re-quotes automatically; this explains the bounce back.
-export const QUOTE_REFRESHED_NOTICE =
-  'Quote refreshed — review the new amount before confirming.'
+export const QUOTE_REFRESHED_NOTICE = 'Quote refreshed — review the new amount before confirming.'
 
 // How many days back the Activity tab scans for swaps.
 export const HISTORY_LOOKBACK_DAYS = 30

@@ -111,3 +111,15 @@ test('node connection failures that mention allowance() are not allowance errors
     'Unable to reach the network. Check your connection and try again.',
   )
 })
+
+test('node limit failures wrapped in a contract call error are not allowance errors', () => {
+  const limitError = new Error('Request exceeds defined limit.')
+  limitError.name = 'LimitExceededRpcError'
+  const wrappedError = new Error(
+    'The contract function "allowance(address owner, address spender)" failed',
+    { cause: limitError },
+  )
+  expect(isAllowanceError(wrappedError)).toBe(false)
+  // A genuine on-chain allowance revert is still an allowance error.
+  expect(isAllowanceError(new Error('ERC20: transfer amount exceeds allowance'))).toBe(true)
+})

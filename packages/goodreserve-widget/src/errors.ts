@@ -97,7 +97,7 @@ function extractRevertReason(message: string): string | null {
   return reason || null
 }
 
-// viem error class names for failures of the connection to the node (not of the contract call).
+// viem error class names for failures of the node or its connection (not of the contract call).
 // Their message embeds the called function ("allowance(address owner, ...)"), which would
 // otherwise look like an allowance failure.
 const TRANSPORT_ERROR_NAMES = [
@@ -105,6 +105,10 @@ const TRANSPORT_ERROR_NAMES = [
   'TimeoutError',
   'WebSocketRequestError',
   'UrlRequiredError',
+  // The node refused the request because of a rate/range limit (JSON-RPC -32005) or because it
+  // is temporarily unavailable. Contract reverts are deliberately not listed here.
+  'LimitExceededRpcError',
+  'ResourceUnavailableRpcError',
 ] as const
 
 // True when the error, or any error in its cause chain, is a node connection failure.
