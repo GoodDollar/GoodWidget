@@ -37,6 +37,10 @@ const SWITCH_CHAIN_MANUAL_SELECTION_ERROR =
 const ANTSEED_API_DOCS = 'https://antseed.com/docs/guides/using-the-api/'
 const ANTSEED_SECURITY_DOCS = 'https://antseed.com/docs/security/'
 
+// Same legal pages GoodDapp links to.
+const GOODDOLLAR_PRIVACY_POLICY_URL = 'https://www.gooddollar.org/privacy-policy'
+const GOODDOLLAR_TERMS_OF_USE_URL = 'https://www.gooddollar.org/terms-of-use'
+
 function envAddress(value: string | undefined): `0x${string}` | undefined {
   return value ? (value as `0x${string}`) : undefined
 }
@@ -393,6 +397,10 @@ function LandingPage() {
         $sm={{ paddingHorizontal: '$4', flexDirection: 'column', alignItems: 'flex-start' }}
       >
         <Text bold>GoodDollar × Antseed</Text>
+        <XStack gap="$4" alignItems="center" flexWrap="wrap">
+          <Anchor href={GOODDOLLAR_PRIVACY_POLICY_URL}>Privacy Policy</Anchor>
+          <Anchor href={GOODDOLLAR_TERMS_OF_USE_URL}>Terms and Conditions</Anchor>
+        </XStack>
         <Text variant="caption">Developer preview · AI credits early beta</Text>
       </XStack>
     </YStack>

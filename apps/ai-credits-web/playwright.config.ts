@@ -26,11 +26,23 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'pnpm --filter @goodwidget/ai-credits-web dev --host 127.0.0.1',
-    url: 'http://127.0.0.1:3001',
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'pnpm --filter @goodwidget/ai-credits-web dev --host 127.0.0.1',
+      url: 'http://127.0.0.1:3001',
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    {
+      // Second instance with the Tag Manager container configured, so the analytics-enabled
+      // tests run against it while every other test keeps tracking off.
+      command:
+        'pnpm --filter @goodwidget/ai-credits-web exec vite --host 127.0.0.1 --port 3002 --strictPort',
+      url: 'http://127.0.0.1:3002',
+      env: { VITE_AI_CREDITS_GTM_CONTAINER_ID: 'GTM-58L2BHTC' },
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
   outputDir: '../../test-results/ai-credits-web',
 })
