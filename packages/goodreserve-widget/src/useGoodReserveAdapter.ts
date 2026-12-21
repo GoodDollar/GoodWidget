@@ -5,10 +5,7 @@ import type {
   ReserveSwapWidgetAdapterState,
   ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
-import {
-  DEFAULT_SLIPPAGE_PERCENT,
-  QUOTE_REFRESHED_NOTICE,
-} from './constants'
+import { DEFAULT_SLIPPAGE_PERCENT, QUOTE_REFRESHED_NOTICE } from './constants'
 
 import {
   balancesForDirection,
@@ -39,6 +36,7 @@ const initialState: ReserveSwapWidgetAdapterState = {
   warning: null,
   error: null,
   txHash: null,
+  approvalTxHash: null,
   lastSwapOutput: null,
   quoteExpiresAt: null,
 }
@@ -60,22 +58,32 @@ export function useGoodReserveAdapter(
     ...mockState,
   })
 
-  const refs = useReserveRefs(initialState.status, initialState.tokenInBalance, initialState.direction)
+  const refs = useReserveRefs(
+    initialState.status,
+    initialState.tokenInBalance,
+    initialState.direction,
+  )
 
   // Guarded setState — ignores updates after unmount.
-  const applyStatePatch = useCallback((patch: Partial<ReserveSwapWidgetAdapterState>) => {
-    if (!refs.mountedRef.current) return
-    setState((current) => {
-      let hasChanges = false
-      for (const key in patch) {
-        if (current[key as keyof ReserveSwapWidgetAdapterState] !== patch[key as keyof ReserveSwapWidgetAdapterState]) {
-          hasChanges = true
-          break
+  const applyStatePatch = useCallback(
+    (patch: Partial<ReserveSwapWidgetAdapterState>) => {
+      if (!refs.mountedRef.current) return
+      setState((current) => {
+        let hasChanges = false
+        for (const key in patch) {
+          if (
+            current[key as keyof ReserveSwapWidgetAdapterState] !==
+            patch[key as keyof ReserveSwapWidgetAdapterState]
+          ) {
+            hasChanges = true
+            break
+          }
         }
-      }
-      return hasChanges ? { ...current, ...patch } : current
-    })
-  }, [refs.mountedRef])
+        return hasChanges ? { ...current, ...patch } : current
+      })
+    },
+    [refs.mountedRef],
+  )
 
   // Sync critical state slices into refs for cross-effect reads.
   useReserveRefSync(refs, state)
@@ -104,8 +112,23 @@ export function useGoodReserveAdapter(
   }, [applyStatePatch, requestQuoteRefresh])
 
   // 1. Bootstrap: wallet connection, SDK construction, chain handling.
-  const { chainId, connect, switchChain, readActiveChainId, refreshBalances, bootstrapSdk, targetChainId, networkError } =
-    useReserveBootstrap(refs, applyStatePatch, mockState, environment, requestQuoteRefresh, xdcRpcUrl)
+  const {
+    chainId,
+    connect,
+    switchChain,
+    readActiveChainId,
+    refreshBalances,
+    bootstrapSdk,
+    targetChainId,
+    networkError,
+  } = useReserveBootstrap(
+    refs,
+    applyStatePatch,
+    mockState,
+    environment,
+    requestQuoteRefresh,
+    xdcRpcUrl,
+  )
 
   // 2. Quote pipeline: debounced input → SDK quote → display derivation.
   useReserveQuote(refs, state, applyStatePatch, mockState, quoteRefreshNonce)
@@ -136,13 +159,18 @@ export function useGoodReserveAdapter(
           tokenInSymbol: direction === 'buy' ? stableSymbol : 'G$',
           tokenOutSymbol: direction === 'buy' ? 'G$' : stableSymbol,
           // Remap cached on-chain balances to the new in/out slots.
-          ...balancesForDirection(direction, refs.balancesRef.current.stable, refs.balancesRef.current.gd),
+          ...balancesForDirection(
+            direction,
+            refs.balancesRef.current.stable,
+            refs.balancesRef.current.gd,
+          ),
           inputAmount: '',
           quote: null,
           status: 'idle',
           error: null,
           warning: null,
           txHash: null,
+          approvalTxHash: null,
           lastSwapOutput: null,
         })
       },
@@ -196,7 +224,13 @@ export function useGoodReserveAdapter(
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       openConfirm: () => {
-        if (refs.networkSwitchRef.current || refs.swapRequestRef.current || state.status !== 'quote_ready' || !state.quote) return
+        if (
+          refs.networkSwitchRef.current ||
+          refs.swapRequestRef.current ||
+          state.status !== 'quote_ready' ||
+          !state.quote
+        )
+          return
         refs.previousStatusRef.current = state.status
         applyStatePatch({ status: 'confirm_dialog' })
       },
@@ -231,5 +265,11 @@ export function useGoodReserveAdapter(
     ],
   )
 
-  return { state: { ...state, ...(mockState ?? {}) }, actions, targetChainId, networkError, environment }
+  return {
+    state: { ...state, ...(mockState ?? {}) },
+    actions,
+    targetChainId,
+    networkError,
+    environment,
+  }
 }

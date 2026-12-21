@@ -21,7 +21,15 @@ const renderStory = (
   mockState: ComponentProps<typeof GoodReserveWidget>['mockState'],
   dataTestId: string,
   defaultTheme?: 'light' | 'dark',
-) => <GoodReserveWidget provider={provider} mockState={mockState} defaultTheme={defaultTheme} />
+  hideIntro?: boolean,
+) => (
+  <GoodReserveWidget
+    provider={provider}
+    mockState={mockState}
+    defaultTheme={defaultTheme}
+    hideIntro={hideIntro}
+  />
+)
 
 export const NoProvider: Story = {
   render: () => renderStory(reserveWidgetMockStates.noProvider, 'GoodReserveWidget-no-provider'),
@@ -39,6 +47,17 @@ export const UnsupportedChain: Story = {
 
 export const IdleBuy: Story = {
   render: () => renderStory(reserveWidgetMockStates.idleBuy, 'GoodReserveWidget-idle-buy'),
+}
+
+// Host page already explains the widget, so the intro sentence is hidden.
+export const IdleBuyHostIntro: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.idleBuy,
+      'GoodReserveWidget-idle-buy-host-intro',
+      undefined,
+      true,
+    ),
 }
 
 export const AmountEditing: Story = {
@@ -108,8 +127,19 @@ export const ApprovalPending: Story = {
     renderStory(reserveWidgetMockStates.approvalPending, 'GoodReserveWidget-approval-pending'),
 }
 
+// Approval broadcast: the wallet step is done, waiting for it to confirm.
+export const ApprovalBroadcast: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.approvalBroadcast, 'GoodReserveWidget-approval-broadcast'),
+}
+
 export const SwapPending: Story = {
   render: () => renderStory(reserveWidgetMockStates.swapPending, 'GoodReserveWidget-swap-pending'),
+}
+
+export const SwapBroadcast: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.swapBroadcast, 'GoodReserveWidget-swap-broadcast'),
 }
 
 export const SwapSuccess: Story = {
@@ -118,4 +148,15 @@ export const SwapSuccess: Story = {
 
 export const SwapError: Story = {
   render: () => renderStory(reserveWidgetMockStates.swapError, 'GoodReserveWidget-swap-error'),
+}
+
+// Celo sell that failed on allowance: guides the user to approve again.
+export const AllowanceError: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.allowanceError, 'GoodReserveWidget-allowance-error'),
+}
+
+export const SellConfirmDialog: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.sellConfirmDialog, 'GoodReserveWidget-sell-confirm-dialog'),
 }

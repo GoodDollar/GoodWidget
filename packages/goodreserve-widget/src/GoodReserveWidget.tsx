@@ -13,11 +13,18 @@ function GoodReserveWidgetInner({
   onSwapError,
   mockState,
   preferredChainId,
+  hideIntro,
   environment,
   xdcRpcUrl,
 }: Pick<
   ReserveSwapWidgetProps,
-  'onSwapSuccess' | 'onSwapError' | 'mockState' | 'preferredChainId' | 'environment' | 'xdcRpcUrl'
+  | 'onSwapSuccess'
+  | 'onSwapError'
+  | 'mockState'
+  | 'preferredChainId'
+  | 'hideIntro'
+  | 'environment'
+  | 'xdcRpcUrl'
 >) {
   const adapter = useGoodReserveAdapter(mockState, environment, xdcRpcUrl)
   const { status, txHash, error, address, chainId } = adapter.state
@@ -47,7 +54,9 @@ function GoodReserveWidgetInner({
     }
   }, [status, txHash, error, address, chainId])
 
-  return <ReserveSwapView adapter={adapter} preferredChainId={preferredChainId} />
+  return (
+    <ReserveSwapView adapter={adapter} preferredChainId={preferredChainId} hideIntro={hideIntro} />
+  )
 }
 
 // Public widget entry wired to GoodWidget runtime context + theming contract.
@@ -60,6 +69,7 @@ export function GoodReserveWidget({
   onSwapError,
   mockState,
   preferredChainId,
+  hideIntro,
   environment = 'production',
   xdcRpcUrl,
 }: ReserveSwapWidgetProps) {
@@ -80,6 +90,7 @@ export function GoodReserveWidget({
           onSwapError={onSwapError}
           mockState={mockState}
           preferredChainId={preferredChainId}
+          hideIntro={hideIntro}
           environment={environment}
           xdcRpcUrl={xdcRpcUrl}
         />

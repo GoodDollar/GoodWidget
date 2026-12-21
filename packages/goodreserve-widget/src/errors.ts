@@ -54,6 +54,16 @@ const RESERVE_ERROR_RULES: readonly ErrorMatcher[] = [
     match: ['does not match reserve read-client chain'],
     message: 'Your wallet is on a different network. Switch back and try again.',
   },
+  // Missing/insufficient token approval (e.g. SuperToken "transfer amount exceeds
+  // allowance", or the SDK's "approved allowance not visible"). Must precede the
+  // generic 'revert' rule, which would surface the raw contract message. Retrying
+  // re-reads the allowance and asks the wallet to approve again; it never resubmits
+  // the old swap silently.
+  {
+    match: ['allowance'],
+    message:
+      'The token approval was not confirmed for this swap. Press Try again, review the swap and approve again in your wallet.',
+  },
   // On-chain revert — extract a clean, sanitized reason before falling back to
   // a generic message (never surface raw revert hex / addresses).
   {
@@ -62,7 +72,6 @@ const RESERVE_ERROR_RULES: readonly ErrorMatcher[] = [
   },
   // Reserve-specific: wallet gas, ERC20 allowance, slippage, missing SDK.
   { match: ['insufficient funds'], message: 'Insufficient funds for token amount or gas.' },
-  { match: ['allowance'], message: 'Insufficient allowance. Approve and try again.' },
   { match: ['slippage'], message: 'Slippage too high. Increase tolerance or reduce trade size.' },
   { match: ['unsupported chain'], message: 'Switch to Celo or XDC to continue.' },
   {
@@ -77,7 +86,10 @@ const RESERVE_ERROR_RULES: readonly ErrorMatcher[] = [
 function extractRevertReason(message: string): string | null {
   const reasonMatch = message.match(/reason:\s*(.+?)(?:\n|$)/i)
   if (!reasonMatch) return null
-  const reason = reasonMatch[1].replace(/[^\x20-\x7E]/g, '').trim().slice(0, 80)
+  const reason = reasonMatch[1]
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim()
+    .slice(0, 80)
   return reason || null
 }
 

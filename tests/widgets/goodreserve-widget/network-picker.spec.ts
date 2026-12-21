@@ -59,13 +59,16 @@ async function openInjectedWallet(page: Page, chainId = '0xa4ec') {
             wallet.switchRequests.push(requestedChainId)
             await wallet.waitForSwitch
             if (wallet.switchError !== null) {
-              throw Object.assign(new Error('Mock wallet rejected request'), { code: wallet.switchError })
+              throw Object.assign(new Error('Mock wallet rejected request'), {
+                code: wallet.switchError,
+              })
             }
             // Some connectors report the new chain only via a live read.
             if (!wallet.ignoreSwitch) wallet.changeChain(requestedChainId, false)
             return null
           }
-          if (method.includes('sendTransaction') || method.includes('sign')) wallet.signingRequests.push(method)
+          if (method.includes('sendTransaction') || method.includes('sign'))
+            wallet.signingRequests.push(method)
           throw new Error(`Unexpected wallet request: ${method}`)
         },
       },
@@ -73,7 +76,9 @@ async function openInjectedWallet(page: Page, chainId = '0xa4ec') {
   }, chainId)
 
   await page.goto(STORY)
-  await expect(page.getByTestId('GoodReserveWidget-injected-wallet')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('GoodReserveWidget-injected-wallet')).toBeVisible({
+    timeout: 30_000,
+  })
 }
 
 const celo = (page: Page) => page.getByTestId('GoodReserveWidget-network-42220')
@@ -82,34 +87,51 @@ const primary = (page: Page) => page.getByTestId('GoodReserveWidget-primary-cta'
 const errorMessage = (page: Page) => page.getByTestId('GoodReserveWidget-network-error')
 const input = (page: Page) => page.locator('input').first()
 
-test('renders the confirmed wallet chain and reconciles injected switches without events', async ({ page }) => {
+test('renders the confirmed wallet chain and reconciles injected switches without events', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await input(page).fill('10')
-  await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+  ).toBeVisible()
   await page.evaluate(() => {
     const wallet = window.reserveMockWallet
-    wallet.waitForSwitch = new Promise((resolve) => { wallet.releaseSwitch = resolve })
+    wallet.waitForSwitch = new Promise((resolve) => {
+      wallet.releaseSwitch = resolve
+    })
   })
   await xdc(page).click()
   await expect(page.getByRole('status')).toContainText('Switching to XDC')
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(primary(page)).toBeDisabled()
-  await page.evaluate(() => { window.reserveMockWallet.releaseSwitch?.() })
+  await page.evaluate(() => {
+    window.reserveMockWallet.releaseSwitch?.()
+  })
 
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')
-  await expect(page.getByTestId('GoodReserveWidget-amount-card-from').getByText('USDC', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-from').getByText('USDC', { exact: true }),
+  ).toBeVisible()
   await input(page).fill('10')
-  await expect(page.getByText('200.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('200.00', { exact: true }),
+  ).toBeVisible()
 
   await celo(page).click()
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')
-  expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual(['0x32', '0xa4ec'])
+  expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual([
+    '0x32',
+    '0xa4ec',
+  ])
 })
 
-test('keeps the wallet chain and gives a manual recovery for refused or unconfirmed switches', async ({ page }) => {
+test('keeps the wallet chain and gives a manual recovery for refused or unconfirmed switches', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   for (const [code, copy] of [
@@ -118,7 +140,9 @@ test('keeps the wallet chain and gives a manual recovery for refused or unconfir
     [4200, 'Switch to XDC in your wallet'],
     [-32002, 'A network request is already open'],
   ] as const) {
-    await page.evaluate((value) => { window.reserveMockWallet.switchError = value }, code)
+    await page.evaluate((value) => {
+      window.reserveMockWallet.switchError = value
+    }, code)
     await xdc(page).click()
     await expect(errorMessage(page)).toContainText(copy)
     await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
@@ -133,12 +157,16 @@ test('keeps the wallet chain and gives a manual recovery for refused or unconfir
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
 
   // The wallet can still be switched manually from outside the widget.
-  await page.evaluate(() => { window.reserveMockWallet.changeChain('0x32') })
+  await page.evaluate(() => {
+    window.reserveMockWallet.changeChain('0x32')
+  })
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(errorMessage(page)).toHaveCount(0)
 })
 
-test('can recover from an unsupported starting network with the existing switch CTA', async ({ page }) => {
+test('can recover from an unsupported starting network with the existing switch CTA', async ({
+  page,
+}) => {
   await openInjectedWallet(page, '0x7a')
   await expect(primary(page)).toHaveText('Switch Network')
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'false')
@@ -148,14 +176,20 @@ test('can recover from an unsupported starting network with the existing switch 
   expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual(['0xa4ec'])
 })
 
-test('does not sign a Celo quote when the injected wallet changed silently to XDC', async ({ page }) => {
+test('does not sign a Celo quote when the injected wallet changed silently to XDC', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await input(page).fill('10')
-  await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+  ).toBeVisible()
   await primary(page).click()
   await expect(page.getByTestId('GoodReserveWidget-confirm-dialog')).toBeVisible()
-  await page.evaluate(() => { window.reserveMockWallet.changeChain('0x32', false) })
+  await page.evaluate(() => {
+    window.reserveMockWallet.changeChain('0x32', false)
+  })
   await page.getByTestId('GoodReserveWidget-confirm-cta').click()
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')

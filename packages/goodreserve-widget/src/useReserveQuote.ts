@@ -3,6 +3,7 @@ import { formatUnits, parseUnits } from 'viem'
 import type { ReserveSwapWidgetAdapterState } from './widgetRuntimeContract'
 import { QUOTE_DEBOUNCE_MS, QUOTE_TTL_MS } from './constants'
 import { mapReserveError } from './errors'
+import { formatExitContribution, formatPriceImpact } from './priceImpact'
 import type { ReserveRefs } from './useReserveBootstrap'
 
 // ---------------------------------------------------------------------------
@@ -101,10 +102,15 @@ export function useReserveQuote(
           error: null,
         })
         const stableToken = sdk.getStableTokenAddress()
-        const output =
+        // Pool stats are read alongside the quote so price impact and exit
+        // contribution describe the same pool state as the quoted output. A stats
+        // failure only degrades those two rows to "N/A"; it never blocks the quote.
+        const [output, reserveStats] = await Promise.all([
           state.direction === 'buy'
-            ? await sdk.getBuyQuote(stableToken, input)
-            : await sdk.getSellQuote(input, stableToken)
+            ? sdk.getBuyQuote(stableToken, input)
+            : sdk.getSellQuote(input, stableToken),
+          sdk.getReserveStats().catch(() => null),
+        ])
 
         // Drop the response if the input changed, or the SDK was rebuilt for
         // another network, while the request was in flight.
@@ -129,10 +135,13 @@ export function useReserveQuote(
             price,
             minimumReceived: minReceivedFormatted,
             minReturnRaw: minReturn.toString(),
-            // Price impact is not exposed by the SDK quote; show N/A rather than
-            // a misleading constant. Exit contribution comes from reserve stats.
-            priceImpactPercent: 'N/A',
-            exitContributionPercent: refs.exitContributionRef.current,
+            priceImpactPercent: formatPriceImpact({
+              direction: state.direction,
+              stats: reserveStats,
+              inputAmount: inputNum,
+              outputAmount: outputNum,
+            }),
+            exitContributionPercent: formatExitContribution(state.direction, reserveStats),
           },
           quoteExpiresAt: Date.now() + QUOTE_TTL_MS,
           warning: refs.quoteRefreshNoticeRef.current,

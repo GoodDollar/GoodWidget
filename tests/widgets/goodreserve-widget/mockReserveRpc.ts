@@ -33,6 +33,8 @@ export interface ReserveMockConfig {
   /** Raw Mento `exitContribution` (1e8 scale): 10_000_000 renders as 10.00%. */
   exitContributionRaw: bigint
   stableSymbol: string
+  /** Whole stable tokens held by the pool; with the 40% ratio and 1M G$ supply it sets the spot price. */
+  poolReserveBalance: bigint
 }
 
 // Addresses mirror RESERVE_CONTRACT_ADDRESSES in @goodsdks/good-reserve. XDC production reuses
@@ -55,6 +57,8 @@ export const RESERVE_MOCK_CONFIGS: Record<
     gdPerStable: 100n,
     exitContributionRaw: 10_000_000n,
     stableSymbol: 'USDm',
+    // Spot 0.008 USDm per G$ versus the 0.01 executed buy price → 25.00% price impact.
+    poolReserveBalance: 3_200n,
   },
   'production-xdc': {
     chain: 'xdc',
@@ -68,6 +72,7 @@ export const RESERVE_MOCK_CONFIGS: Record<
     gdPerStable: 20n,
     exitContributionRaw: 5_000_000n,
     stableSymbol: 'USDC',
+    poolReserveBalance: 100_000n,
   },
   'development-celo': {
     chain: 'celo',
@@ -81,6 +86,7 @@ export const RESERVE_MOCK_CONFIGS: Record<
     gdPerStable: 50n,
     exitContributionRaw: 2_500_000n,
     stableSymbol: 'USDm',
+    poolReserveBalance: 100_000n,
   },
   'development-xdc': {
     chain: 'xdc',
@@ -94,6 +100,7 @@ export const RESERVE_MOCK_CONFIGS: Record<
     gdPerStable: 40n,
     exitContributionRaw: 1_000_000n,
     stableSymbol: 'USDC',
+    poolReserveBalance: 100_000n,
   },
 }
 
@@ -184,10 +191,11 @@ function encodeEthCallResult(config: ReserveMockConfig, to: string, data: string
     return `0x${toWord(32n)}${toWord(1n)}${MOCK_EXCHANGE_ID.slice(2)}`
   }
   if (isSameAddress(to, config.exchangeProvider) && selector === SELECTORS.getPoolExchange) {
-    // (reserveAsset, tokenAddress, tokenSupply, reserveBalance, reserveRatio, exitContribution)
+    // (reserveAsset, tokenAddress, tokenSupply, reserveBalance, reserveRatio, exitContribution);
+    // Mento reports the reserve balance normalized to 18 decimals even for 6-decimal stables.
     return `0x${addressToWord(config.stableToken)}${addressToWord(config.goodDollar)}${toWord(
       toBaseUnits(1_000_000n, GD_DECIMALS),
-    )}${toWord(toBaseUnits(100_000n, config.stableDecimals))}${toWord(40_000_000n)}${toWord(
+    )}${toWord(toBaseUnits(config.poolReserveBalance, GD_DECIMALS))}${toWord(40_000_000n)}${toWord(
       config.exitContributionRaw,
     )}`
   }
@@ -252,11 +260,12 @@ export async function installReserveRpcMock(page: Page): Promise<ReserveRpcMock>
       return reject(`mock RPC: unexpected eth_call to ${to} (${recorded.selector})`)
     }
 
-    const held = recorded.selector === SELECTORS.getAmountOut
-      ? heldCalls.get(quoteKey(chain, BigInt(`0x${wordAt(callData, 4)}`)))
-      : recorded.selector === SELECTORS.balanceOf
-        ? heldCalls.get(`${chain}:balance`)
-        : undefined
+    const held =
+      recorded.selector === SELECTORS.getAmountOut
+        ? heldCalls.get(quoteKey(chain, BigInt(`0x${wordAt(callData, 4)}`)))
+        : recorded.selector === SELECTORS.balanceOf
+          ? heldCalls.get(`${chain}:balance`)
+          : undefined
     if (held) {
       held.markRequested()
       await held.released

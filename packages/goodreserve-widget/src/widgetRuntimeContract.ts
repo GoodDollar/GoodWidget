@@ -29,7 +29,9 @@ export interface ReserveSwapQuoteView {
   minimumReceived: string
   /** Raw minReturn (base units, BigInt-as-string) submitted on-chain. Matches `minimumReceived`. */
   minReturnRaw?: string
+  /** Distance from the pool's pre-trade price; "N/A" when it cannot be derived reliably. */
   priceImpactPercent: string
+  /** Exit contribution already included in outputAmount; "Not applicable" on buys. */
   exitContributionPercent: string
 }
 
@@ -49,6 +51,8 @@ export interface ReserveSwapWidgetAdapterState {
   warning: string | null
   error: string | null
   txHash: string | null
+  /** Hash of the ERC20 approval transaction, set only while an approval was needed and broadcast. */
+  approvalTxHash: string | null
   /** Output amount of the most recent successful swap (preserved after quote is cleared). */
   lastSwapOutput: string | null
   /** Epoch ms after which the current quote is considered stale (null when no quote). */
@@ -105,6 +109,8 @@ export interface ReserveSwapWidgetProps {
   defaultTheme?: 'light' | 'dark'
   /** Chain proposed by the unsupported-chain CTA. Defaults to Celo (42220). */
   preferredChainId?: number
+  /** Hides the intro sentence when the host page already explains the widget. Defaults to false. */
+  hideIntro?: boolean
   /**
    * Reserve contract environment used on both Celo and XDC. Defaults to
    * 'production'; 'development' targets the test deployments.

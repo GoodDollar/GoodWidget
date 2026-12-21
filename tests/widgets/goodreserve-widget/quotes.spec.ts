@@ -39,7 +39,9 @@ interface QuoteScenario {
   buyInput: string
   expectedGoodDollarOutput: string
   expectedPrice: string
+  /** Buys never pay the exit contribution, so the widget reports it as not applicable. */
   expectedExitContribution: string
+  expectedPriceImpact: string
   expectedMinimumReceived: string
 }
 
@@ -50,7 +52,8 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     buyInput: '10',
     expectedGoodDollarOutput: '1,000.00',
     expectedPrice: '100.00000',
-    expectedExitContribution: '10.00%',
+    expectedExitContribution: 'Not applicable',
+    expectedPriceImpact: '25.00%',
     expectedMinimumReceived: '999.00',
   },
   {
@@ -58,7 +61,8 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     buyInput: '10',
     expectedGoodDollarOutput: '200.00',
     expectedPrice: '20.00000',
-    expectedExitContribution: '5.00%',
+    expectedExitContribution: 'Not applicable',
+    expectedPriceImpact: '<0.01%',
     expectedMinimumReceived: '199.80',
   },
   {
@@ -66,7 +70,8 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     buyInput: '10',
     expectedGoodDollarOutput: '500.00',
     expectedPrice: '50.00000',
-    expectedExitContribution: '2.50%',
+    expectedExitContribution: 'Not applicable',
+    expectedPriceImpact: '<0.01%',
     expectedMinimumReceived: '499.50',
   },
   {
@@ -74,7 +79,8 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     buyInput: '10',
     expectedGoodDollarOutput: '400.00',
     expectedPrice: '40.00000',
-    expectedExitContribution: '1.00%',
+    expectedExitContribution: 'Not applicable',
+    expectedPriceImpact: '<0.01%',
     expectedMinimumReceived: '399.60',
   },
 ]
@@ -115,7 +121,7 @@ async function updateStoryArgs(page: Page, updatedArgs: Record<string, unknown>)
 }
 
 async function waitForNetwork(page: Page, config: ReserveMockConfig): Promise<void> {
-  await expect(page.getByText(`Swap on ${networkLabelFor(config)}`)).toBeVisible({
+  await expect(page.getByText(`Swap G$ on ${networkLabelFor(config)}`)).toBeVisible({
     timeout: 20_000,
   })
   await expect(page.getByText('Enter Amount').or(page.getByText('Review Swap'))).toBeVisible({
@@ -171,7 +177,11 @@ test.describe('quotes and fee data per chain and environment', () => {
 
       await typeAmount(page, scenario.buyInput)
 
-      await expect(page.getByText(scenario.expectedGoodDollarOutput, { exact: true })).toBeVisible({
+      await expect(
+        page
+          .getByTestId('GoodReserveWidget-amount-card-to')
+          .getByText(scenario.expectedGoodDollarOutput, { exact: true }),
+      ).toBeVisible({
         timeout: 15_000,
       })
       await expect(reviewSwapButton(page)).toBeEnabled()
@@ -184,6 +194,9 @@ test.describe('quotes and fee data per chain and environment', () => {
       ).toBeVisible()
       await expect(
         swapShell(page).getByText(scenario.expectedExitContribution, { exact: true }),
+      ).toBeVisible()
+      await expect(
+        swapShell(page).getByText(scenario.expectedPriceImpact, { exact: true }),
       ).toBeVisible()
       await expect(
         swapShell(page).getByText(`${scenario.expectedMinimumReceived} G$`, { exact: true }),
@@ -202,12 +215,16 @@ test.describe('quotes and fee data per chain and environment', () => {
     await typeAmount(page, '400')
 
     // 400 G$ at 20 G$ per USDC → 20 USDC.
-    await expect(page.getByText('20.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('20.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     await openTransactionDetails(page)
     await expect(swapShell(page).getByText('1 G$ = 0.05000 USDC', { exact: true })).toBeVisible()
     await expect(swapShell(page).getByText('5.00%', { exact: true })).toBeVisible()
+    // Sell price impact is measured against the spot price net of the 5% exit contribution.
+    await expect(swapShell(page).getByText('78.95%', { exact: true })).toBeVisible()
 
     expectOnlyContractsOf(rpcMock, config)
   })
@@ -221,12 +238,15 @@ test.describe('quotes and fee data per chain and environment', () => {
     await typeAmount(page, '400')
 
     // 400 G$ at 40 G$ per USDC → 10 USDC (a wrong 18-decimal read would not give this).
-    await expect(page.getByText('10.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('10.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     await openTransactionDetails(page)
     await expect(swapShell(page).getByText('1 G$ = 0.02500 USDC', { exact: true })).toBeVisible()
     await expect(swapShell(page).getByText('1.00%', { exact: true })).toBeVisible()
+    await expect(swapShell(page).getByText('89.90%', { exact: true })).toBeVisible()
 
     expectOnlyContractsOf(rpcMock, config)
   })
@@ -235,7 +255,9 @@ test.describe('quotes and fee data per chain and environment', () => {
 test.describe('stale quote protection', () => {
   const celoProduction = RESERVE_MOCK_CONFIGS['production-celo']
 
-  test('an expired confirmation only offers a re-quote and requires fresh review', async ({ page }, testInfo) => {
+  test('an expired confirmation only offers a re-quote and requires fresh review', async ({
+    page,
+  }, testInfo) => {
     const xdc = RESERVE_MOCK_CONFIGS['production-xdc']
     await page.setViewportSize({ width: 390, height: 844 })
     await page.clock.install()
@@ -248,11 +270,11 @@ test.describe('stale quote protection', () => {
     const dialog = page.getByTestId('GoodReserveWidget-confirm-dialog')
     const action = dialog.getByTestId('GoodReserveWidget-confirm-cta')
     await expect(action).toHaveText('Confirm Swap')
-    await expect(dialog.getByText('199.80', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('200.00', { exact: true })).toBeVisible()
 
     await page.clock.fastForward(61_000)
     await expect(dialog.getByTestId('GoodReserveWidget-quote-expired')).toBeVisible()
-    await expect(dialog.getByText('199.80', { exact: true })).toHaveCount(0)
+    await expect(dialog.getByText('200.00', { exact: true })).toHaveCount(0)
     await expect(action).toHaveText('Refresh Quote')
     await expect(action).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: testInfo.outputPath('reserve-xdc-expired-confirmation.png') })
@@ -273,7 +295,7 @@ test.describe('stale quote protection', () => {
     await reviewSwapButton(page).click()
     await expect(action).toHaveText('Confirm Swap')
     await expect(dialog.getByTestId('GoodReserveWidget-quote-expired')).toHaveCount(0)
-    await expect(dialog.getByText('199.80', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('200.00', { exact: true })).toBeVisible()
   })
 
   test('changing the amount clears the previous quote and blocks Review until the new quote lands', async ({
@@ -283,14 +305,18 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     const heldQuote = rpcMock.holdQuote('celo', toBaseUnits(11n, celoProduction.stableDecimals))
     await typeAmount(page, '11')
 
     // The 10-amount quote must disappear immediately, before the new one has landed.
-    await expect(page.getByText('1,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(primaryCta(page)).toBeDisabled()
 
     await heldQuote.requested
@@ -298,7 +324,9 @@ test.describe('stale quote protection', () => {
     await expect(primaryCta(page)).toBeDisabled()
 
     await heldQuote.release()
-    await expect(page.getByText('1,100.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,100.00', { exact: true }),
+    ).toBeVisible()
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -307,14 +335,18 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     const input = page.locator('input').first()
     await input.fill('10x')
 
     await expect(input).toHaveValue('10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible()
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -345,14 +377,20 @@ test.describe('stale quote protection', () => {
 
     // Type a different amount while the "20" request is still outstanding.
     await typeAmount(page, '30')
-    await expect(page.getByText('3,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('3,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     // The late "20" response arrives now and must be ignored.
     await slowQuote.release()
     await page.waitForTimeout(DEBOUNCE_SETTLE_MS)
-    await expect(page.getByText('3,000.00', { exact: true })).toBeVisible()
-    await expect(page.getByText('2,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('3,000.00', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('2,000.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -372,13 +410,19 @@ test.describe('stale quote protection', () => {
 
     // Sell 20 G$ at 100 G$ per USDm → 0.2 USDm.
     await typeAmount(page, '20')
-    await expect(page.getByText('0.20', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('0.20', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     await lateBuyQuote.release()
     await page.waitForTimeout(DEBOUNCE_SETTLE_MS)
-    await expect(page.getByText('0.20', { exact: true })).toBeVisible()
-    await expect(page.getByText('1,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('0.20', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -387,7 +431,9 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
 
     const heldQuote = rpcMock.holdQuote('celo', toBaseUnits(10n, celoProduction.stableDecimals))
     await page.getByTestId('GoodReserveWidget-settings').click()
@@ -401,15 +447,19 @@ test.describe('stale quote protection', () => {
       .getByText('Done')
       .dispatchEvent('click')
 
-    await expect(page.getByText('1,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(primaryCta(page)).toBeDisabled()
 
     await heldQuote.requested
     await heldQuote.release()
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible()
     await openTransactionDetails(page)
     // 1% slippage on 1,000 G$ → 990 G$ minimum received.
-    await expect(page.getByText('990.00 G$', { exact: true })).toBeVisible()
+    await expect(swapShell(page).getByText('990.00 G$', { exact: true })).toBeVisible()
   })
 
   test('selecting the active slippage preset preserves the current quote', async ({ page }) => {
@@ -417,7 +467,9 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     const sheet = page.getByTestId('GoodReserveWidget-slippage-sheet')
@@ -425,7 +477,9 @@ test.describe('stale quote protection', () => {
     await sheet.getByText('0.1%', { exact: true }).click()
     await sheet.getByText('Done').dispatchEvent('click')
 
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible()
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -455,14 +509,20 @@ test.describe('stale quote protection', () => {
     await expect(page.locator('input').first()).toHaveValue('')
     await typeAmount(page, '10')
     // The newly entered amount uses XDC (10 USDC × 40 = 400 G$), never the Celo rate.
-    await expect(page.getByText('400.00', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('400.00', { exact: true }),
+    ).toBeVisible({ timeout: 20_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     // The late Celo response (500 G$) arrives after the switch and must be dropped.
     await staleCeloQuote.release()
     await page.waitForTimeout(DEBOUNCE_SETTLE_MS)
-    await expect(page.getByText('400.00', { exact: true })).toBeVisible()
-    await expect(page.getByText('500.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('400.00', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('500.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(reviewSwapButton(page)).toBeEnabled()
 
     await celo.click()
@@ -471,13 +531,17 @@ test.describe('stale quote protection', () => {
     await expect(page.locator('input').first()).toHaveValue('')
   })
 
-  test('a network switch clears the amount and hides old balances until fresh reads return', async ({ page }) => {
+  test('a network switch clears the amount and hides old balances until fresh reads return', async ({
+    page,
+  }) => {
     const celo = RESERVE_MOCK_CONFIGS['development-celo']
     const xdc = RESERVE_MOCK_CONFIGS['development-xdc']
     const rpcMock = await openInteractiveStory(page, 'development', CELO_CHAIN_ID)
     await waitForNetwork(page, celo)
     await typeAmount(page, '10')
-    await expect(page.getByText('500.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('500.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     const stableBalance = page.getByText('Balance: 777.00', { exact: true })
     const gdBalance = page.getByText('Balance: 50,000.00', { exact: true })
     await expect(stableBalance).toBeVisible()
@@ -489,7 +553,9 @@ test.describe('stale quote protection', () => {
       await pendingXdcBalances.requested
       await expect(stableBalance).toHaveCount(0)
       await expect(gdBalance).toHaveCount(0)
-      await expect(page.getByText('500.00', { exact: true })).toHaveCount(0)
+      await expect(
+        page.getByTestId('GoodReserveWidget-amount-card-to').getByText('500.00', { exact: true }),
+      ).toHaveCount(0)
     } finally {
       await pendingXdcBalances.release()
     }
@@ -500,7 +566,9 @@ test.describe('stale quote protection', () => {
     await expect(page.locator('input').first()).toHaveValue('')
     await expect(primaryCta(page)).toBeDisabled()
     await typeAmount(page, '10')
-    await expect(page.getByText('400.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('400.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
     await expect(reviewSwapButton(page)).toBeEnabled()
   })
 
@@ -512,15 +580,21 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
 
     await updateStoryArgs(page, { walletChainId: XDC_CHAIN_ID })
     await waitForNetwork(page, xdcProduction)
 
     await typeAmount(page, '10')
     // 10 USDC × 20 = 200 G$ on XDC production; the Celo production quote must be gone.
-    await expect(page.getByText('200.00', { exact: true })).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText('1,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('200.00', { exact: true }),
+    ).toBeVisible({ timeout: 20_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
     await expect(reviewSwapButton(page)).toBeEnabled()
     expect(rpcMock.unexpectedCalls).toEqual([])
   })
@@ -531,7 +605,9 @@ test.describe('stale quote protection', () => {
     await waitForNetwork(page, celoProduction)
 
     await typeAmount(page, '10')
-    await expect(page.getByText('1,000.00', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
 
     const callsBeforeSwitch = rpcMock.calls.length
     await updateStoryArgs(page, { walletChainId: FUSE_CHAIN_ID })
@@ -539,7 +615,9 @@ test.describe('stale quote protection', () => {
     await expect(primaryCta(page)).toContainText('Switch Network', { timeout: 20_000 })
     await expect(page.getByText('Balance: 777.00', { exact: true })).toHaveCount(0)
     await expect(page.getByText('Balance: 50,000.00', { exact: true })).toHaveCount(0)
-    await expect(page.getByText('1,000.00', { exact: true })).toHaveCount(0)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
     await page.waitForTimeout(DEBOUNCE_SETTLE_MS)
     expect(rpcMock.calls).toHaveLength(callsBeforeSwitch)
   })
@@ -557,5 +635,152 @@ test.describe('stale quote protection', () => {
     await expect(primaryCta(page)).toContainText('Switch Network')
     await expect(primaryCta(page)).not.toContainText('Fetching Quote')
     expect(rpcMock.calls).toHaveLength(callsBeforeInput)
+  })
+})
+
+const SCREENSHOT_DIR = 'tests/widgets/goodreserve-widget/test-results'
+const slippageSheet = (page: Page) => page.getByTestId('GoodReserveWidget-slippage-sheet')
+
+// The drawer animates outside the default viewport, so its buttons are pressed with a dispatched click.
+async function pressSlippageDone(page: Page): Promise<void> {
+  await slippageSheet(page).getByTestId('GoodReserveWidget-slippage-done').dispatchEvent('click')
+}
+
+test.describe('follow-up: header, direction switch, custom slippage and confirm details', () => {
+  const celoProduction = RESERVE_MOCK_CONFIGS['production-celo']
+  const xdcProduction = RESERVE_MOCK_CONFIGS['production-xdc']
+
+  test('header names the section, the action and the network with the reserve intro', async ({
+    page,
+  }) => {
+    await openInteractiveStory(page, 'production', CELO_CHAIN_ID)
+    await waitForNetwork(page, celoProduction)
+
+    await expect(page.getByTestId('GoodReserveWidget-section-name')).toHaveText(
+      'GoodDollar Reserve',
+    )
+    await expect(page.getByTestId('GoodReserveWidget-intro')).toHaveText(
+      'Buy and sell G$ through the GoodDollar Reserve',
+    )
+    await expect(page.getByText('Swap G$ on CELO')).toBeVisible()
+  })
+
+  test('the direction button is labelled, flips symbols and balances in one click and drops the quote', async ({
+    page,
+  }) => {
+    await openInteractiveStory(page, 'production', CELO_CHAIN_ID)
+    await waitForNetwork(page, celoProduction)
+
+    await typeAmount(page, '10')
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Balance: 777.00', { exact: true })).toBeVisible()
+
+    const directionButton = page.getByRole('button', { name: 'Switch buy and sell' })
+    await expect(directionButton).toBeVisible()
+    await directionButton.click()
+
+    // One click: G$ is now the paid token with its balance, and the buy quote is gone.
+    await expect(page.getByText('Balance: 50,000.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
+    await expect(primaryCta(page)).toBeDisabled()
+    await expect(
+      page.getByTestId('GoodReserveWidget-token-icon-in').locator('img'),
+    ).toHaveAttribute('alt', 'G$')
+    await expect(
+      page.getByTestId('GoodReserveWidget-token-icon-out').locator('img'),
+    ).toHaveAttribute('alt', 'USDm')
+  })
+
+  test('custom slippage accepts a validated value, refreshes the quote and updates minimum received', async ({
+    page,
+  }, testInfo) => {
+    const rpcMock = await openInteractiveStory(page, 'production', CELO_CHAIN_ID)
+    await waitForNetwork(page, celoProduction)
+    await typeAmount(page, '10')
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible({ timeout: 15_000 })
+
+    await page.getByTestId('GoodReserveWidget-settings').click()
+    const customInput = page.getByTestId('GoodReserveWidget-slippage-custom')
+
+    // Out-of-bounds input shows an error and cannot be applied.
+    await customInput.fill('75')
+    await expect(page.getByTestId('GoodReserveWidget-slippage-error')).toContainText(
+      '0.01% and 50%',
+    )
+    await expect(page.getByTestId('GoodReserveWidget-slippage-done')).toBeDisabled()
+
+    // Above 1 % is allowed with a frontrun warning.
+    await customInput.fill('2')
+    await expect(page.getByTestId('GoodReserveWidget-slippage-warning')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('reserve-custom-slippage.png') })
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-19-custom-slippage.png` })
+
+    const refreshedQuote = rpcMock.holdQuote(
+      'celo',
+      toBaseUnits(10n, celoProduction.stableDecimals),
+    )
+    await pressSlippageDone(page)
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toHaveCount(0)
+    await refreshedQuote.requested
+    await refreshedQuote.release()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+    ).toBeVisible()
+
+    await openTransactionDetails(page)
+    await expect(swapShell(page).getByText('2%', { exact: true })).toBeVisible()
+    // 2% slippage on 1,000 G$ → 980 G$ minimum received.
+    await expect(swapShell(page).getByText('980.00 G$', { exact: true })).toBeVisible()
+  })
+
+  test('buy confirmation shows estimate, separate floor, exit contribution not applicable and price impact', async ({
+    page,
+  }) => {
+    await openInteractiveStory(page, 'production', CELO_CHAIN_ID)
+    await waitForNetwork(page, celoProduction)
+    await typeAmount(page, '10')
+    await expect(reviewSwapButton(page)).toBeEnabled({ timeout: 15_000 })
+    await reviewSwapButton(page).click()
+
+    const dialog = page.getByTestId('GoodReserveWidget-confirm-dialog')
+    await expect(dialog.getByText('Estimated receive', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('1,000.00', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Minimum received', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('999.00 G$', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Exit contribution', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Not applicable', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('25.00%', { exact: true })).toBeVisible()
+    await expect(dialog.getByTestId('GoodReserveWidget-confirm-exit-note')).toHaveCount(0)
+  })
+
+  test('sell confirmation shows the exit contribution as already included in the estimate', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openInteractiveStory(page, 'production', XDC_CHAIN_ID)
+    await waitForNetwork(page, xdcProduction)
+    await page.getByTestId('GoodReserveWidget-swap-direction').click()
+    await typeAmount(page, '400')
+    await expect(reviewSwapButton(page)).toBeEnabled({ timeout: 15_000 })
+    await reviewSwapButton(page).click()
+
+    const dialog = page.getByTestId('GoodReserveWidget-confirm-dialog')
+    // 400 G$ → 20 USDC estimate; 0.1% default slippage → 19.98 USDC floor.
+    await expect(dialog.getByText('20.00', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('19.98 USDC', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('5.00%', { exact: true })).toBeVisible()
+    await expect(dialog.getByTestId('GoodReserveWidget-confirm-exit-note')).toContainText(
+      'already reflected',
+    )
+    await page.screenshot({ path: testInfo.outputPath('reserve-xdc-sell-confirm.png') })
+    await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-20-sell-confirm-xdc.png` })
   })
 })

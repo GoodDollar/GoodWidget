@@ -23,6 +23,9 @@ import type {
 } from './widgetRuntimeContract'
 import { CELO_CHAIN_ID, getReserveChainFromId, XDC_CHAIN_ID } from './constants'
 import { amountFontSize, formatInputAmount, formatTokenAmount, sanitizeAmount } from './amount'
+import { SlippageDrawer } from './SlippageDrawer'
+import { TokenAvatar } from './TokenAvatar'
+import { UNKNOWN_PERCENT_LABEL } from './priceImpact'
 
 /** Outer swap card. */
 const SwapShell = createComponent(Card, {
@@ -73,18 +76,6 @@ const ReserveDetailsTable = createComponent(YStack, {
   borderRadius: '$2',
 })
 
-/** Circular token badge that fronts each amount panel. */
-const TokenBadge = createComponent(XStack, {
-  name: 'ReserveTokenBadge',
-  width: 40,
-  height: 40,
-  borderRadius: '$full',
-  backgroundColor: '$backgroundSurfaceAlt',
-  color: '$textColor',
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-})
-
 /** Circular swap-direction (flip) button between the amount cards. */
 const SwapDirectionButton = createComponent(XStack, {
   name: 'ReserveSwapDirectionButton',
@@ -129,20 +120,6 @@ const SuccessIcon = createComponent(XStack, {
   shadowOffset: { width: 0, height: 0 },
 })
 
-/** Small flat "to" token badge in the confirm-drawer hero. */
-const ConfirmToBadge = createComponent(XStack, {
-  name: 'ReserveConfirmToBadge',
-  width: 40,
-  height: 40,
-  borderRadius: '$full',
-  // Was `$color`, which resolves to near-white in the dark theme and rendered
-  // the badge as a blank disc next to the arrow.
-  backgroundColor: '$backgroundSurfaceAlt',
-  color: '$textColor',
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-})
-
 const NETWORK_LABELS: Record<number, string> = {
   [CELO_CHAIN_ID]: 'CELO',
   [XDC_CHAIN_ID]: 'XDC',
@@ -150,12 +127,6 @@ const NETWORK_LABELS: Record<number, string> = {
 
 const AMOUNT_VALUE_FONT_SIZE = 32
 const AMOUNT_VALUE_LINE_HEIGHT = 36
-
-// Reserve symbols run from two characters ("G$") to four ("USDm", "USDC"); the
-// longer ones step down a size to stay inside the 40px badge circle.
-function badgeSymbolFontSize(symbol: string): number {
-  return symbol.length <= 2 ? 16 : 12
-}
 
 function networkLabel(chainId: number | null): string {
   return chainId !== null && NETWORK_LABELS[chainId] ? NETWORK_LABELS[chainId] : 'Unsupported'
@@ -174,6 +145,8 @@ interface ReserveSwapViewProps {
   adapter: ReserveSwapWidgetAdapterResult
   /** Chain proposed by the unsupported-chain CTA. Defaults to Celo. */
   preferredChainId?: number
+  /** Hides the intro sentence when the host page already explains the widget. */
+  hideIntro?: boolean
 }
 
 // A single right-aligned key/value row inside the transaction details block.
@@ -231,7 +204,11 @@ function CollapsibleSection({
 }
 
 // ReserveSwapView is a thin dispatcher routing to per-state subcomponents.
-export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewProps) {
+export function ReserveSwapView({
+  adapter,
+  preferredChainId,
+  hideIntro = false,
+}: ReserveSwapViewProps) {
   const { state } = adapter
   const network = networkLabel(state.chainId)
 
@@ -256,7 +233,12 @@ export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewPr
   }
 
   return (
-    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} />
+    <MainSwapView
+      adapter={adapter}
+      network={network}
+      switchTarget={switchTarget}
+      hideIntro={hideIntro}
+    />
   )
 }
 
@@ -353,50 +335,6 @@ function SwapSuccessView({
   )
 }
 
-// Slippage selection as a bottom-sheet Drawer.
-function SlippageDrawer({
-  state,
-  actions,
-}: {
-  state: ReserveSwapWidgetAdapterState
-  actions: ReserveSwapWidgetAdapterActions
-}) {
-  return (
-    <Drawer
-      open={state.status === 'slippage_selection'}
-      onClose={actions.closeSlippage}
-      height="half"
-      hideCloseButton
-    >
-      <YStack testID="GoodReserveWidget-slippage-sheet" gap="$4" width="100%">
-        <XStack justifyContent="space-between" alignItems="center">
-          <Heading level={4} color="$textColor">
-            Slippage Tolerance
-          </Heading>
-          <XStack cursor="pointer" onPress={actions.closeSlippage}>
-            <Icon name="x" size="sm" color="muted" />
-          </XStack>
-        </XStack>
-        <XStack gap="$2" flexWrap="wrap">
-          {[0.1, 0.5, 1].map((option) => (
-            <Button
-              key={option}
-              flex={1}
-              variant={state.slippagePercent === option ? 'primary' : 'secondary'}
-              onPress={() => actions.setSlippagePercent(option)}
-            >
-              <ButtonText>{option}%</ButtonText>
-            </Button>
-          ))}
-        </XStack>
-        <Button fullWidth height={54} borderRadius="$full" onPress={actions.closeSlippage}>
-          <ButtonText>Done</ButtonText>
-        </Button>
-      </YStack>
-    </Drawer>
-  )
-}
-
 // Confirmation as an anchored bottom-sheet Drawer. Uses full height so the
 // hero + highlight + details table are not clipped.
 function ConfirmDrawer({
@@ -410,6 +348,7 @@ function ConfirmDrawer({
   const expiresAt = state.quoteExpiresAt
   const [expiredAt, setExpiredAt] = useState<number | null>(null)
   const expired = expiresAt !== null && (expiresAt === expiredAt || Date.now() >= expiresAt)
+  const estimatedReceive = expired ? '—' : formatTokenAmount(state.quote?.outputAmount)
   const minimumReceived = expired ? '—' : formatTokenAmount(state.quote?.minimumReceived)
 
   useEffect(() => {
@@ -419,12 +358,7 @@ function ConfirmDrawer({
   }, [open, expiresAt])
 
   return (
-    <Drawer
-      open={open}
-      onClose={actions.closeConfirm}
-      height="full"
-      hideCloseButton
-    >
+    <Drawer open={open} onClose={actions.closeConfirm} height="full" hideCloseButton>
       <YStack testID="GoodReserveWidget-confirm-dialog" gap="$4" width="100%">
         <XStack justifyContent="space-between" alignItems="center">
           <Heading level={4} color="$textColor">
@@ -438,35 +372,34 @@ function ConfirmDrawer({
         {/* Token hero: from badge → arrow → to badge. Each side names its own
             token and follows `direction`, so a G$ → USDm sell reads as one. */}
         <XStack alignItems="center" justifyContent="center" gap="$3">
-          <TokenBadge testID="GoodReserveWidget-confirm-token-in">
-            <Text fontSize={badgeSymbolFontSize(state.tokenInSymbol)} fontWeight="700" color="$textColor">
-              {state.tokenInSymbol}
-            </Text>
-          </TokenBadge>
+          <TokenAvatar symbol={state.tokenInSymbol} testID="GoodReserveWidget-confirm-token-in" />
           <Icon name="arrow-right" size="sm" color="primary" />
-          <ConfirmToBadge testID="GoodReserveWidget-confirm-token-out">
-            <Text fontSize={badgeSymbolFontSize(state.tokenOutSymbol)} fontWeight="700" color="$textColor">
-              {state.tokenOutSymbol}
-            </Text>
-          </ConfirmToBadge>
+          <TokenAvatar symbol={state.tokenOutSymbol} testID="GoodReserveWidget-confirm-token-out" />
         </XStack>
 
-        {/* Minimum received highlight */}
+        {/* Estimated receive highlight: the current quote, which already has any
+            exit contribution deducted. The guaranteed floor is the separate
+            "Minimum received" row below. */}
         <ReserveSurfaceInner padding="$4" alignItems="center" gap="$1">
-          <Text fontSize={14} fontWeight="400" color="$colorSoft">
-            Minimum Received
+          <Text
+            testID="GoodReserveWidget-confirm-estimated-label"
+            fontSize={14}
+            fontWeight="400"
+            color="$colorSoft"
+          >
+            Estimated receive
           </Text>
           {/* No adjustsFontSizeToFit here: it is a React Native-only prop that
               Tamagui passes through to the DOM, where it does no fitting and
               renders the digits smeared. amountFontSize already sizes the text. */}
           <Text
-            fontSize={amountFontSize(minimumReceived, AMOUNT_VALUE_FONT_SIZE)}
+            fontSize={amountFontSize(estimatedReceive, AMOUNT_VALUE_FONT_SIZE)}
             lineHeight={AMOUNT_VALUE_LINE_HEIGHT}
             fontWeight="800"
             color="$textColor"
             numberOfLines={1}
           >
-            {minimumReceived}
+            {estimatedReceive}
           </Text>
           <Text fontSize={17} fontWeight="600" color="$textColor">
             {state.tokenOutSymbol}
@@ -477,9 +410,30 @@ function ConfirmDrawer({
         <ReserveDetailsTable padding="$4" gap="$2">
           <DetailRow
             label="Exchange Rate"
-            value={expired ? '—' : `1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`}
+            value={
+              expired
+                ? '—'
+                : `1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`
+            }
           />
           <DetailRow label="Max Slippage" value={`${state.slippagePercent}%`} />
+          <DetailRow
+            label="Minimum received"
+            value={expired ? '—' : `${minimumReceived} ${state.tokenOutSymbol}`}
+          />
+          <DetailRow
+            label="Exit contribution"
+            value={expired ? '—' : (state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL)}
+          />
+          <DetailRow
+            label="Price impact"
+            value={expired ? '—' : (state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL)}
+          />
+          {state.direction === 'sell' && (
+            <Text testID="GoodReserveWidget-confirm-exit-note" fontSize={12} color="$colorSoft">
+              The exit contribution is already reflected in the estimated receive amount.
+            </Text>
+          )}
           <DetailRow
             label="You Pay"
             value={`${formatTokenAmount(state.inputAmount)} ${state.tokenInSymbol}`}
@@ -595,15 +549,21 @@ function MainSwapView({
   adapter,
   network,
   switchTarget,
+  hideIntro,
 }: {
   adapter: ReserveSwapWidgetAdapterResult
   network: string
   switchTarget: number
+  hideIntro: boolean
 }) {
   const { state, actions, targetChainId, networkError, environment } = adapter
   const switching = targetChainId != null
-  const selectorLocked = switching || state.status === 'confirm_dialog' ||
-    state.status === 'slippage_selection' || state.status === 'approval_pending' || state.status === 'swap_pending'
+  const selectorLocked =
+    switching ||
+    state.status === 'confirm_dialog' ||
+    state.status === 'slippage_selection' ||
+    state.status === 'approval_pending' ||
+    state.status === 'swap_pending'
   useEffect(() => {
     void actions.refreshBalances()
   }, [actions.refreshBalances])
@@ -616,9 +576,7 @@ function MainSwapView({
   // otherwise it shows the shortened value. `state.inputAmount` stays exact
   // either way, so MAX still spends the full balance.
   const [amountFocused, setAmountFocused] = useState(false)
-  const amountFieldValue = amountFocused
-    ? state.inputAmount
-    : formatInputAmount(state.inputAmount)
+  const amountFieldValue = amountFocused ? state.inputAmount : formatInputAmount(state.inputAmount)
 
   return (
     <YStack testID="GoodReserveWidget-root" width="100%" alignSelf="center" gap="$3">
@@ -626,26 +584,28 @@ function MainSwapView({
       <YStack alignItems="center" gap="$2">
         {state.hasProvider && state.address && (
           <XStack aria-label="Reserve network" role="group" gap="$1" alignItems="center">
-            {([CELO_CHAIN_ID, XDC_CHAIN_ID] as const).filter((chainId) =>
-              GoodReserveSDK.isChainEnvSupported(chainId, environment),
-            ).map((chainId) => {
-              const selected = state.chainId === chainId
-              return (
-                <Button
-                  key={chainId}
-                  testID={`GoodReserveWidget-network-${chainId}`}
-                  aria-pressed={selected}
-                  variant={selected ? 'primary' : 'secondary'}
-                  size="sm"
-                  minHeight={36}
-                  borderRadius="$full"
-                  disabled={selectorLocked}
-                  onPress={() => { if (!selected) void actions.switchChain(chainId) }}
-                >
-                  <ButtonText>{chainId === CELO_CHAIN_ID ? 'Celo' : 'XDC'}</ButtonText>
-                </Button>
-              )
-            })}
+            {([CELO_CHAIN_ID, XDC_CHAIN_ID] as const)
+              .filter((chainId) => GoodReserveSDK.isChainEnvSupported(chainId, environment))
+              .map((chainId) => {
+                const selected = state.chainId === chainId
+                return (
+                  <Button
+                    key={chainId}
+                    testID={`GoodReserveWidget-network-${chainId}`}
+                    aria-pressed={selected}
+                    variant={selected ? 'primary' : 'secondary'}
+                    size="sm"
+                    minHeight={36}
+                    borderRadius="$full"
+                    disabled={selectorLocked}
+                    onPress={() => {
+                      if (!selected) void actions.switchChain(chainId)
+                    }}
+                  >
+                    <ButtonText>{chainId === CELO_CHAIN_ID ? 'Celo' : 'XDC'}</ButtonText>
+                  </Button>
+                )
+              })}
           </XStack>
         )}
         {switching && (
@@ -654,16 +614,38 @@ function MainSwapView({
           </Text>
         )}
         {networkError && (
-          <Text testID="GoodReserveWidget-network-error" role="alert" fontSize={13} center color="$warning">
+          <Text
+            testID="GoodReserveWidget-network-error"
+            role="alert"
+            fontSize={13}
+            center
+            color="$warning"
+          >
             {networkError}
           </Text>
         )}
-        <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
-          Swap on {network}
-        </Heading>
-        <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
-          Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
+        <Text
+          testID="GoodReserveWidget-section-name"
+          fontSize={14}
+          fontWeight="600"
+          color="$secondaryColor"
+        >
+          GoodDollar Reserve
         </Text>
+        {!hideIntro && (
+          <Text
+            testID="GoodReserveWidget-intro"
+            center
+            fontSize={14}
+            fontWeight="500"
+            color="$secondaryColor"
+          >
+            Buy and sell G$ through the GoodDollar Reserve
+          </Text>
+        )}
+        <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
+          Swap G$ on {network}
+        </Heading>
       </YStack>
 
       <SwapShell testID="GoodReserveWidget-shell">
@@ -691,6 +673,7 @@ function MainSwapView({
           </XStack>
           <XStack justifyContent="space-between" alignItems="center" gap="$3">
             <XStack gap="$2" alignItems="center" flexShrink={0}>
+              <TokenAvatar symbol={state.tokenInSymbol} testID="GoodReserveWidget-token-icon-in" />
               <Text fontSize={21} fontWeight="700" color="$textColor">
                 {state.tokenInSymbol}
               </Text>
@@ -731,9 +714,11 @@ function MainSwapView({
         {/* Single circular swap-direction (flip) button between the cards. */}
         <SwapDirectionButton
           testID="GoodReserveWidget-swap-direction"
+          role="button"
+          aria-label="Switch buy and sell"
           onPress={() => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')}
         >
-          <Icon name="arrow-down" size="sm" color="primary" />
+          <Icon name="arrows-up-down" size="sm" color="primary" />
         </SwapDirectionButton>
 
         {/* Swap to */}
@@ -748,6 +733,10 @@ function MainSwapView({
           </XStack>
           <XStack justifyContent="space-between" alignItems="center" gap="$3">
             <XStack gap="$2" alignItems="center" flexShrink={0}>
+              <TokenAvatar
+                symbol={state.tokenOutSymbol}
+                testID="GoodReserveWidget-token-icon-out"
+              />
               <Text fontSize={21} fontWeight="700" color="$textColor">
                 {state.tokenOutSymbol}
               </Text>
@@ -781,7 +770,15 @@ function MainSwapView({
             />
             <DetailRow
               label="EXIT CONTRIBUTION"
-              value={state.quote?.exitContributionPercent ?? '0%'}
+              value={state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL}
+            />
+            <DetailRow
+              label="PRICE IMPACT"
+              value={state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL}
+            />
+            <DetailRow
+              label="ESTIMATED RECEIVE"
+              value={`${formatTokenAmount(state.quote?.outputAmount)} ${state.tokenOutSymbol}`}
             />
             <DetailRow
               label="MINIMUM RECEIVED"
@@ -809,7 +806,7 @@ function MainSwapView({
               borderRadius="$3"
               onPress={actions.refresh}
             >
-              <ButtonText>Retry</ButtonText>
+              <ButtonText>Try again</ButtonText>
             </Button>
           </YStack>
         )}
@@ -848,12 +845,34 @@ function MainSwapView({
         {/* Before a hash exists the user is waiting on their wallet, which can
             look like a hang — say so explicitly. A swap needs two signatures
             when an approval is required, so name which one is pending. */}
-        {(state.status === 'approval_pending' || state.status === 'swap_pending') &&
-        !state.txHash ? (
+        {state.status === 'approval_pending' && !state.approvalTxHash ? (
           <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
-            {state.status === 'approval_pending'
-              ? `Approve ${state.tokenInSymbol} spending in your wallet to continue.`
-              : 'Confirm the swap in your wallet.'}
+            {`Approve ${state.tokenInSymbol} spending in your wallet`}
+          </Text>
+        ) : null}
+        {state.status === 'approval_pending' && state.approvalTxHash ? (
+          <YStack gap="$1" alignItems="center">
+            <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
+              Waiting for the approval to confirm…
+            </Text>
+            <Anchor
+              href={explorerTxUrl(state.chainId, state.approvalTxHash)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Text
+                testID="GoodReserveWidget-approval-explorer-link"
+                fontSize={13}
+                color="$primary"
+              >
+                Approval submitted — view on explorer ↗
+              </Text>
+            </Anchor>
+          </YStack>
+        ) : null}
+        {state.status === 'swap_pending' && !state.txHash ? (
+          <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
+            Confirm the swap in your wallet.
           </Text>
         ) : null}
 

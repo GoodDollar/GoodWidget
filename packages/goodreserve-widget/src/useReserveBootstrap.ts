@@ -1,24 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { erc20ABI, GoodReserveSDK, normalizeReserveStats } from '@goodsdks/good-reserve'
-import {
-  createPublicClient,
-  createWalletClient,
-  custom,
-  http,
-  formatUnits,
-  type Chain,
-} from 'viem'
+import { erc20ABI, GoodReserveSDK } from '@goodsdks/good-reserve'
+import { createPublicClient, createWalletClient, custom, http, formatUnits, type Chain } from 'viem'
 import { celo, xdc } from 'viem/chains'
 import type {
   ReserveSwapWidgetAdapterState,
   ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
-import {
-  CELO_CHAIN_ID,
-  DEFAULT_GD_DECIMALS,
-  getStableDecimals,
-  XDC_CHAIN_ID,
-} from './constants'
+import { CELO_CHAIN_ID, DEFAULT_GD_DECIMALS, getStableDecimals, XDC_CHAIN_ID } from './constants'
 import { mapReserveError } from './errors'
 import { useReserveNetwork } from './useReserveNetwork'
 
@@ -37,7 +25,10 @@ function reserveXdcRpcUrl(configured?: string) {
   if (url) {
     try {
       const { hostname, protocol } = new URL(url)
-      if (['http:', 'https:'].includes(protocol) && hostname.replace(/\.$/, '') !== 'rpc.xdcrpc.com') {
+      if (
+        ['http:', 'https:'].includes(protocol) &&
+        hostname.replace(/\.$/, '') !== 'rpc.xdcrpc.com'
+      ) {
         return url
       }
     } catch {
@@ -74,7 +65,6 @@ export interface ReserveRefs {
   balancesRef: React.MutableRefObject<{ stable: string; gd: string }>
   tokenInBalanceRef: React.MutableRefObject<string>
   directionRef: React.MutableRefObject<ReserveSwapWidgetAdapterState['direction']>
-  exitContributionRef: React.MutableRefObject<string>
   previousStatusRef: React.MutableRefObject<ReserveSwapWidgetAdapterState['status']>
   statusRef: React.MutableRefObject<ReserveSwapWidgetAdapterState['status']>
   mountedRef: React.MutableRefObject<boolean>
@@ -107,7 +97,6 @@ export function useReserveRefs(
   const balancesRef = useRef({ stable: '0.00', gd: '0.00' })
   const tokenInBalanceRef = useRef(initialBalance)
   const directionRef = useRef(initialDirection)
-  const exitContributionRef = useRef('0%')
   const previousStatusRef = useRef<ReserveSwapWidgetAdapterState['status']>(initialStatus)
   const statusRef = useRef<ReserveSwapWidgetAdapterState['status']>(initialStatus)
   const mountedRef = useRef(true)
@@ -125,7 +114,6 @@ export function useReserveRefs(
       balancesRef,
       tokenInBalanceRef,
       directionRef,
-      exitContributionRef,
       previousStatusRef,
       statusRef,
       mountedRef,
@@ -140,16 +128,21 @@ export function useReserveRefs(
 
 // Syncs key state slices into refs so effects can read them without adding
 // them to effect dependency arrays (which would cause undesired re-runs).
-export function useReserveRefSync(
-  refs: ReserveRefs,
-  state: ReserveSwapWidgetAdapterState,
-): void {
-  useLayoutEffect(() => { refs.statusRef.current = state.status }, [refs.statusRef, state.status])
-  useLayoutEffect(() => { refs.tokenInBalanceRef.current = state.tokenInBalance }, [refs.tokenInBalanceRef, state.tokenInBalance])
-  useLayoutEffect(() => { refs.directionRef.current = state.direction }, [refs.directionRef, state.direction])
+export function useReserveRefSync(refs: ReserveRefs, state: ReserveSwapWidgetAdapterState): void {
+  useLayoutEffect(() => {
+    refs.statusRef.current = state.status
+  }, [refs.statusRef, state.status])
+  useLayoutEffect(() => {
+    refs.tokenInBalanceRef.current = state.tokenInBalance
+  }, [refs.tokenInBalanceRef, state.tokenInBalance])
+  useLayoutEffect(() => {
+    refs.directionRef.current = state.direction
+  }, [refs.directionRef, state.direction])
   useEffect(() => {
     refs.mountedRef.current = true
-    return () => { refs.mountedRef.current = false }
+    return () => {
+      refs.mountedRef.current = false
+    }
   }, [refs.mountedRef])
 }
 
@@ -167,14 +160,19 @@ export function useReserveBootstrap(
 ) {
   const network = useReserveNetwork(refs, environment)
   const { address, chainId, isConnected, provider } = network
-  const previousWalletRef = useRef<{ chainId: typeof chainId; address: typeof address; provider: typeof provider } | null>(null)
+  const previousWalletRef = useRef<{
+    chainId: typeof chainId
+    address: typeof address
+    provider: typeof provider
+  } | null>(null)
   const bootstrapRequestIdRef = useRef(0)
 
   // The same environment applies to both chains; the SDK knows which
   // chain/environment pairs have Reserve contracts deployed.
   // Keep the signing provider separate; only the public XDC reads use this URL.
   const rpcUrl = chainId === XDC_CHAIN_ID ? reserveXdcRpcUrl(xdcRpcUrl) : undefined
-  const chainSupported = chainId !== null && GoodReserveSDK.isChainEnvSupported(chainId, environment)
+  const chainSupported =
+    chainId !== null && GoodReserveSDK.isChainEnvSupported(chainId, environment)
 
   const refreshBalances = useCallback(async () => {
     const sdk = refs.sdkRef.current
@@ -245,8 +243,7 @@ export function useReserveBootstrap(
 
       refs.sdkRef.current = sdk
       refs.publicClientRef.current = publicClient
-      // Kept so the swap hook can run its own pre-flight approval; see
-      // useReserveSwap's ensureSwapAllowance.
+      // Kept so the swap hook can read the signer address for its approval pre-flight.
       refs.walletClientRef.current = walletClient
       refs.decimalsRef.current = {
         // SDK stats are the canonical source; fall back to chain-aware defaults.
@@ -254,9 +251,6 @@ export function useReserveBootstrap(
         stable: stats.stableTokenDecimals ?? getStableDecimals(chainId),
         gd: stats.goodDollarDecimals ?? DEFAULT_GD_DECIMALS,
       }
-      const { exitContributionPercent } = normalizeReserveStats(stats)
-      refs.exitContributionRef.current =
-        exitContributionPercent === null ? '0%' : `${Number(exitContributionPercent).toFixed(2)}%`
 
       await refreshBalances()
       if (isSuperseded()) return
@@ -296,7 +290,10 @@ export function useReserveBootstrap(
   useLayoutEffect(() => {
     if (mockState) return
     const previous = previousWalletRef.current
-    const walletChanged = previous?.chainId !== chainId || previous?.address !== address || previous?.provider !== provider
+    const walletChanged =
+      previous?.chainId !== chainId ||
+      previous?.address !== address ||
+      previous?.provider !== provider
     previousWalletRef.current = { chainId, address, provider }
     let chainReset: Partial<ReserveSwapWidgetAdapterState> = {}
     if (walletChanged) {
@@ -310,6 +307,7 @@ export function useReserveBootstrap(
         tokenInSymbol: buy ? stableSymbol : 'G$',
         tokenOutSymbol: buy ? 'G$' : stableSymbol,
         txHash: null,
+        approvalTxHash: null,
         lastSwapOutput: null,
         tokenInBalance: '0.00',
         tokenOutBalance: '0.00',
@@ -330,12 +328,28 @@ export function useReserveBootstrap(
     }
     applyStatePatch({ ...chainReset, address, chainId, hasProvider: true })
     if (!chainSupported) {
-      applyStatePatch({ status: 'unsupported_chain', error: null, quote: null, quoteExpiresAt: null })
+      applyStatePatch({
+        status: 'unsupported_chain',
+        error: null,
+        quote: null,
+        quoteExpiresAt: null,
+      })
       return
     }
     void bootstrapSdk()
     return invalidateSdk
-  }, [address, applyStatePatch, bootstrapSdk, chainId, chainSupported, invalidateSdk, isConnected, mockState, provider, refs])
+  }, [
+    address,
+    applyStatePatch,
+    bootstrapSdk,
+    chainId,
+    chainSupported,
+    invalidateSdk,
+    isConnected,
+    mockState,
+    provider,
+    refs,
+  ])
 
   return { ...network, refreshBalances, bootstrapSdk }
 }

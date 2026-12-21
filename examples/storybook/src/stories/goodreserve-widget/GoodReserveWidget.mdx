@@ -23,6 +23,21 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
   />
 
   <DocsSection
+    title="Header and host intro"
+    description="The widget renders its own section name, a one-line intro and a live network chip. When the host page already explains the widget, set the `hideIntro` property to hide the intro sentence."
+  />
+
+  <DocsSection
+    title="Slippage"
+    description="Choose a preset (0.1%, 0.5%, 1%) or enter a custom percentage between 0.01% and 50% with up to two decimals. Values below 0.05% warn that the swap may fail, values above 1% warn about unfavorable pricing. Changing slippage refreshes the quote and the minimum received."
+  />
+
+  <DocsSection
+    title="Approval and confirmation"
+    description="The wallet step is shown only when an approval is needed: first 'Approve [token] spending in your wallet', then 'Confirm the swap in your wallet'. If the allowance is already sufficient only the swap step appears. An allowance error on retry refreshes the allowance check and guides the user to approve again."
+  />
+
+  <DocsSection
     title="Theme overrides"
     description="Use the controls below to customize the swap container and amount panel backgrounds and the swap action button. There is no border-color control: the Card sub-theme does not style the swap shell border, and the amount panels have no visible border."
   >
@@ -62,9 +77,10 @@ export function ReservePanel({ provider }: { provider?: unknown }) {
       title="Open the QA fixture demo"
       href="?path=/story/qa-goodreservewidget-runtime-fixtures--no-provider"
     >
-      No provider, SDK initializing, unsupported chain, idle/amount-editing, quote loading/ready/error,
-      slippage, confirm, approval, swap pending/success/error, and light theme fixture states live in
-      `QA / GoodReserveWidget / Runtime Fixtures`.
+      No provider, SDK initializing, unsupported chain, idle/amount-editing (including the host-intro
+      variant), quote loading/ready/error, slippage, confirm (buy and sell), approval pending/broadcast,
+      swap pending/broadcast/success/error, the Celo allowance error, and light theme fixture states
+      live in `QA / GoodReserveWidget / Runtime Fixtures`.
     </DocsCard>
   </DocsSection>
 

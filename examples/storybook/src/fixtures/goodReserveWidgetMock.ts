@@ -64,9 +64,9 @@ export const reserveWidgetMockStates: Record<string, Partial<ReserveSwapWidgetAd
       outputAmount: '108.249999999999994315',
       price: '4.33000',
       minimumReceived: '108.141749999999994372',
-      priceImpactPercent: 'N/A',
-      // Live Celo pool value: raw uint32 10_000_000 scaled by MAX_WEIGHT 1e8.
-      exitContributionPercent: '10.00%',
+      priceImpactPercent: '0.42%',
+      // Exit contribution is only charged on sells; buys report it as not applicable.
+      exitContributionPercent: 'Not applicable',
     },
   },
   quoteError: {
@@ -110,8 +110,8 @@ export const reserveWidgetMockStates: Record<string, Partial<ReserveSwapWidgetAd
       outputAmount: '108.249999999999994315',
       price: '4.33000',
       minimumReceived: '108.141749999999994372',
-      priceImpactPercent: 'N/A',
-      exitContributionPercent: '10.00%',
+      priceImpactPercent: '0.42%',
+      exitContributionPercent: 'Not applicable',
     },
   },
   // ERC20 approval awaiting signature — the first of the two wallet prompts a
@@ -123,25 +123,91 @@ export const reserveWidgetMockStates: Record<string, Partial<ReserveSwapWidgetAd
     inputAmount: '25',
     tokenInSymbol: 'USDm',
     tokenOutSymbol: 'G$',
+    approvalTxHash: null,
+    txHash: null,
     quote: {
       outputAmount: '108.249999999999994315',
       price: '4.33000',
       minimumReceived: '108.141749999999994372',
-      priceImpactPercent: 'N/A',
+      priceImpactPercent: '0.42%',
+      exitContributionPercent: 'Not applicable',
+    },
+  },
+  // The approval was broadcast and the widget is waiting for it to confirm.
+  approvalBroadcast: {
+    status: 'approval_pending',
+    chainId: 42220,
+    hasProvider: true,
+    inputAmount: '25',
+    tokenInSymbol: 'USDm',
+    tokenOutSymbol: 'G$',
+    approvalTxHash: '0xdef4560000000000000000000000000000000000000000000000000000000000',
+    txHash: null,
+    quote: {
+      outputAmount: '108.249999999999994315',
+      price: '4.33000',
+      minimumReceived: '108.141749999999994372',
+      priceImpactPercent: '0.42%',
+      exitContributionPercent: 'Not applicable',
+    },
+  },
+  // Sell on Celo whose G$ allowance is too low: the swap itself reverted on allowance.
+  allowanceError: {
+    status: 'swap_error',
+    chainId: 42220,
+    hasProvider: true,
+    direction: 'sell',
+    tokenInSymbol: 'G$',
+    tokenOutSymbol: 'USDm',
+    inputAmount: '40',
+    error:
+      'The token approval was not confirmed for this swap. Press Try again, review the swap and approve again in your wallet.',
+  },
+  // Sell review: the exit contribution is charged and already reflected in the estimate.
+  sellConfirmDialog: {
+    status: 'confirm_dialog',
+    chainId: 42220,
+    hasProvider: true,
+    direction: 'sell',
+    tokenInSymbol: 'G$',
+    tokenOutSymbol: 'USDm',
+    inputAmount: '40',
+    quote: {
+      outputAmount: '8.923099999999999876',
+      price: '0.22308',
+      minimumReceived: '8.914176899999999877',
+      priceImpactPercent: '0.31%',
       exitContributionPercent: '10.00%',
     },
   },
+  // Second wallet prompt: the swap itself is awaiting the user's signature.
   swapPending: {
     status: 'swap_pending',
     chainId: 42220,
     hasProvider: true,
     inputAmount: '25',
+    txHash: null,
     quote: {
       outputAmount: '108.249999999999994315',
       price: '4.33000',
       minimumReceived: '108.141749999999994372',
-      priceImpactPercent: 'N/A',
-      exitContributionPercent: '10.00%',
+      priceImpactPercent: '0.42%',
+      exitContributionPercent: 'Not applicable',
+    },
+  },
+  // The swap was broadcast; the explorer link is retained while it confirms.
+  swapBroadcast: {
+    status: 'swap_pending',
+    chainId: 42220,
+    hasProvider: true,
+    inputAmount: '25',
+    txHash: '0xabc1230000000000000000000000000000000000000000000000000000000000',
+    quote: {
+      outputAmount: '108.249999999999994315',
+      price: '4.33000',
+      minimumReceived: '108.141749999999994372',
+      priceImpactPercent: '0.42%',
+      exitContributionPercent: 'Not applicable',
     },
   },
   swapSuccess: {
@@ -176,7 +242,8 @@ export const reserveWidgetMockStates: Record<string, Partial<ReserveSwapWidgetAd
       outputAmount: '8.923099999999999876',
       price: '0.22308',
       minimumReceived: '8.914176899999999877',
-      priceImpactPercent: 'N/A',
+      priceImpactPercent: '0.31%',
+      // Live Celo pool value: raw uint32 10_000_000 scaled by MAX_WEIGHT 1e8.
       exitContributionPercent: '10.00%',
     },
   },
@@ -196,8 +263,8 @@ export const reserveWidgetMockStates: Record<string, Partial<ReserveSwapWidgetAd
       outputAmount: '216.499999999999988630',
       price: '4.33000',
       minimumReceived: '216.283499999999988619',
-      priceImpactPercent: 'N/A',
-      exitContributionPercent: '10.00%',
+      priceImpactPercent: '0.55%',
+      exitContributionPercent: 'Not applicable',
     },
   },
 }
