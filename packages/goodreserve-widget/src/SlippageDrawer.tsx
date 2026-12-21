@@ -14,13 +14,7 @@ import type {
   ReserveSwapWidgetAdapterActions,
   ReserveSwapWidgetAdapterState,
 } from './widgetRuntimeContract'
-import {
-  MAX_SLIPPAGE_PERCENT,
-  MIN_SLIPPAGE_PERCENT,
-  SLIPPAGE_PRESETS,
-  sanitizeSlippageInput,
-  validateCustomSlippage,
-} from './slippage'
+import { SLIPPAGE_PRESETS, sanitizeSlippageInput, validateCustomSlippage } from './slippage'
 
 // Slippage selection as a bottom-sheet Drawer: presets plus a validated custom percent.
 // A valid custom value is applied on "Done": the adapter then re-quotes, which refreshes
@@ -129,7 +123,7 @@ export function SlippageDrawer({
           )}
           {!customValidation.error && !customValidation.warning && (
             <Text fontSize={12} color="$secondaryColor">
-              Allowed range {MIN_SLIPPAGE_PERCENT}% to {MAX_SLIPPAGE_PERCENT}%, up to 2 decimals.
+              Custom value: up to 2 decimals. Risky values show a warning.
             </Text>
           )}
         </YStack>

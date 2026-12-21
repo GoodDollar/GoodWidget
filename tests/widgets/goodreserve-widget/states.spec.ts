@@ -264,7 +264,7 @@ test('approval-broadcast waits for confirmation and links the approval transacti
   page,
 }) => {
   await gotoStory(page, `${FIXTURE_STORY_PREFIX}--approval-broadcast`)
-  await expect(page.getByText('Waiting for the approval to confirm…')).toBeVisible()
+  await expect(page.getByText(/Waiting for the approval to confirm/)).toBeVisible()
   await expect(page.getByTestId('GoodReserveWidget-approval-explorer-link')).toContainText(
     'view on explorer',
   )
@@ -293,6 +293,120 @@ test('allowance error guides the user to approve again and offers Try again', as
   await expect(page.getByText(/transfer amount exceeds allowance/i)).toHaveCount(0)
   await expect(page.getByTestId('GoodReserveWidget-retry')).toContainText('Try again')
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-26-allowance-error.png` })
+})
+
+// ---- Allowance display in the confirm drawer ----
+
+test('confirm drawer shows the approved allowance as sufficient', async ({ page }) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-sufficient`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Approved allowance: Unlimited')
+  await expect(allowance).toContainText('Needed for this swap: 25.00 USDm')
+  await expect(allowance).toContainText('covers this swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-29-confirm-allowance-sufficient.png` })
+})
+
+test('confirm drawer shows a low allowance and says an approval is requested first', async ({
+  page,
+}) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-insufficient`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Approved allowance: 3.50 USDm')
+  await expect(allowance).toContainText('Needed for this swap: 25.00 USDm')
+  await expect(allowance).toContainText('An approval will be requested before the swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-30-confirm-allowance-insufficient.png` })
+})
+
+test('confirm drawer still requests an approval when the allowance cannot be read', async ({
+  page,
+}) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-unknown`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Unavailable')
+  await expect(allowance).toContainText('could not be read')
+  await expect(allowance).toContainText('An approval will be requested before the swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-31-confirm-allowance-unknown.png` })
+})
+
+test('allowance error shows the current approved allowance that was read', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--allowance-error`)
+  const allowanceNote = page.getByTestId('GoodReserveWidget-error-allowance')
+  await expect(allowanceNote).toContainText('Approved allowance: 5.00 G$')
+  await expect(allowanceNote).toContainText('Needed for this swap: 40.00 G$')
+})
+
+// ---- Activity tab ----
+
+test('activity tab shows the 30-day window and a loading note while the newest week loads', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-loading`)
+  await expect(page.getByTestId('GoodReserveWidget-history-lookback')).toContainText('last 30 days')
+  await expect(page.getByTestId('GoodReserveWidget-history-lookback')).toContainText(
+    'still cached on this device',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Loading the latest week',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-history-row')).toHaveCount(0)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-32-activity-loading.png` })
+})
+
+test('activity tab lists the newest swaps while older weeks are still back-filling', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-backfilling`)
+  await expect(page.getByTestId('GoodReserveWidget-history-row')).toHaveCount(1)
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Loading older swaps',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-33-activity-backfilling.png` })
+})
+
+test('activity tab lists buys and sells with explorer links, including a cached older swap', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-ready`)
+  const rows = page.getByTestId('GoodReserveWidget-history-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('Buy')
+  await expect(rows.nth(1)).toContainText('Sell')
+  await expect(rows.nth(2)).toContainText('10.00 USDm')
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', /celoscan\.io\/tx\/0xaaa111/)
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Checked back to',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-34-activity-ready.png` })
+})
+
+test('activity tab says when no swaps were found in the window', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-empty`)
+  await expect(page.getByTestId('GoodReserveWidget-history-empty')).toContainText(
+    'No swaps found in the last 30 days',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-35-activity-empty.png` })
+})
+
+test('activity tab keeps found swaps visible and offers a retry when some ranges failed', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-incomplete`)
+  await expect(page.getByTestId('GoodReserveWidget-history-row').first()).toBeVisible()
+  await expect(page.getByTestId('GoodReserveWidget-history-error')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-36-activity-incomplete.png` })
+})
+
+test('activity tab asks to connect a wallet when none is connected', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-no-wallet`)
+  await expect(page.getByTestId('GoodReserveWidget-history-no-wallet')).toBeVisible()
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-37-activity-no-wallet.png` })
 })
 
 test('sell confirmation explains that the exit contribution is already included', async ({

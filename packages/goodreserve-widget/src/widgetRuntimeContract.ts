@@ -35,6 +35,56 @@ export interface ReserveSwapQuoteView {
   exitContributionPercent: string
 }
 
+/** Approved-spend summary for the token being sold, shown before and after a swap attempt. */
+export interface ReserveAllowanceView {
+  /** Formatted current allowance for the broker; "Unlimited" for max approvals, null if the read failed. */
+  current: string | null
+  /** Formatted amount the swap needs approved. */
+  required: string
+  /** Symbol of the approved token (stable on buy, G$ on sell). */
+  symbol: string
+  status: 'sufficient' | 'insufficient' | 'unknown'
+}
+
+export type ReserveWidgetTab = 'swap' | 'activity'
+
+/** One past reserve swap for the connected wallet. */
+export interface ReserveHistoryItem {
+  hash: string
+  chainId: number
+  direction: ReserveSwapDirection
+  /** Formatted amount sent (token units, not base units). */
+  amountIn: string
+  /** Formatted amount received (token units, not base units). */
+  amountOut: string
+  tokenInSymbol: string
+  tokenOutSymbol: string
+  /** Block timestamp in epoch seconds; null until the block time is resolved. */
+  timestamp: number | null
+}
+
+export type ReserveHistoryStatus =
+  /** Nothing requested yet (Activity tab not opened, or no wallet). */
+  | 'idle'
+  /** Scanning the newest week; nothing cached to show yet. */
+  | 'loading'
+  /** Newest week done; older weeks are still being back-filled. */
+  | 'backfilling'
+  | 'ready'
+  | 'error'
+
+export interface ReserveHistoryView {
+  status: ReserveHistoryStatus
+  items: ReserveHistoryItem[]
+  /** Days of history the scanner covers (older entries show only if already cached). */
+  lookbackDays: number
+  /** Oldest scanned point (epoch ms) of the lookback window, null before the first scan step. */
+  scannedBackToMs: number | null
+  /** True when some block ranges could not be read and will be retried on refresh. */
+  incomplete: boolean
+  error: string | null
+}
+
 export interface ReserveSwapWidgetAdapterState {
   status: ReserveSwapWidgetStatus
   chainId: number | null
@@ -57,6 +107,10 @@ export interface ReserveSwapWidgetAdapterState {
   lastSwapOutput: string | null
   /** Epoch ms after which the current quote is considered stale (null when no quote). */
   quoteExpiresAt: number | null
+  /** Latest approved-allowance read for the token in; null until a swap is reviewed. */
+  allowance: ReserveAllowanceView | null
+  activeTab: ReserveWidgetTab
+  history: ReserveHistoryView
 }
 
 export interface ReserveSwapWidgetAdapterActions {
@@ -73,6 +127,9 @@ export interface ReserveSwapWidgetAdapterActions {
   executeSwap: () => Promise<void>
   refreshExpiredQuote: () => void
   refreshBalances: () => Promise<void>
+  setActiveTab: (tab: ReserveWidgetTab) => void
+  /** Re-scans history, retrying any block ranges that previously failed. */
+  refreshHistory: () => void
   refresh: () => Promise<void>
 }
 

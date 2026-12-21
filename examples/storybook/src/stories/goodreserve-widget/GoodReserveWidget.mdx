@@ -29,12 +29,17 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
 
   <DocsSection
     title="Slippage"
-    description="Choose a preset (0.1%, 0.5%, 1%) or enter a custom percentage between 0.01% and 50% with up to two decimals. Values below 0.05% warn that the swap may fail, values above 1% warn about unfavorable pricing. Changing slippage refreshes the quote and the minimum received."
+    description="Choose a preset (0.1%, 0.5%, 1%) or enter a custom percentage (greater than 0, up to 99.99% with two decimals; the input mask is the only limit, as in the legacy swap). Values below 0.05% warn that the swap may fail, values above 1% warn about unfavorable pricing. Changing slippage refreshes the quote and the minimum received."
   />
 
   <DocsSection
     title="Approval and confirmation"
-    description="The wallet step is shown only when an approval is needed: first 'Approve [token] spending in your wallet', then 'Confirm the swap in your wallet'. If the allowance is already sufficient only the swap step appears. An allowance error on retry refreshes the allowance check and guides the user to approve again."
+    description="The confirmation shows the currently approved allowance next to the amount the swap needs. The wallet step is shown only when an approval is needed: first 'Approve [token] spending in your wallet', then 'Confirm the swap in your wallet'. If the allowance is already sufficient only the swap step appears. If the allowance cannot be read, or the swap fails with an allowance error, the approval is requested again. After an approval the allowance is re-read with a growing delay (up to two minutes) so a just-given approval is picked up even when the RPC is slightly behind."
+  />
+
+  <DocsSection
+    title="Activity"
+    description="The Activity tab lists the connected wallet's buy and sell swaps with explorer links. It reads the last 30 days, newest week first, then back-fills older weeks while the list is already usable. Swaps and the already-checked ranges (including empty weeks) are cached on the device, so reopening is fast and swaps older than 30 days stay listed only while they are still cached. History reads cycle through the configured public RPCs of the chain (the swap quote and transaction path keeps using the widget RPC)."
   />
 
   <DocsSection

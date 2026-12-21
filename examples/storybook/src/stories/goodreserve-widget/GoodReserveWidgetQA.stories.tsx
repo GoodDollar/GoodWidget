@@ -156,6 +156,75 @@ export const AllowanceError: Story = {
     renderStory(reserveWidgetMockStates.allowanceError, 'GoodReserveWidget-allowance-error'),
 }
 
+// Confirm drawer: the approved allowance covers the swap.
+export const ConfirmAllowanceSufficient: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.confirmDialogAllowanceSufficient,
+      'GoodReserveWidget-confirm-allowance-sufficient',
+    ),
+}
+
+// Confirm drawer: the approved allowance is too low, approval comes first.
+export const ConfirmAllowanceInsufficient: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.confirmDialogAllowanceInsufficient,
+      'GoodReserveWidget-confirm-allowance-insufficient',
+    ),
+}
+
+// Confirm drawer: the allowance could not be read.
+export const ConfirmAllowanceUnknown: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.confirmDialogAllowanceUnknown,
+      'GoodReserveWidget-confirm-allowance-unknown',
+    ),
+}
+
+// Activity tab: scanning the newest week.
+export const ActivityLoading: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.activityLoading, 'GoodReserveWidget-activity-loading'),
+}
+
+// Activity tab: newest week shown, older weeks loading.
+export const ActivityBackfilling: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.activityBackfilling,
+      'GoodReserveWidget-activity-backfilling',
+    ),
+}
+
+// Activity tab: 30 days scanned, plus a cached older swap.
+export const ActivityReady: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.activityReady, 'GoodReserveWidget-activity-ready'),
+}
+
+// Activity tab: no swaps in the last 30 days.
+export const ActivityEmpty: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.activityEmpty, 'GoodReserveWidget-activity-empty'),
+}
+
+// Activity tab: some ranges failed on every RPC.
+export const ActivityIncomplete: Story = {
+  render: () =>
+    renderStory(
+      reserveWidgetMockStates.activityIncomplete,
+      'GoodReserveWidget-activity-incomplete',
+    ),
+}
+
+// Activity tab: no wallet connected.
+export const ActivityNoWallet: Story = {
+  render: () =>
+    renderStory(reserveWidgetMockStates.activityNoWallet, 'GoodReserveWidget-activity-no-wallet'),
+}
+
 export const SellConfirmDialog: Story = {
   render: () =>
     renderStory(reserveWidgetMockStates.sellConfirmDialog, 'GoodReserveWidget-sell-confirm-dialog'),

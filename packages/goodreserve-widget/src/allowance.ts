@@ -1,11 +1,21 @@
 import { erc20ABI } from '@goodsdks/good-reserve'
-import type { createPublicClient } from 'viem'
+import { formatUnits, type createPublicClient, type createWalletClient } from 'viem'
+import type { ReserveAllowanceView } from './widgetRuntimeContract'
 
 type ReservePublicClient = ReturnType<typeof createPublicClient>
+type ReserveWalletClient = ReturnType<typeof createWalletClient>
 
-const ALLOWANCE_POLL_INTERVAL_MS = 1_000
+// Back-off schedule for catching an allowance that was just granted: the approval receipt
+// can be visible on one RPC node while the node serving the next read is still a block behind.
+const ALLOWANCE_BACKOFF_INITIAL_DELAY_MS = 500
+const ALLOWANCE_BACKOFF_MULTIPLIER = 1.6
+const ALLOWANCE_BACKOFF_MAX_DELAY_MS = 8_000
 // Long enough to cover a slow approval confirmation on Celo or XDC.
-const ALLOWANCE_POLL_MAX_ATTEMPTS = 90
+const ALLOWANCE_BACKOFF_TOTAL_BUDGET_MS = 120_000
+
+// Allowances at or above this are treated as "unlimited" for display; infinite approvals
+// are stored as 2^256 - 1 and would otherwise render as a 60-digit number.
+const UNLIMITED_ALLOWANCE_THRESHOLD = 2n ** 255n
 
 export interface AllowanceQuery {
   token: `0x${string}`
@@ -25,23 +35,83 @@ export async function readAllowance(
   })) as bigint
 }
 
-// Polls until the spender's allowance covers `requiredAmount`, so the UI can move from
-// "approve" to "confirm the swap" exactly when the SDK is about to ask for the second
-// signature. Returns false if polling was stopped or timed out.
+// Returns null when the read fails so callers can treat "unknown allowance" as a state of its
+// own (and ask for a fresh approval) instead of failing the whole swap on a flaky RPC.
+export async function readAllowanceOrNull(
+  publicClient: ReservePublicClient,
+  query: AllowanceQuery,
+): Promise<bigint | null> {
+  try {
+    return await readAllowance(publicClient, query)
+  } catch (err) {
+    console.error('[GoodReserveWidget] allowance read failed', err)
+    return null
+  }
+}
+
+// Builds the allowance summary shown in the confirm drawer and error block.
+export function describeAllowance(
+  current: bigint | null,
+  required: bigint,
+  decimals: number,
+  symbol: string,
+): ReserveAllowanceView {
+  const requiredLabel = formatUnits(required, decimals)
+  if (current === null) {
+    return { current: null, required: requiredLabel, symbol, status: 'unknown' }
+  }
+  const currentLabel =
+    current >= UNLIMITED_ALLOWANCE_THRESHOLD ? 'Unlimited' : formatUnits(current, decimals)
+  return {
+    current: currentLabel,
+    required: requiredLabel,
+    symbol,
+    status: current >= required ? 'sufficient' : 'insufficient',
+  }
+}
+
+// Delay before the given (zero-based) retry attempt: 0.5s, 0.8s, 1.3s ... capped at 8s.
+export function allowanceBackoffDelayMs(attempt: number): number {
+  return Math.min(
+    ALLOWANCE_BACKOFF_MAX_DELAY_MS,
+    Math.round(ALLOWANCE_BACKOFF_INITIAL_DELAY_MS * ALLOWANCE_BACKOFF_MULTIPLIER ** attempt),
+  )
+}
+
+// Asks the wallet for an exact-amount approval of the broker and returns its hash. The SDK
+// would do this inside buy()/sell(), but then verifies and swaps in one uninterruptible
+// call; approving here lets the widget wait for the allowance with back-off in between.
+export async function requestExactApproval(
+  walletClient: ReserveWalletClient,
+  query: AllowanceQuery,
+  amount: bigint,
+): Promise<`0x${string}`> {
+  if (!walletClient.account) throw new Error('Wallet is not ready to sign.')
+  return walletClient.writeContract({
+    account: walletClient.account,
+    chain: walletClient.chain,
+    address: query.token,
+    abi: erc20ABI,
+    functionName: 'approve',
+    args: [query.spender, amount],
+  })
+}
+
+// Re-reads the allowance with exponential back-off until it covers `requiredAmount`, so the
+// swap is only submitted once the node serving the swap simulation can see the approval.
+// Resolves with the visible allowance, or null if polling was stopped or the time budget ran out.
 export async function waitForAllowance(
   publicClient: ReservePublicClient,
   query: AllowanceQuery,
   requiredAmount: bigint,
   shouldStop: () => boolean,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < ALLOWANCE_POLL_MAX_ATTEMPTS; attempt++) {
-    if (shouldStop()) return false
-    try {
-      if ((await readAllowance(publicClient, query)) >= requiredAmount) return true
-    } catch {
-      // A failed poll is retried on the next tick; the SDK surfaces real failures itself.
-    }
-    await new Promise<void>((resolve) => setTimeout(resolve, ALLOWANCE_POLL_INTERVAL_MS))
+): Promise<bigint | null> {
+  const deadline = Date.now() + ALLOWANCE_BACKOFF_TOTAL_BUDGET_MS
+  for (let attempt = 0; Date.now() < deadline; attempt++) {
+    if (shouldStop()) return null
+    const allowance = await readAllowanceOrNull(publicClient, query)
+    if (allowance !== null && allowance >= requiredAmount) return allowance
+    await new Promise<void>((resolve) => setTimeout(resolve, allowanceBackoffDelayMs(attempt)))
   }
-  return false
+  return null
 }

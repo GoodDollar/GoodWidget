@@ -4,8 +4,9 @@ import type {
   ReserveSwapWidgetAdapterResult,
   ReserveSwapWidgetAdapterState,
   ReserveWidgetEnvironment,
+  ReserveWidgetTab,
 } from './widgetRuntimeContract'
-import { DEFAULT_SLIPPAGE_PERCENT, QUOTE_REFRESHED_NOTICE } from './constants'
+import { DEFAULT_SLIPPAGE_PERCENT, IDLE_HISTORY_VIEW, QUOTE_REFRESHED_NOTICE } from './constants'
 
 import {
   balancesForDirection,
@@ -14,6 +15,8 @@ import {
   useReserveRefSync,
   useReserveRefs,
 } from './useReserveBootstrap'
+import { useReserveAllowance } from './useReserveAllowance'
+import { useReserveHistory } from './useReserveHistory'
 import { useReserveQuote } from './useReserveQuote'
 import { useReserveSwap } from './useReserveSwap'
 
@@ -39,13 +42,18 @@ const initialState: ReserveSwapWidgetAdapterState = {
   approvalTxHash: null,
   lastSwapOutput: null,
   quoteExpiresAt: null,
+  allowance: null,
+  activeTab: 'swap',
+  history: IDLE_HISTORY_VIEW,
 }
 
 // ---------------------------------------------------------------------------
-// Public adapter — composes four focused sub-hooks:
+// Public adapter — composes focused sub-hooks:
 //   useReserveBootstrap → SDK init, wallet, chain handling
 //   useReserveQuote     → debounced quote pipeline
+//   useReserveAllowance → broker allowance reads for the confirm drawer and errors
 //   useReserveSwap      → swap execution flow
+//   useReserveHistory   → Activity tab: cached, newest-week-first swap history
 //   useMemo actions     → UI event adapters (setDirection, openConfirm, etc.)
 // ---------------------------------------------------------------------------
 export function useGoodReserveAdapter(
@@ -133,7 +141,10 @@ export function useGoodReserveAdapter(
   // 2. Quote pipeline: debounced input → SDK quote → display derivation.
   useReserveQuote(refs, state, applyStatePatch, mockState, quoteRefreshNonce)
 
-  // 3. Swap execution: stale-quote guard → approval → buy/sell → success/error.
+  // 3. Allowance reads: what the broker may currently spend of the input token.
+  const { readSwapAllowance, refreshAllowance } = useReserveAllowance(refs, applyStatePatch)
+
+  // 4. Swap execution: stale-quote guard → approval → buy/sell → success/error.
   const executeSwap = useReserveSwap(
     refs,
     state,
@@ -141,9 +152,20 @@ export function useGoodReserveAdapter(
     readActiveChainId,
     refreshBalances,
     refreshExpiredQuote,
+    readSwapAllowance,
   )
 
-  // 4. UI action adapters — direction, amount, overlay, slippage, refresh.
+  // 5. Activity tab: cached swap history, newest week first.
+  const { refreshHistory } = useReserveHistory(
+    refs,
+    state,
+    applyStatePatch,
+    mockState,
+    environment,
+    xdcRpcUrl,
+  )
+
+  // 6. UI action adapters — direction, amount, overlay, slippage, refresh.
   const actions = useMemo(
     () => ({
       connect: async () => {
@@ -172,6 +194,8 @@ export function useGoodReserveAdapter(
           txHash: null,
           approvalTxHash: null,
           lastSwapOutput: null,
+          // The allowance belongs to the previous leg's token.
+          allowance: null,
         })
       },
       setInputAmount: (value: string) => {
@@ -232,7 +256,9 @@ export function useGoodReserveAdapter(
         )
           return
         refs.previousStatusRef.current = state.status
-        applyStatePatch({ status: 'confirm_dialog' })
+        applyStatePatch({ status: 'confirm_dialog', allowance: null })
+        // Show the currently approved amount while the user reviews the swap.
+        void refreshAllowance(state.direction, state.inputAmount, state.tokenInSymbol)
       },
       closeConfirm: () => {
         applyStatePatch({ status: refs.previousStatusRef.current })
@@ -240,6 +266,8 @@ export function useGoodReserveAdapter(
       executeSwap,
       refreshExpiredQuote,
       refreshBalances,
+      setActiveTab: (tab: ReserveWidgetTab) => applyStatePatch({ activeTab: tab }),
+      refreshHistory,
       refresh: async () => {
         if (mockState) return
         // Rebuilding the SDK clears the quote and re-quotes the entered amount.
@@ -255,18 +283,24 @@ export function useGoodReserveAdapter(
       mockState,
       switchChain,
       refs,
+      refreshAllowance,
       refreshBalances,
+      refreshHistory,
       refreshExpiredQuote,
+      state.direction,
       state.inputAmount,
       state.quote,
       state.status,
       state.slippagePercent,
       state.tokenInBalance,
+      state.tokenInSymbol,
     ],
   )
 
   return {
-    state: { ...state, ...(mockState ?? {}) },
+    // activeTab stays user-controlled under mocks (mocks only seed its initial value), so stories
+    // can switch tabs while every other field is pinned to the fixture.
+    state: { ...state, ...(mockState ?? {}), activeTab: state.activeTab },
     actions,
     targetChainId,
     networkError,

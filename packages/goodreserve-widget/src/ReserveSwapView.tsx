@@ -12,6 +12,7 @@ import {
   Separator,
   Spinner,
   Text,
+  WidgetTabs,
   XStack,
   YStack,
   createComponent,
@@ -20,9 +21,13 @@ import type {
   ReserveSwapWidgetAdapterActions,
   ReserveSwapWidgetAdapterResult,
   ReserveSwapWidgetAdapterState,
+  ReserveWidgetTab,
 } from './widgetRuntimeContract'
 import { CELO_CHAIN_ID, getReserveChainFromId, XDC_CHAIN_ID } from './constants'
 import { amountFontSize, formatInputAmount, formatTokenAmount, sanitizeAmount } from './amount'
+import { ActivityTab } from './ActivityTab'
+import { AllowanceSummary } from './AllowanceSummary'
+import { explorerTxUrl } from './explorer'
 import { SlippageDrawer } from './SlippageDrawer'
 import { TokenAvatar } from './TokenAvatar'
 import { UNKNOWN_PERCENT_LABEL } from './priceImpact'
@@ -130,15 +135,6 @@ const AMOUNT_VALUE_LINE_HEIGHT = 36
 
 function networkLabel(chainId: number | null): string {
   return chainId !== null && NETWORK_LABELS[chainId] ? NETWORK_LABELS[chainId] : 'Unsupported'
-}
-
-// Block-explorer transaction URLs for the supported reserve chains.
-// XDC uses xdcscan.com/tx/<hash> — the Etherscan-style explorer registered in
-// viem's xdc chain definition (chainId 50) as the canonical XDC explorer.
-function explorerTxUrl(chainId: number | null, txHash: string): string {
-  return chainId === XDC_CHAIN_ID
-    ? `https://xdcscan.com/tx/${txHash}`
-    : `https://celoscan.io/tx/${txHash}`
 }
 
 interface ReserveSwapViewProps {
@@ -440,6 +436,15 @@ function ConfirmDrawer({
           />
         </ReserveDetailsTable>
 
+        {/* Currently approved allowance vs. what this swap needs. Hidden while the quote is
+            expired: the amounts are stale and the Refresh Quote button must stay in view. */}
+        {!expired && (
+          <AllowanceSummary
+            testID="GoodReserveWidget-confirm-allowance"
+            allowance={state.allowance}
+          />
+        )}
+
         {expired && (
           <Text testID="GoodReserveWidget-quote-expired" color="$warning" aria-live="polite">
             Quote expired. Refresh to review the new amount.
@@ -648,279 +653,323 @@ function MainSwapView({
         </Heading>
       </YStack>
 
-      <SwapShell testID="GoodReserveWidget-shell">
-        {/* Swap from */}
-        <AmountCard testID="GoodReserveWidget-amount-card-from">
-          <XStack justifyContent="space-between" alignItems="center">
-            <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-              Swap from
-            </Text>
-            <XStack gap="$2" alignItems="center">
-              <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-                Balance: {formatTokenAmount(state.tokenInBalance)}
-              </Text>
-              <Text
-                testID="GoodReserveWidget-max"
-                fontSize={12}
-                fontWeight="600"
-                color="$primary"
-                cursor="pointer"
-                onPress={actions.setMaxAmount}
-              >
-                MAX
-              </Text>
-            </XStack>
-          </XStack>
-          <XStack justifyContent="space-between" alignItems="center" gap="$3">
-            <XStack gap="$2" alignItems="center" flexShrink={0}>
-              <TokenAvatar symbol={state.tokenInSymbol} testID="GoodReserveWidget-token-icon-in" />
-              <Text fontSize={21} fontWeight="700" color="$textColor">
-                {state.tokenInSymbol}
-              </Text>
-            </XStack>
-            <Input
-              flex={1}
-              borderWidth={0}
-              backgroundColor="$backgroundTransparent"
-              fontWeight="700"
-              color="$textColor"
-              maxWidth={200}
-              // Web: the @goodwidget/ui Input is a Tamagui `tag:'input'` Stack which
-              // does not translate RN's onChangeText to the DOM, so wire the native
-              // onChange and sanitize to a single decimal number at the boundary.
-              // textAlign is applied via style (DOM-valid) rather than the RN prop,
-              // which Tamagui would otherwise emit as an invalid `textalign` attr.
-              inputMode="decimal"
-              // Sized from the value actually on screen, which is the shortened
-              // one unless the user is mid-edit.
-              style={{
-                textAlign: 'right',
-                lineHeight: `${AMOUNT_VALUE_LINE_HEIGHT}px`,
-                fontSize: `${amountFontSize(amountFieldValue, AMOUNT_VALUE_FONT_SIZE)}px`,
-              }}
-              value={amountFieldValue}
-              placeholder="0.00"
-              // Focus swaps the field to the exact value so editing never starts
-              // from a truncated number; blur returns it to the short form.
-              onFocus={() => setAmountFocused(true)}
-              onBlur={() => setAmountFocused(false)}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                actions.setInputAmount(sanitizeAmount(event.target.value))
-              }
-            />
-          </XStack>
-        </AmountCard>
+      <WidgetTabs
+        tabs={[
+          { id: 'swap', label: 'Swap' },
+          { id: 'activity', label: 'Activity' },
+        ]}
+        activeTab={state.activeTab}
+        onTabChange={(tabId) => actions.setActiveTab(tabId as ReserveWidgetTab)}
+        withConnectionStatus={false}
+      />
 
-        {/* Single circular swap-direction (flip) button between the cards. */}
-        <SwapDirectionButton
-          testID="GoodReserveWidget-swap-direction"
-          role="button"
-          aria-label="Switch buy and sell"
-          onPress={() => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')}
-        >
-          <Icon name="arrows-up-down" size="sm" color="primary" />
-        </SwapDirectionButton>
+      {state.activeTab === 'activity' ? (
+        <ActivityTab
+          history={state.history}
+          hasWallet={state.hasProvider && state.address !== null}
+          onRefresh={actions.refreshHistory}
+        />
+      ) : (
+        <>
+          <SwapShell testID="GoodReserveWidget-shell">
+            {/* Swap from */}
+            <AmountCard testID="GoodReserveWidget-amount-card-from">
+              <XStack justifyContent="space-between" alignItems="center">
+                <Text fontSize={12} fontWeight="600" color="$secondaryColor">
+                  Swap from
+                </Text>
+                <XStack gap="$2" alignItems="center">
+                  <Text fontSize={12} fontWeight="600" color="$secondaryColor">
+                    Balance: {formatTokenAmount(state.tokenInBalance)}
+                  </Text>
+                  <Text
+                    testID="GoodReserveWidget-max"
+                    fontSize={12}
+                    fontWeight="600"
+                    color="$primary"
+                    cursor="pointer"
+                    onPress={actions.setMaxAmount}
+                  >
+                    MAX
+                  </Text>
+                </XStack>
+              </XStack>
+              <XStack justifyContent="space-between" alignItems="center" gap="$3">
+                <XStack gap="$2" alignItems="center" flexShrink={0}>
+                  <TokenAvatar
+                    symbol={state.tokenInSymbol}
+                    testID="GoodReserveWidget-token-icon-in"
+                  />
+                  <Text fontSize={21} fontWeight="700" color="$textColor">
+                    {state.tokenInSymbol}
+                  </Text>
+                </XStack>
+                <Input
+                  flex={1}
+                  borderWidth={0}
+                  backgroundColor="$backgroundTransparent"
+                  fontWeight="700"
+                  color="$textColor"
+                  maxWidth={200}
+                  // Web: the @goodwidget/ui Input is a Tamagui `tag:'input'` Stack which
+                  // does not translate RN's onChangeText to the DOM, so wire the native
+                  // onChange and sanitize to a single decimal number at the boundary.
+                  // textAlign is applied via style (DOM-valid) rather than the RN prop,
+                  // which Tamagui would otherwise emit as an invalid `textalign` attr.
+                  inputMode="decimal"
+                  // Sized from the value actually on screen, which is the shortened
+                  // one unless the user is mid-edit.
+                  style={{
+                    textAlign: 'right',
+                    lineHeight: `${AMOUNT_VALUE_LINE_HEIGHT}px`,
+                    fontSize: `${amountFontSize(amountFieldValue, AMOUNT_VALUE_FONT_SIZE)}px`,
+                  }}
+                  value={amountFieldValue}
+                  placeholder="0.00"
+                  // Focus swaps the field to the exact value so editing never starts
+                  // from a truncated number; blur returns it to the short form.
+                  onFocus={() => setAmountFocused(true)}
+                  onBlur={() => setAmountFocused(false)}
+                  onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                    actions.setInputAmount(sanitizeAmount(event.target.value))
+                  }
+                />
+              </XStack>
+            </AmountCard>
 
-        {/* Swap to */}
-        <AmountCard testID="GoodReserveWidget-amount-card-to">
-          <XStack justifyContent="space-between" alignItems="center">
-            <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-              Swap to
-            </Text>
-            <Text fontSize={12} fontWeight="600" color="$secondaryColor">
-              Balance: {formatTokenAmount(state.tokenOutBalance)}
-            </Text>
-          </XStack>
-          <XStack justifyContent="space-between" alignItems="center" gap="$3">
-            <XStack gap="$2" alignItems="center" flexShrink={0}>
-              <TokenAvatar
-                symbol={state.tokenOutSymbol}
-                testID="GoodReserveWidget-token-icon-out"
-              />
-              <Text fontSize={21} fontWeight="700" color="$textColor">
-                {state.tokenOutSymbol}
-              </Text>
-            </XStack>
-            {state.status === 'quote_loading' ? (
-              <Spinner size="sm" />
-            ) : (
-              <Text
-                flex={1}
-                fontSize={AMOUNT_VALUE_FONT_SIZE}
-                lineHeight={AMOUNT_VALUE_LINE_HEIGHT}
-                fontWeight="700"
-                color={state.quote ? '$textColor' : '$secondaryColor'}
-                textAlign="right"
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {state.quote ? formatTokenAmount(state.quote.outputAmount) : '0.00'}
+            {/* Single circular swap-direction (flip) button between the cards. */}
+            <SwapDirectionButton
+              testID="GoodReserveWidget-swap-direction"
+              role="button"
+              aria-label="Switch buy and sell"
+              onPress={() => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')}
+            >
+              <Icon name="arrows-up-down" size="sm" color="primary" />
+            </SwapDirectionButton>
+
+            {/* Swap to */}
+            <AmountCard testID="GoodReserveWidget-amount-card-to">
+              <XStack justifyContent="space-between" alignItems="center">
+                <Text fontSize={12} fontWeight="600" color="$secondaryColor">
+                  Swap to
+                </Text>
+                <Text fontSize={12} fontWeight="600" color="$secondaryColor">
+                  Balance: {formatTokenAmount(state.tokenOutBalance)}
+                </Text>
+              </XStack>
+              <XStack justifyContent="space-between" alignItems="center" gap="$3">
+                <XStack gap="$2" alignItems="center" flexShrink={0}>
+                  <TokenAvatar
+                    symbol={state.tokenOutSymbol}
+                    testID="GoodReserveWidget-token-icon-out"
+                  />
+                  <Text fontSize={21} fontWeight="700" color="$textColor">
+                    {state.tokenOutSymbol}
+                  </Text>
+                </XStack>
+                {state.status === 'quote_loading' ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <Text
+                    flex={1}
+                    fontSize={AMOUNT_VALUE_FONT_SIZE}
+                    lineHeight={AMOUNT_VALUE_LINE_HEIGHT}
+                    fontWeight="700"
+                    color={state.quote ? '$textColor' : '$secondaryColor'}
+                    textAlign="right"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {state.quote ? formatTokenAmount(state.quote.outputAmount) : '0.00'}
+                  </Text>
+                )}
+              </XStack>
+            </AmountCard>
+
+            {/* Transaction details — collapsible */}
+            <CollapsibleSection title="Transaction Details">
+              <YStack gap="$2">
+                <DetailRow label="SLIPPAGE TOLERANCE" value={`${state.slippagePercent}%`} />
+                <DetailRow
+                  label="PRICE"
+                  value={`1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0.00000'} ${state.tokenOutSymbol}`}
+                />
+                <DetailRow
+                  label="EXIT CONTRIBUTION"
+                  value={state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL}
+                />
+                <DetailRow
+                  label="PRICE IMPACT"
+                  value={state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL}
+                />
+                <DetailRow
+                  label="ESTIMATED RECEIVE"
+                  value={`${formatTokenAmount(state.quote?.outputAmount)} ${state.tokenOutSymbol}`}
+                />
+                <DetailRow
+                  label="MINIMUM RECEIVED"
+                  value={`${formatTokenAmount(state.quote?.minimumReceived)} ${state.tokenOutSymbol}`}
+                />
+              </YStack>
+            </CollapsibleSection>
+
+            {state.warning && (
+              <Text testID="GoodReserveWidget-warning" color="$warning">
+                {state.warning}
               </Text>
             )}
-          </XStack>
-        </AmountCard>
 
-        {/* Transaction details — collapsible */}
-        <CollapsibleSection title="Transaction Details">
-          <YStack gap="$2">
-            <DetailRow label="SLIPPAGE TOLERANCE" value={`${state.slippagePercent}%`} />
-            <DetailRow
-              label="PRICE"
-              value={`1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0.00000'} ${state.tokenOutSymbol}`}
-            />
-            <DetailRow
-              label="EXIT CONTRIBUTION"
-              value={state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL}
-            />
-            <DetailRow
-              label="PRICE IMPACT"
-              value={state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL}
-            />
-            <DetailRow
-              label="ESTIMATED RECEIVE"
-              value={`${formatTokenAmount(state.quote?.outputAmount)} ${state.tokenOutSymbol}`}
-            />
-            <DetailRow
-              label="MINIMUM RECEIVED"
-              value={`${formatTokenAmount(state.quote?.minimumReceived)} ${state.tokenOutSymbol}`}
-            />
-          </YStack>
-        </CollapsibleSection>
+            {(state.status === 'swap_error' || state.status === 'quote_error') && state.error && (
+              <YStack gap="$2">
+                <Text testID="GoodReserveWidget-error" color="$error">
+                  {state.error}
+                </Text>
+                {state.allowance && (
+                  <AllowanceSummary
+                    testID="GoodReserveWidget-error-allowance"
+                    allowance={state.allowance}
+                  />
+                )}
+                <Button
+                  testID="GoodReserveWidget-retry"
+                  variant="secondary"
+                  fullWidth
+                  height={54}
+                  borderRadius="$3"
+                  onPress={actions.refresh}
+                >
+                  <ButtonText>Try again</ButtonText>
+                </Button>
+              </YStack>
+            )}
 
-        {state.warning && (
-          <Text testID="GoodReserveWidget-warning" color="$warning">
-            {state.warning}
-          </Text>
-        )}
-
-        {(state.status === 'swap_error' || state.status === 'quote_error') && state.error && (
-          <YStack gap="$2">
-            <Text testID="GoodReserveWidget-error" color="$error">
-              {state.error}
-            </Text>
+            {/* Primary CTA — connect / switch / review / pending */}
             <Button
-              testID="GoodReserveWidget-retry"
-              variant="secondary"
+              testID="GoodReserveWidget-primary-cta"
               fullWidth
               height={54}
               borderRadius="$3"
-              onPress={actions.refresh}
+              disabled={primaryCta.disabled || switching}
+              onPress={async () => {
+                if (primaryCta.action === 'connect') {
+                  await actions.connect()
+                  return
+                }
+                if (primaryCta.action === 'switchChain') {
+                  await actions.switchChain(switchTarget)
+                  return
+                }
+                if (primaryCta.action === 'confirm') {
+                  actions.openConfirm()
+                }
+              }}
             >
-              <ButtonText>Try again</ButtonText>
+              {primaryCta.loading ? (
+                <XStack gap="$2" alignItems="center">
+                  <Spinner size="sm" color="$white" />
+                  <ButtonText>{primaryCta.label}</ButtonText>
+                </XStack>
+              ) : (
+                <ButtonText>{primaryCta.label}</ButtonText>
+              )}
             </Button>
-          </YStack>
-        )}
 
-        {/* Primary CTA — connect / switch / review / pending */}
-        <Button
-          testID="GoodReserveWidget-primary-cta"
-          fullWidth
-          height={54}
-          borderRadius="$3"
-          disabled={primaryCta.disabled || switching}
-          onPress={async () => {
-            if (primaryCta.action === 'connect') {
-              await actions.connect()
-              return
-            }
-            if (primaryCta.action === 'switchChain') {
-              await actions.switchChain(switchTarget)
-              return
-            }
-            if (primaryCta.action === 'confirm') {
-              actions.openConfirm()
-            }
-          }}
-        >
-          {primaryCta.loading ? (
-            <XStack gap="$2" alignItems="center">
-              <Spinner size="sm" color="$white" />
-              <ButtonText>{primaryCta.label}</ButtonText>
-            </XStack>
-          ) : (
-            <ButtonText>{primaryCta.label}</ButtonText>
-          )}
-        </Button>
-
-        {/* Before a hash exists the user is waiting on their wallet, which can
+            {/* Before a hash exists the user is waiting on their wallet, which can
             look like a hang — say so explicitly. A swap needs two signatures
             when an approval is required, so name which one is pending. */}
-        {state.status === 'approval_pending' && !state.approvalTxHash ? (
-          <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
-            {`Approve ${state.tokenInSymbol} spending in your wallet`}
-          </Text>
-        ) : null}
-        {state.status === 'approval_pending' && state.approvalTxHash ? (
-          <YStack gap="$1" alignItems="center">
-            <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
-              Waiting for the approval to confirm…
-            </Text>
-            <Anchor
-              href={explorerTxUrl(state.chainId, state.approvalTxHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            {state.status === 'approval_pending' && !state.approvalTxHash ? (
               <Text
-                testID="GoodReserveWidget-approval-explorer-link"
+                testID="GoodReserveWidget-sign-hint"
                 fontSize={13}
-                color="$primary"
+                center
+                color="$secondaryColor"
               >
-                Approval submitted — view on explorer ↗
+                {`Approve ${state.tokenInSymbol} spending in your wallet`}
               </Text>
-            </Anchor>
-          </YStack>
-        ) : null}
-        {state.status === 'swap_pending' && !state.txHash ? (
-          <Text testID="GoodReserveWidget-sign-hint" fontSize={13} center color="$secondaryColor">
-            Confirm the swap in your wallet.
-          </Text>
-        ) : null}
+            ) : null}
+            {state.status === 'approval_pending' && state.approvalTxHash ? (
+              <YStack gap="$1" alignItems="center">
+                <Text
+                  testID="GoodReserveWidget-sign-hint"
+                  fontSize={13}
+                  center
+                  color="$secondaryColor"
+                >
+                  Waiting for the approval to confirm and the new allowance to show up…
+                </Text>
+                <Anchor
+                  href={explorerTxUrl(state.chainId, state.approvalTxHash)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Text
+                    testID="GoodReserveWidget-approval-explorer-link"
+                    fontSize={13}
+                    color="$primary"
+                  >
+                    Approval submitted — view on explorer ↗
+                  </Text>
+                </Anchor>
+              </YStack>
+            ) : null}
+            {state.status === 'swap_pending' && !state.txHash ? (
+              <Text
+                testID="GoodReserveWidget-sign-hint"
+                fontSize={13}
+                center
+                color="$secondaryColor"
+              >
+                Confirm the swap in your wallet.
+              </Text>
+            ) : null}
 
-        {/* Surface the submitted hash immediately during swap_pending so the
+            {/* Surface the submitted hash immediately during swap_pending so the
             user gets confirmation the tx was broadcast without waiting for receipt.
             Text must be wrapped in <Text> — bare strings break on React Native. */}
-        {state.status === 'swap_pending' && state.txHash ? (
-          <Anchor
-            href={explorerTxUrl(state.chainId, state.txHash)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Text fontSize={13} color="$primary">
-              Transaction submitted — view on explorer ↗
-            </Text>
-          </Anchor>
-        ) : null}
+            {state.status === 'swap_pending' && state.txHash ? (
+              <Anchor
+                href={explorerTxUrl(state.chainId, state.txHash)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Text fontSize={13} color="$primary">
+                  Transaction submitted — view on explorer ↗
+                </Text>
+              </Anchor>
+            ) : null}
 
-        {/* Settings / slippage icon button at the bottom of the card (Figma). */}
-        <SettingsButton testID="GoodReserveWidget-settings" onPress={actions.openSlippage}>
-          <Icon name="settings" size="sm" color="primary" />
-        </SettingsButton>
-      </SwapShell>
+            {/* Settings / slippage icon button at the bottom of the card (Figma). */}
+            <SettingsButton testID="GoodReserveWidget-settings" onPress={actions.openSlippage}>
+              <Icon name="settings" size="sm" color="primary" />
+            </SettingsButton>
+          </SwapShell>
 
-      {/* FAQ block — collapsible, two items (Figma). */}
-      <ReserveSurface testID="GoodReserveWidget-faq" padding="$4">
-        <CollapsibleSection title="FAQ">
-          <YStack gap="$3">
-            <YStack gap="$1">
-              <Text fontSize={14} fontWeight="500" color="$secondaryColor">
-                What is {stableSymbol}?
-              </Text>
-              <Text fontSize={16} fontWeight="400" color="$textColor">
-                A stablecoin used as reserve collateral on {network}.
-              </Text>
-            </YStack>
-            <YStack gap="$1">
-              <Text fontSize={14} fontWeight="500" color="$secondaryColor">
-                How does the reserve work?
-              </Text>
-              <Text fontSize={16} fontWeight="400" color="$textColor">
-                The GoodDollar Reserve is an automated market maker that prices G$ against the
-                reserve token, so you can buy or sell at any time.
-              </Text>
-            </YStack>
-          </YStack>
-        </CollapsibleSection>
-      </ReserveSurface>
+          {/* FAQ block — collapsible, two items (Figma). */}
+          <ReserveSurface testID="GoodReserveWidget-faq" padding="$4">
+            <CollapsibleSection title="FAQ">
+              <YStack gap="$3">
+                <YStack gap="$1">
+                  <Text fontSize={14} fontWeight="500" color="$secondaryColor">
+                    What is {stableSymbol}?
+                  </Text>
+                  <Text fontSize={16} fontWeight="400" color="$textColor">
+                    A stablecoin used as reserve collateral on {network}.
+                  </Text>
+                </YStack>
+                <YStack gap="$1">
+                  <Text fontSize={14} fontWeight="500" color="$secondaryColor">
+                    How does the reserve work?
+                  </Text>
+                  <Text fontSize={16} fontWeight="400" color="$textColor">
+                    The GoodDollar Reserve is an automated market maker that prices G$ against the
+                    reserve token, so you can buy or sell at any time.
+                  </Text>
+                </YStack>
+              </YStack>
+            </CollapsibleSection>
+          </ReserveSurface>
+        </>
+      )}
 
       {/* Slippage selection as a bottom-sheet Drawer. */}
       <SlippageDrawer state={state} actions={actions} />

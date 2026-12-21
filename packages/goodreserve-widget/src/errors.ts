@@ -15,6 +15,10 @@ type ErrorMatcher = {
   message: string
 }
 
+// Substrings (lowercased) that identify an ERC20 allowance failure, whether thrown by the
+// token ("transfer amount exceeds allowance") or by the SDK ("approved allowance not visible").
+const ALLOWANCE_ERROR_NEEDLES = ['allowance'] as const
+
 // Ordered most-specific first; the first match wins. The list is read-only so
 // callers can't mutate it at runtime.
 const RESERVE_ERROR_RULES: readonly ErrorMatcher[] = [
@@ -56,13 +60,13 @@ const RESERVE_ERROR_RULES: readonly ErrorMatcher[] = [
   },
   // Missing/insufficient token approval (e.g. SuperToken "transfer amount exceeds
   // allowance", or the SDK's "approved allowance not visible"). Must precede the
-  // generic 'revert' rule, which would surface the raw contract message. Retrying
-  // re-reads the allowance and asks the wallet to approve again; it never resubmits
-  // the old swap silently.
+  // generic 'revert' rule, which would surface the raw contract message. The next
+  // attempt re-reads the allowance and always asks the wallet to approve again; it
+  // never resubmits the old swap silently.
   {
-    match: ['allowance'],
+    match: ALLOWANCE_ERROR_NEEDLES,
     message:
-      'The token approval was not confirmed for this swap. Press Try again, review the swap and approve again in your wallet.',
+      'The token approval was not enough for this swap. The approved amount is shown below. Press Try again, review the swap and approve again in your wallet.',
   },
   // On-chain revert — extract a clean, sanitized reason before falling back to
   // a generic message (never surface raw revert hex / addresses).
@@ -91,6 +95,13 @@ function extractRevertReason(message: string): string | null {
     .trim()
     .slice(0, 80)
   return reason || null
+}
+
+// True when the error is an allowance failure, so the next attempt must request approval again.
+export function isAllowanceError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '')
+  const lower = message.toLowerCase()
+  return ALLOWANCE_ERROR_NEEDLES.some((needle) => lower.includes(needle))
 }
 
 export function mapReserveError(err: unknown, fallback: string): string {

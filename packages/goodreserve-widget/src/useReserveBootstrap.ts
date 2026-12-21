@@ -6,7 +6,13 @@ import type {
   ReserveSwapWidgetAdapterState,
   ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
-import { CELO_CHAIN_ID, DEFAULT_GD_DECIMALS, getStableDecimals, XDC_CHAIN_ID } from './constants'
+import {
+  CELO_CHAIN_ID,
+  DEFAULT_GD_DECIMALS,
+  getStableDecimals,
+  IDLE_HISTORY_VIEW,
+  XDC_CHAIN_ID,
+} from './constants'
 import { mapReserveError } from './errors'
 import { useReserveNetwork } from './useReserveNetwork'
 
@@ -20,7 +26,7 @@ export const RESERVE_CHAINS: Record<number, Chain> = {
 
 const DEFAULT_XDC_RPC_URL = 'https://xdc.public-rpc.com'
 
-function reserveXdcRpcUrl(configured?: string) {
+export function reserveXdcRpcUrl(configured?: string) {
   const url = configured?.trim()
   if (url) {
     try {
@@ -82,6 +88,11 @@ export interface ReserveRefs {
    * direction, slippage or network can never overwrite a newer one.
    */
   quoteRequestIdRef: React.MutableRefObject<number>
+  /**
+   * Set after a failed swap whose allowance was missing, insufficient or unreadable: the next
+   * attempt must request a fresh approval even if a later read looks sufficient.
+   */
+  forceApprovalRef: React.MutableRefObject<boolean>
 }
 
 // Creates all shared refs for the adapter.
@@ -104,6 +115,7 @@ export function useReserveRefs(
   const swapRequestRef = useRef(false)
   const quoteRefreshNoticeRef = useRef<string | null>(null)
   const quoteRequestIdRef = useRef(0)
+  const forceApprovalRef = useRef(false)
 
   return useMemo(
     () => ({
@@ -121,6 +133,7 @@ export function useReserveRefs(
       swapRequestRef,
       quoteRefreshNoticeRef,
       quoteRequestIdRef,
+      forceApprovalRef,
     }),
     [],
   )
@@ -302,6 +315,7 @@ export function useReserveBootstrap(
       refs.balancesRef.current = { stable: '0.00', gd: '0.00' }
       refs.tokenInBalanceRef.current = '0.00'
       refs.quoteRefreshNoticeRef.current = null
+      refs.forceApprovalRef.current = false
       chainReset = {
         inputAmount: '',
         tokenInSymbol: buy ? stableSymbol : 'G$',
@@ -314,6 +328,8 @@ export function useReserveBootstrap(
         quote: null,
         quoteExpiresAt: null,
         warning: null,
+        allowance: null,
+        history: IDLE_HISTORY_VIEW,
       }
     }
     if (!provider || !isConnected || !address) {

@@ -1,6 +1,6 @@
 /**
  * pricing-logic.spec.ts — pure-function coverage for the follow-up pricing helpers:
- * custom slippage validation (legacy parity + bounds), exit contribution labels and
+ * custom slippage validation (legacy parity), exit contribution labels and
  * price impact. No browser is needed, so these run instantly.
  *
  * Running:
@@ -14,7 +14,7 @@ import {
 import {
   HIGH_SLIPPAGE_WARNING,
   LOW_SLIPPAGE_WARNING,
-  SLIPPAGE_OUT_OF_BOUNDS_ERROR,
+  ZERO_SLIPPAGE_ERROR,
   sanitizeSlippageInput,
   validateCustomSlippage,
 } from '../../../packages/goodreserve-widget/src/slippage'
@@ -28,7 +28,7 @@ const POOL_STATS = {
 }
 
 test.describe('custom slippage validation', () => {
-  test('accepts the legacy presets and values inside the bounds without a warning', () => {
+  test('accepts the legacy presets and ordinary values without a warning', () => {
     for (const accepted of ['0.1', '0.5', '1', '0.75', '5.00']) {
       const validation = validateCustomSlippage(accepted)
       expect(validation.value).toBe(Number(accepted))
@@ -42,11 +42,20 @@ test.describe('custom slippage validation', () => {
     expect(validateCustomSlippage('2').warning).toBe(HIGH_SLIPPAGE_WARNING)
   })
 
-  test('rejects values outside 0.01% to 50% and never returns a value for them', () => {
-    for (const rejected of ['0', '0.00', '50.01', '100', '999']) {
+  test('rejects zero and never returns a value for it', () => {
+    for (const rejected of ['0', '0.0', '0.00']) {
       const validation = validateCustomSlippage(rejected)
       expect(validation.value).toBeNull()
-      expect(validation.error).toBe(SLIPPAGE_OUT_OF_BOUNDS_ERROR)
+      expect(validation.error).toBe(ZERO_SLIPPAGE_ERROR)
+    }
+  })
+
+  test('allows large values like the legacy swap but warns about frontrunning', () => {
+    for (const large of ['10', '50', '99.99']) {
+      const validation = validateCustomSlippage(large)
+      expect(validation.value).toBe(Number(large))
+      expect(validation.error).toBeNull()
+      expect(validation.warning).toBe(HIGH_SLIPPAGE_WARNING)
     }
   })
 
@@ -55,10 +64,10 @@ test.describe('custom slippage validation', () => {
     expect(validateCustomSlippage('.')).toEqual({ value: null, error: null, warning: null })
   })
 
-  test('sanitizes to digits, one dot, 3 integer digits and 2 decimals', () => {
+  test('sanitizes to digits, one dot, 2 integer digits and 2 decimals', () => {
     expect(sanitizeSlippageInput('1.2.3x')).toBe('1.23')
     expect(sanitizeSlippageInput('abc')).toBe('')
-    expect(sanitizeSlippageInput('12345')).toBe('123')
+    expect(sanitizeSlippageInput('12345')).toBe('12')
     expect(sanitizeSlippageInput('0.12345')).toBe('0.12')
     expect(sanitizeSlippageInput('-5')).toBe('5')
   })

@@ -1,34 +1,32 @@
-// Slippage presets, bounds and custom-input validation.
+// Slippage presets and custom-input validation.
 //
-// Legacy parity (GoodProtocolUI / GoodWeb3-Mono swap): presets 0.1 / 0.5 / 1 %,
-// custom value with at most 2 decimals and 3 integer digits, a "may fail" warning
-// below 0.05 % and a frontrun warning above 1 %. Legacy had no hard bounds; this
-// widget adds MIN/MAX so a typo can never produce a meaningless minimum-received.
+// Aligned with the legacy swap (GoodProtocolUI SwapSettings): presets 0.1 / 0.5 / 1 %,
+// a custom value that may be typed freely, a "may fail" warning below 0.05 % and a
+// frontrun warning above 1 %. The input mask is the only limit: 2 integer digits and
+// 2 decimals, so a custom value is always a number from 0 up to 99.99 and the minimum
+// received can never go negative (the legacy mask allowed 999.99 %).
 
 export const SLIPPAGE_PRESETS: readonly number[] = [0.1, 0.5, 1]
-
-export const MIN_SLIPPAGE_PERCENT = 0.01
-export const MAX_SLIPPAGE_PERCENT = 50
 
 const LOW_SLIPPAGE_WARNING_BELOW_PERCENT = 0.05
 const HIGH_SLIPPAGE_WARNING_ABOVE_PERCENT = 1
 
-const MAX_INTEGER_DIGITS = 3
+const MAX_INTEGER_DIGITS = 2
 const MAX_DECIMAL_DIGITS = 2
 
 export const LOW_SLIPPAGE_WARNING = 'Slippage this low may make your swap fail.'
 export const HIGH_SLIPPAGE_WARNING = 'High slippage: your swap may be frontrun.'
-export const SLIPPAGE_OUT_OF_BOUNDS_ERROR = `Enter a value between ${MIN_SLIPPAGE_PERCENT}% and ${MAX_SLIPPAGE_PERCENT}%.`
+export const ZERO_SLIPPAGE_ERROR = 'Enter a slippage greater than 0%.'
 
 export interface CustomSlippageValidation {
-  /** Parsed percent, or null when the input is empty or outside the allowed bounds. */
+  /** Parsed percent, or null when the input is empty or not a usable number. */
   value: number | null
   error: string | null
   warning: string | null
 }
 
-// Keeps digits and a single decimal point, capped to the legacy precision
-// (3 integer digits, 2 decimals) so the field can never hold an unparseable value.
+// Keeps digits and a single decimal point, capped to the input mask
+// (2 integer digits, 2 decimals) so the field can never hold an unparseable value.
 export function sanitizeSlippageInput(raw: string): string {
   const cleaned = raw.replace(/[^0-9.]/g, '')
   const firstDotIndex = cleaned.indexOf('.')
@@ -42,13 +40,15 @@ export function sanitizeSlippageInput(raw: string): string {
   return `${integerPart}.${decimalPart}`
 }
 
+// Accepts any positive finite percent the mask allows; warns (never blocks) when the
+// value is risky, like the legacy swap settings.
 export function validateCustomSlippage(raw: string): CustomSlippageValidation {
   const parsedPercent = Number(raw)
   if (raw === '' || raw === '.' || !Number.isFinite(parsedPercent)) {
     return { value: null, error: null, warning: null }
   }
-  if (parsedPercent < MIN_SLIPPAGE_PERCENT || parsedPercent > MAX_SLIPPAGE_PERCENT) {
-    return { value: null, error: SLIPPAGE_OUT_OF_BOUNDS_ERROR, warning: null }
+  if (parsedPercent <= 0) {
+    return { value: null, error: ZERO_SLIPPAGE_ERROR, warning: null }
   }
   if (parsedPercent < LOW_SLIPPAGE_WARNING_BELOW_PERCENT) {
     return { value: parsedPercent, error: null, warning: LOW_SLIPPAGE_WARNING }

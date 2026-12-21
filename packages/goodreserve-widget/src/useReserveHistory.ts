@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { formatUnits } from 'viem'
+import type {
+  ReserveHistoryItem,
+  ReserveHistoryView,
+  ReserveSwapWidgetAdapterState,
+  ReserveWidgetEnvironment,
+} from './widgetRuntimeContract'
+import { HISTORY_LOOKBACK_DAYS, IDLE_HISTORY_VIEW, XDC_CHAIN_ID } from './constants'
+import {
+  buildHistoryCacheKey,
+  findContiguousCoverageFloor,
+  getBrowserStorage,
+  loadHistoryCache,
+  saveHistoryCache,
+  type HistoryCache,
+} from './historyCache'
+import {
+  BLOCK_TIME_SECONDS,
+  createSwapLogFetcher,
+  getHistoryPublicClient,
+  resolveSwapTimestamps,
+} from './historyClient'
+import { CONFIRMATION_DEPTH_BLOCKS, scanSwapHistory } from './historyScan'
+import { mapReserveError } from './errors'
+import {
+  getStableSymbol,
+  RESERVE_CHAINS,
+  reserveXdcRpcUrl,
+  type ReserveRefs,
+} from './useReserveBootstrap'
+
+// ---------------------------------------------------------------------------
+// Activity-tab sub-hook.
+//
+//   - Shows what is cached immediately, then scans the newest week first and back-fills older
+//     weeks up to the 30-day lookback.
+//   - Persists swaps and the scanned block ranges (including empty ones) in localStorage, so a
+//     reopened tab only reads blocks that were not checked before.
+//   - Cached swaps older than the lookback stay listed as long as they are cached.
+// ---------------------------------------------------------------------------
+
+const MILLISECONDS_PER_SECOND = 1000
+
+// Statuses in which the SDK (and so the swap token addresses) is not available yet.
+const STATUSES_WITHOUT_SDK: ReserveSwapWidgetAdapterState['status'][] = [
+  'no_provider',
+  'unsupported_chain',
+  'sdk_initializing',
+]
+
+interface HistoryViewInputs {
+  cache: HistoryCache
+  chainId: number
+  headBlock: number
+  gdDecimals: number
+  stableDecimals: number
+  stableSymbol: string
+}
+
+// Converts cached swaps into display items, newest first.
+function buildHistoryItems(inputs: HistoryViewInputs): ReserveHistoryItem[] {
+  const { cache, chainId, gdDecimals, stableDecimals, stableSymbol } = inputs
+  return cache.swaps.map((swap) => {
+    const isBuy = swap.direction === 'buy'
+    return {
+      hash: swap.hash,
+      chainId,
+      direction: swap.direction,
+      amountIn: formatUnits(BigInt(swap.amountInRaw), isBuy ? stableDecimals : gdDecimals),
+      amountOut: formatUnits(BigInt(swap.amountOutRaw), isBuy ? gdDecimals : stableDecimals),
+      tokenInSymbol: isBuy ? stableSymbol : 'G$',
+      tokenOutSymbol: isBuy ? 'G$' : stableSymbol,
+      timestamp: swap.timestamp,
+    }
+  })
+}
+
+// Estimates the wall-clock time of the oldest contiguous scanned block (epoch ms).
+function estimateScannedBackToMs(inputs: HistoryViewInputs): number | null {
+  const { cache, chainId, headBlock } = inputs
+  const lastConfirmedBlock = headBlock - CONFIRMATION_DEPTH_BLOCKS
+  const scannedFloorBlock = findContiguousCoverageFloor(cache.coverage, lastConfirmedBlock)
+  if (scannedFloorBlock === null) return null
+  const secondsBehindHead = (headBlock - scannedFloorBlock) * BLOCK_TIME_SECONDS[chainId]
+  return Date.now() - secondsBehindHead * MILLISECONDS_PER_SECOND
+}
+
+export function useReserveHistory(
+  refs: ReserveRefs,
+  state: ReserveSwapWidgetAdapterState,
+  applyStatePatch: (patch: Partial<ReserveSwapWidgetAdapterState>) => void,
+  mockState: Partial<ReserveSwapWidgetAdapterState> | undefined,
+  environment: ReserveWidgetEnvironment,
+  xdcRpcUrl?: string,
+) {
+  // Bumped by "refresh" to re-run the scan with unchanged inputs.
+  const [scanRequestNonce, setScanRequestNonce] = useState(0)
+  const scanRunIdRef = useRef(0)
+
+  const refreshHistory = useCallback(() => {
+    setScanRequestNonce((nonce) => nonce + 1)
+  }, [])
+
+  const { activeTab, address, chainId, status } = state
+  const sdkAvailable = !STATUSES_WITHOUT_SDK.includes(status)
+  const shouldScan =
+    !mockState && activeTab === 'activity' && sdkAvailable && address !== null && chainId !== null
+
+  useEffect(() => {
+    const scanRunId = ++scanRunIdRef.current
+    const isCancelled = () => scanRunIdRef.current !== scanRunId || !refs.mountedRef.current
+    const sdk = refs.sdkRef.current
+    if (!shouldScan || !sdk || !address || chainId === null || !(chainId in RESERVE_CHAINS)) {
+      return () => {
+        scanRunIdRef.current++
+      }
+    }
+
+    const cacheKey = buildHistoryCacheKey(chainId, environment, address)
+    const storage = getBrowserStorage()
+    const routeInfo = sdk.getRouteInfo()
+    const brokerAddress = routeInfo.broker
+    const viewBase = {
+      chainId,
+      gdDecimals: refs.decimalsRef.current.gd,
+      stableDecimals: refs.decimalsRef.current.stable,
+      stableSymbol: getStableSymbol(chainId),
+    }
+
+    // Cached swaps are listed straight away while the scan runs.
+    const cachedBeforeScan = loadHistoryCache(storage, cacheKey)
+    const publishView = (view: Partial<ReserveHistoryView>) => {
+      if (!isCancelled()) applyStatePatch({ history: { ...IDLE_HISTORY_VIEW, ...view } })
+    }
+    publishView({
+      status: 'loading',
+      items: buildHistoryItems({ ...viewBase, cache: cachedBeforeScan, headBlock: 0 }),
+    })
+
+    const runScan = async () => {
+      try {
+        if (!brokerAddress) throw new Error('Reserve route is missing the broker address.')
+        const integratorRpcUrls =
+          chainId === XDC_CHAIN_ID && xdcRpcUrl?.trim() ? [reserveXdcRpcUrl(xdcRpcUrl)] : []
+        const publicClient = await getHistoryPublicClient(
+          RESERVE_CHAINS[chainId],
+          integratorRpcUrls,
+        )
+        const headBlock = Number(await publicClient.getBlockNumber())
+        if (isCancelled()) return
+
+        const fetchSwaps = createSwapLogFetcher({
+          publicClient,
+          broker: brokerAddress,
+          goodDollar: routeInfo.goodDollar,
+          stableToken: routeInfo.stableToken,
+          trader: address as `0x${string}`,
+        })
+
+        const result = await scanSwapHistory({
+          headBlock,
+          blockTimeSeconds: BLOCK_TIME_SECONDS[chainId],
+          lookbackDays: HISTORY_LOOKBACK_DAYS,
+          cache: cachedBeforeScan,
+          fetchSwaps,
+          isCancelled,
+          onProgress: ({ cache, remainingWeeks, newestWeekDone }) => {
+            saveHistoryCache(storage, cacheKey, cache)
+            const inputs = { ...viewBase, cache, headBlock }
+            publishView({
+              status: !newestWeekDone ? 'loading' : remainingWeeks > 0 ? 'backfilling' : 'ready',
+              items: buildHistoryItems(inputs),
+              scannedBackToMs: estimateScannedBackToMs(inputs),
+            })
+          },
+        })
+        if (result.cancelled || isCancelled()) return
+
+        // Retry block times that could not be read earlier (best effort, newest first).
+        const swapsMissingTime = result.cache.swaps.filter((swap) => swap.timestamp === null)
+        let finalCache = result.cache
+        if (swapsMissingTime.length > 0) {
+          const resolvedSwaps = await resolveSwapTimestamps(publicClient, swapsMissingTime)
+          const resolvedByKey = new Map(
+            resolvedSwaps.map((swap) => [`${swap.hash}:${swap.logIndex}`, swap]),
+          )
+          finalCache = {
+            ...result.cache,
+            swaps: result.cache.swaps.map(
+              (swap) => resolvedByKey.get(`${swap.hash}:${swap.logIndex}`) ?? swap,
+            ),
+          }
+          saveHistoryCache(storage, cacheKey, finalCache)
+        }
+
+        const inputs = { ...viewBase, cache: finalCache, headBlock }
+        publishView({
+          status: 'ready',
+          items: buildHistoryItems(inputs),
+          scannedBackToMs: estimateScannedBackToMs(inputs),
+          incomplete: result.incomplete,
+          error: result.incomplete
+            ? 'Some older blocks could not be read from the available RPCs. Showing what was found; refresh to try again.'
+            : null,
+        })
+      } catch (error) {
+        console.error('[GoodReserveWidget] history scan failed', error)
+        if (isCancelled()) return
+        // Keep whatever is cached on screen; only the status reports the failure.
+        publishView({
+          status: 'error',
+          items: buildHistoryItems({
+            ...viewBase,
+            cache: loadHistoryCache(storage, cacheKey),
+            headBlock: 0,
+          }),
+          incomplete: true,
+          error: mapReserveError(error, 'Could not load your swap history.'),
+        })
+      }
+    }
+    void runScan()
+
+    return () => {
+      scanRunIdRef.current++
+    }
+    // Only wallet, chain, environment and explicit refreshes restart a scan.
+  }, [shouldScan, address, chainId, environment, scanRequestNonce, xdcRpcUrl])
+
+  return { refreshHistory }
+}

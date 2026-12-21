@@ -708,10 +708,10 @@ test.describe('follow-up: header, direction switch, custom slippage and confirm 
     await page.getByTestId('GoodReserveWidget-settings').click()
     const customInput = page.getByTestId('GoodReserveWidget-slippage-custom')
 
-    // Out-of-bounds input shows an error and cannot be applied.
-    await customInput.fill('75')
+    // Zero shows an error and cannot be applied.
+    await customInput.fill('0')
     await expect(page.getByTestId('GoodReserveWidget-slippage-error')).toContainText(
-      '0.01% and 50%',
+      'greater than 0%',
     )
     await expect(page.getByTestId('GoodReserveWidget-slippage-done')).toBeDisabled()
 

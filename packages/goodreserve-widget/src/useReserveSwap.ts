@@ -1,9 +1,10 @@
 import { useCallback } from 'react'
 import { parseUnits } from 'viem'
 import type { ReserveSwapWidgetAdapterState } from './widgetRuntimeContract'
-import { readAllowance, waitForAllowance, type AllowanceQuery } from './allowance'
-import { mapReserveError } from './errors'
+import { describeAllowance, requestExactApproval, waitForAllowance } from './allowance'
+import { isAllowanceError, mapReserveError } from './errors'
 import type { ReserveRefs } from './useReserveBootstrap'
+import type { SwapAllowanceReading } from './useReserveAllowance'
 
 // ---------------------------------------------------------------------------
 // Swap execution sub-hook.
@@ -11,8 +12,9 @@ import type { ReserveRefs } from './useReserveBootstrap'
 // Responsibilities:
 //   - Stale-quote guard (QUOTE_TTL_MS) + automatic re-quote.
 //   - Live chain re-validation before signing.
-//   - Approval pre-flight: tells the UI whether the wallet will show one prompt
-//     (swap) or two (approve, then swap) and keeps the two hashes apart.
+//   - Approval pre-flight: reads the allowance, tells the UI whether the wallet will show
+//     one prompt (swap) or two (approve, then swap) and keeps the two hashes apart.
+//   - Explicit exact-amount approval, then back-off polling until it is visible.
 //   - buy() / sell() SDK call with onHash immediate feedback.
 //   - Success / error state transitions.
 // ---------------------------------------------------------------------------
@@ -24,6 +26,11 @@ export function useReserveSwap(
   readActiveChainId: () => Promise<number | null>,
   refreshBalances: () => Promise<void>,
   refreshExpiredQuote: () => void,
+  readSwapAllowance: (
+    direction: ReserveSwapWidgetAdapterState['direction'],
+    inputAmount: string,
+    tokenInSymbol: string,
+  ) => Promise<SwapAllowanceReading | null>,
 ) {
   return useCallback(async () => {
     const sdk = refs.sdkRef.current
@@ -43,8 +50,6 @@ export function useReserveSwap(
     }
 
     refs.swapRequestRef.current = true
-    // Stops the post-approval allowance polling once the swap succeeds or fails.
-    let swapFlowSettled = false
     try {
       // Reject a stale quote even when the other network also supports Reserve.
       // This read is against the signing wallet, not the independent quote RPC.
@@ -71,32 +76,34 @@ export function useReserveSwap(
         return
       }
       const stableToken = sdk.getStableTokenAddress()
-      const amountIn = parseUnits(
-        state.inputAmount,
-        state.direction === 'buy' ? refs.decimalsRef.current.stable : refs.decimalsRef.current.gd,
-      )
+      const tokenInDecimals =
+        state.direction === 'buy' ? refs.decimalsRef.current.stable : refs.decimalsRef.current.gd
+      const amountIn = parseUnits(state.inputAmount, tokenInDecimals)
 
-      // The SDK approves the exact amount on the Mento broker whenever the current
-      // allowance is lower. Reading the same allowance here lets the UI show the
-      // approval step before the wallet prompt instead of one generic "Swapping".
-      const routeInfo = sdk.getRouteInfo()
-      const signerAddress = refs.walletClientRef.current?.account?.address
+      // Read the broker allowance first: it decides whether the wallet will show one prompt
+      // (swap) or two (approve, then swap), and it is displayed to the user either way.
+      const allowanceReading = await readSwapAllowance(
+        state.direction,
+        state.inputAmount,
+        state.tokenInSymbol,
+      )
       const publicClient = refs.publicClientRef.current
-      if (!signerAddress || !publicClient) throw new Error('Wallet is not ready to sign.')
-      // The approval spender is the Mento broker; without it no allowance can be checked.
-      if (!routeInfo.broker) throw new Error('Reserve route is missing the broker address.')
-      const allowanceQuery: AllowanceQuery = {
-        token: state.direction === 'buy' ? routeInfo.stableToken : routeInfo.goodDollar,
-        owner: signerAddress,
-        spender: routeInfo.broker,
+      const walletClient = refs.walletClientRef.current
+      if (!allowanceReading || !publicClient || !walletClient) {
+        throw new Error('Wallet is not ready to sign.')
       }
-      const approvalNeeded = (await readAllowance(publicClient, allowanceQuery)) < amountIn
+      // An unreadable allowance or a previous allowance failure always asks for a new approval.
+      const approvalNeeded =
+        refs.forceApprovalRef.current ||
+        allowanceReading.current === null ||
+        allowanceReading.current < allowanceReading.required
       if (refs.sdkRef.current !== sdk || refs.statusRef.current !== 'confirm_dialog') return
       applyStatePatch({
         status: approvalNeeded ? 'approval_pending' : 'swap_pending',
         error: null,
         txHash: null,
         approvalTxHash: null,
+        allowance: allowanceReading.view,
       })
 
       // Reuse the exact minReturn that produced the displayed minimumReceived
@@ -114,28 +121,45 @@ export function useReserveSwap(
             return (quoteOut * (10_000n - slippageBps)) / 10_000n
           })()
 
-      // The SDK reports every broadcast hash through one callback. When an approval
-      // was needed the first hash is the approval; the second is the swap.
-      let approvalHashReported = false
+      if (approvalNeeded) {
+        // Approve the exact amount ourselves (instead of inside buy()/sell()) so we can wait for
+        // the allowance to become visible, with back-off, before the swap simulation reads it.
+        const approvalHash = await requestExactApproval(
+          walletClient,
+          allowanceReading.query,
+          amountIn,
+        )
+        if (refs.sdkRef.current !== sdk) return
+        applyStatePatch({ approvalTxHash: approvalHash })
+        const approvalReceipt = await publicClient.waitForTransactionReceipt({ hash: approvalHash })
+        if (approvalReceipt.status !== 'success') {
+          throw new Error('Transaction reverted on-chain: the approval failed.')
+        }
+        const visibleAllowance = await waitForAllowance(
+          publicClient,
+          allowanceReading.query,
+          amountIn,
+          () => refs.sdkRef.current !== sdk,
+        )
+        if (refs.sdkRef.current !== sdk) return
+        if (visibleAllowance === null) {
+          throw new Error('Approved allowance not visible yet.')
+        }
+        refs.forceApprovalRef.current = false
+        applyStatePatch({
+          status: 'swap_pending',
+          allowance: describeAllowance(
+            visibleAllowance,
+            amountIn,
+            tokenInDecimals,
+            state.tokenInSymbol,
+          ),
+        })
+      }
+
+      // Only the swap hash is reported here; the approval hash was handled above.
       const onHash = (hash: `0x${string}`) => {
         if (refs.sdkRef.current !== sdk) return
-        if (approvalNeeded && !approvalHashReported) {
-          approvalHashReported = true
-          applyStatePatch({ approvalTxHash: hash })
-          // Once the approval is visible the SDK moves on to the swap prompt.
-          void waitForAllowance(publicClient, allowanceQuery, amountIn, () => swapFlowSettled).then(
-            (allowanceVisible) => {
-              if (
-                allowanceVisible &&
-                refs.sdkRef.current === sdk &&
-                refs.statusRef.current === 'approval_pending'
-              ) {
-                applyStatePatch({ status: 'swap_pending' })
-              }
-            },
-          )
-          return
-        }
         applyStatePatch({ status: 'swap_pending', txHash: hash })
       }
 
@@ -146,8 +170,10 @@ export function useReserveSwap(
 
       if (refs.sdkRef.current !== sdk) return
       refs.quoteRefreshNoticeRef.current = null
+      refs.forceApprovalRef.current = false
       applyStatePatch({
         status: 'swap_success',
+        allowance: null,
         txHash: result.hash,
         lastSwapOutput: state.quote.outputAmount,
         inputAmount: '',
@@ -161,21 +187,32 @@ export function useReserveSwap(
       })
     } catch (err: unknown) {
       if (refs.sdkRef.current === sdk) {
+        // Re-read the allowance so the error shows what is actually approved now. An allowance
+        // failure, or an allowance that is missing/unreadable, makes the next attempt approve again.
+        const allowanceAfterError = await readSwapAllowance(
+          state.direction,
+          state.inputAmount,
+          state.tokenInSymbol,
+        ).catch(() => null)
+        refs.forceApprovalRef.current =
+          isAllowanceError(err) || allowanceAfterError?.view.status !== 'sufficient'
         applyStatePatch({
           status: 'swap_error',
           error: mapReserveError(err, 'Swap failed.'),
+          allowance: allowanceAfterError?.view ?? state.allowance,
         })
       }
     } finally {
-      swapFlowSettled = true
       refs.swapRequestRef.current = false
     }
   }, [
     applyStatePatch,
     readActiveChainId,
     refreshBalances,
+    readSwapAllowance,
     refs,
     refreshExpiredQuote,
+    state.allowance,
     state.chainId,
     state.direction,
     state.inputAmount,
@@ -183,5 +220,6 @@ export function useReserveSwap(
     state.quoteExpiresAt,
     state.slippagePercent,
     state.status,
+    state.tokenInSymbol,
   ])
 }
