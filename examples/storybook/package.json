@@ -16,6 +16,7 @@
     "@goodwidget/connect-a-wallet-widget": "workspace:*",
     "@goodwidget/goodreserve-widget": "workspace:*",
     "@goodwidget/governance-widget": "workspace:*",
+    "@goodwidget/governance-staking-widget": "workspace:*",
     "@goodwidget/streaming-widget": "workspace:*",
     "@goodwidget/bridging-widget": "workspace:*",
     "@goodwidget/staking-migration-widget": "workspace:*",

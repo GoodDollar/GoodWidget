@@ -1,0 +1,277 @@
+import type { RawLog } from '../history.ts'
+import type {
+  GovPosition,
+  GovReceipt,
+  GovStakingService,
+  GovTxContext,
+} from '../widgetRuntimeContract'
+import {
+  FIXTURE_ACCOUNT,
+  FIXTURE_FIRST_BLOCK,
+  FIXTURE_POSITION,
+  fixtureHistoryLogs,
+  fixtureTimestamp,
+  makeHashFor,
+  makeLog,
+} from './fixtures.ts'
+
+type Mode = 'ok' | 'error' | 'loading'
+type TxKind = 'withdraw' | 'claim' | 'approve' | 'stake'
+
+export interface MockServiceOptions {
+  account?: string
+  position?: Partial<GovPosition>
+  historyLogs?: RawLog[]
+  positionMode?: Mode
+  historyMode?: Mode
+  /**
+   * `manual` leaves every wallet prompt and receipt pending until a test releases it
+   * through `controls`; `auto` confirms and mines after `autoDelayMs`.
+   */
+  txMode?: 'auto' | 'manual'
+  autoDelayMs?: number
+}
+
+export interface MockTxCall {
+  kind: TxKind
+  amount: string | null
+  hash: string | null
+}
+
+interface Deferred<T> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason: unknown) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function userRejection(): Error {
+  return Object.assign(new Error('User rejected the request.'), { code: 4001 })
+}
+
+export interface MockServiceControls {
+  /** Calls made to the writers, in order. */
+  calls(): MockTxCall[]
+  /** Number of wallet prompts currently open. */
+  openPrompts(): number
+  /** Number of transactions waiting for a receipt. */
+  openReceipts(): number
+  /** Wallet prompt: approve the oldest open request, returning its hash. */
+  confirm(): void
+  /** Wallet prompt: decline the oldest open request. */
+  reject(): void
+  /** Wallet prompt: fail the oldest open request with a non-rejection error. */
+  failSend(): void
+  /** Receipt: mine the oldest pending transaction successfully. */
+  mine(): void
+  /** Receipt: the oldest pending transaction reverts on chain. */
+  revert(): void
+  /** Receipt: the receipt lookup itself fails. */
+  failReceipt(): void
+  /** Withhold new logs from History until `releaseLogs`, as a lagging RPC would. */
+  lagLogs(lag: boolean): void
+  releaseLogs(): void
+  setPosition(position: Partial<GovPosition>): void
+  setPositionMode(mode: Mode): void
+  setHistoryMode(mode: Mode): void
+  setHistoryLogs(logs: RawLog[]): void
+  /** Number of times History was requested. */
+  historyReads(): number
+  positionReads(): number
+}
+
+export type MockGovStakingService = GovStakingService & { controls: MockServiceControls }
+
+declare global {
+  interface Window {
+    __govMock?: MockServiceControls
+  }
+}
+
+export function createMockGovStakingService(
+  options: MockServiceOptions = {},
+): MockGovStakingService {
+  const account = options.account ?? FIXTURE_ACCOUNT
+  const txMode = options.txMode ?? 'auto'
+  const autoDelayMs = options.autoDelayMs ?? 250
+  let position: GovPosition = { ...FIXTURE_POSITION, ...options.position }
+  let allLogs: RawLog[] = options.historyLogs ?? fixtureHistoryLogs(account)
+  let visibleLogs: RawLog[] = allLogs
+  let logLag = false
+  let positionMode: Mode = options.positionMode ?? 'ok'
+  let historyMode: Mode = options.historyMode ?? 'ok'
+  let nextBlock = FIXTURE_FIRST_BLOCK + 1000n
+  let nextHash = 0xb000
+  let positionReads = 0
+  let historyReads = 0
+
+  const calls: MockTxCall[] = []
+  const prompts: Array<{
+    call: MockTxCall
+    decision: Deferred<string>
+  }> = []
+  const receipts: Array<{
+    call: MockTxCall
+    result: Deferred<GovReceipt>
+    build: () => GovReceipt
+  }> = []
+  const receiptsByHash = new Map<string, (typeof receipts)[number]>()
+
+  function applyEffect(call: MockTxCall): GovReceipt {
+    const blockNumber = nextBlock++
+    const hash = call.hash ?? makeHashFor(0)
+    const amount = call.amount === null ? 0n : BigInt(call.amount)
+    const logs: RawLog[] = []
+    const claimable = position.claimable
+    if (call.kind === 'withdraw') {
+      position = {
+        ...position,
+        staked: position.staked - amount,
+        available: position.available + amount,
+        claimable: 0n,
+      }
+      if (claimable > 0n) logs.push(makeLog('reputation', account, hash, blockNumber, 0, claimable))
+      logs.push(makeLog('withdraw', account, hash, blockNumber, logs.length, amount))
+    } else if (call.kind === 'claim') {
+      position = { ...position, claimable: 0n }
+      if (claimable > 0n) logs.push(makeLog('reputation', account, hash, blockNumber, 0, claimable))
+    } else if (call.kind === 'approve') {
+      position = { ...position, allowance: amount }
+    } else {
+      position = {
+        ...position,
+        staked: position.staked + amount,
+        available: position.available - amount,
+        allowance: position.allowance > amount ? position.allowance - amount : 0n,
+      }
+      logs.push(makeLog('staked', account, hash, blockNumber, 0, amount))
+    }
+    allLogs = [...allLogs, ...logs]
+    if (!logLag) visibleLogs = allLogs
+    return { status: 'success', blockNumber, logs }
+  }
+
+  function start(kind: TxKind, amount: bigint | null): Promise<string> {
+    const call: MockTxCall = {
+      kind,
+      amount: amount === null ? null : amount.toString(),
+      hash: null,
+    }
+    calls.push(call)
+    const decision = deferred<string>()
+    prompts.push({ call, decision })
+    if (txMode === 'auto') {
+      setTimeout(() => confirm(), autoDelayMs)
+    }
+    return decision.promise
+  }
+
+  function confirm() {
+    const prompt = prompts.shift()
+    if (!prompt) return
+    const hash = makeHashFor(nextHash++)
+    prompt.call.hash = hash
+    const entry = {
+      call: prompt.call,
+      result: deferred<GovReceipt>(),
+      build: () => applyEffect(prompt.call),
+    }
+    receipts.push(entry)
+    receiptsByHash.set(hash, entry)
+    prompt.decision.resolve(hash)
+    if (txMode === 'auto') setTimeout(() => mine(), autoDelayMs)
+  }
+
+  function mine() {
+    const entry = receipts.shift()
+    if (!entry) return
+    entry.result.resolve(entry.build())
+  }
+
+  const controls: MockServiceControls = {
+    calls: () => calls.map((call) => ({ ...call })),
+    openPrompts: () => prompts.length,
+    openReceipts: () => receipts.length,
+    confirm,
+    reject() {
+      prompts.shift()?.decision.reject(userRejection())
+    },
+    failSend() {
+      prompts.shift()?.decision.reject(new Error('Internal JSON-RPC error.'))
+    },
+    mine,
+    revert() {
+      const entry = receipts.shift()
+      entry?.result.resolve({ status: 'reverted', blockNumber: nextBlock++, logs: [] })
+    },
+    failReceipt() {
+      receipts.shift()?.result.reject(new Error('Receipt lookup failed.'))
+    },
+    lagLogs(lag) {
+      logLag = lag
+    },
+    releaseLogs() {
+      logLag = false
+      visibleLogs = allLogs
+    },
+    setPosition(next) {
+      position = { ...position, ...next }
+    },
+    setPositionMode(mode) {
+      positionMode = mode
+    },
+    setHistoryMode(mode) {
+      historyMode = mode
+    },
+    setHistoryLogs(logs) {
+      allLogs = logs
+      visibleLogs = logs
+    },
+    historyReads: () => historyReads,
+    positionReads: () => positionReads,
+  }
+
+  if (typeof window !== 'undefined') window.__govMock = controls
+
+  const never = <T>() => new Promise<T>(() => undefined)
+
+  const service: GovStakingService = {
+    async readPosition() {
+      positionReads += 1
+      if (positionMode === 'loading') return never<GovPosition>()
+      if (positionMode === 'error') throw new Error('Fuse RPC unavailable')
+      return { ...position }
+    },
+    async readHistory() {
+      historyReads += 1
+      if (historyMode === 'loading') return never<RawLog[]>()
+      if (historyMode === 'error') throw new Error('Fuse RPC unavailable')
+      return [...visibleLogs]
+    },
+    async readBlockTimestamps(blockNumbers) {
+      return Object.fromEntries(
+        blockNumbers.map((block) => [block.toString(), fixtureTimestamp(block)] as const),
+      )
+    },
+    waitForReceipt(hash) {
+      const entry = receiptsByHash.get(hash)
+      if (!entry) return Promise.reject(new Error('Unknown transaction'))
+      return entry.result.promise
+    },
+    withdraw: (_context: GovTxContext, amount) => start('withdraw', amount),
+    claim: () => start('claim', null),
+    approve: (_context, amount) => start('approve', amount),
+    stake: (_context, amount) => start('stake', amount),
+  }
+
+  return Object.assign(service, { controls })
+}

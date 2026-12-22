@@ -1,0 +1,276 @@
+import { expect, test } from '@playwright/test'
+import {
+  control,
+  historyReads,
+  mockCalls,
+  openHistory,
+  openPrompts,
+  openReceipts,
+  openStory,
+  setHistoryMode,
+  shot,
+  startWithdraw,
+} from './helpers'
+
+const drawer = (page: import('@playwright/test').Page) => page.getByTestId('gov-drawer')
+
+test.describe('GovernanceStakingWidget withdraw and claim flows', () => {
+  test('withdraw: review, confirm, mined, stake card updates', async ({ page }) => {
+    await openStory(page, 'stake-present')
+    await startWithdraw(page, '100')
+    await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
+    await expect(page.getByTestId('gov-drawer-amount')).toHaveText('100.00 G$')
+    await expect(page.getByTestId('gov-drawer-payout')).toContainText('12.40 GOOD')
+    await expect(page.getByTestId('gov-drawer-after')).toContainText('700.00 G$')
+    await shot(page, 'gsw-16-withdraw-review')
+
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Confirm in your wallet')
+    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-notice')).toBeVisible()
+    await expect(page.getByTestId('gov-staked')).toContainText('700.00')
+    expect(await mockCalls(page)).toEqual([
+      { kind: 'withdraw', amount: '10000', hash: expect.any(String) },
+    ])
+  })
+
+  test('withdraw uses the exact amount and never sends zero', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '0.01')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    const calls = await mockCalls(page)
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ kind: 'withdraw', amount: '1' })
+  })
+
+  test('claim: review shows the GOOD amount and the claim settles', async ({ page }) => {
+    await openStory(page, 'stake-present')
+    await page.getByTestId('gov-claim-open').click()
+    await expect(page.getByTestId('gov-drawer-title')).toHaveText('Claim GOOD')
+    await expect(page.getByTestId('gov-drawer-amount')).toHaveText('12.40 GOOD')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-notice')).toBeVisible()
+    await expect(page.getByTestId('gov-no-claim-note')).toBeVisible()
+    await expect(page.getByTestId('gov-claim-open')).toHaveCount(0)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['claim'])
+  })
+
+  test('rejected in the wallet: inline message and Confirm stays available', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'reject')
+    await expect(page.getByTestId('gov-drawer-rejected')).toContainText('Nothing was sent')
+    await expect(page.getByTestId('gov-drawer-confirm')).toBeEnabled()
+    await expect(page.getByTestId('gov-drawer-confirm')).toHaveText('Confirm')
+    await expect(page.getByTestId('gov-drawer-cancel')).toBeVisible()
+    await shot(page, 'gsw-17-drawer-rejected')
+  })
+
+  test('reverted on chain: inline error with explorer link and Try again', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+    await control(page, 'revert')
+    const failed = page.getByTestId('gov-drawer-failed')
+    await expect(failed).toContainText('did not complete')
+    await expect(failed.getByRole('link')).toHaveAttribute('href', /explorer\.fuse\.io\/tx\/0x/)
+    await expect(page.getByTestId('gov-drawer-confirm')).toHaveText('Try again')
+    await shot(page, 'gsw-18-drawer-failed')
+  })
+
+  test('busy drawer shows progress inside Confirm', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Confirm in your wallet')
+    await expect(page.getByTestId('gov-drawer-confirm')).toHaveAttribute('aria-busy', 'true')
+    await control(page, 'confirm')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Withdrawing')
+    await shot(page, 'gsw-19-drawer-busy')
+  })
+})
+
+test.describe('GovernanceStakingWidget drawer closing and one transaction at a time', () => {
+  test('Cancel is hidden while in flight; X closes the drawer and the transaction continues', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await expect(page.getByTestId('gov-drawer-cancel')).toBeVisible()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await expect(page.getByTestId('gov-drawer-cancel')).toHaveCount(0)
+
+    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await expect(drawer(page)).toHaveCount(0)
+    expect(await openPrompts(page)).toBe(1)
+
+    await openHistory(page)
+    const pending = page.getByTestId('gov-history-row').first()
+    await expect(pending).toHaveAttribute('data-status', 'pending')
+    await expect(pending.getByTestId('gov-history-row-text')).toContainText('Withdrawing 100.00 G$')
+    await shot(page, 'gsw-20-pending-history-row')
+  })
+
+  test('the backdrop also closes the drawer while in flight', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await page.mouse.click(215, 20)
+    await expect(drawer(page)).toHaveCount(0)
+    expect(await openPrompts(page)).toBe(1)
+  })
+
+  test('Cancel closes a review that was never confirmed and sends nothing', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-cancel').click()
+    await expect(drawer(page)).toHaveCount(0)
+    expect(await mockCalls(page)).toEqual([])
+  })
+
+  test('a second action reopens the in-flight transaction instead of starting another', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await expect(drawer(page)).toHaveCount(0)
+
+    await page.getByTestId('gov-claim-open').click()
+    await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
+    await expect(page.getByTestId('gov-drawer-confirm')).toHaveAttribute('aria-busy', 'true')
+    await drawer(page).getByRole('button', { name: 'Close' }).click()
+
+    await page.getByTestId('gov-withdraw-open').click()
+    await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
+    await expect(page.getByTestId('gov-amount-step')).toHaveCount(0)
+    expect(await mockCalls(page)).toHaveLength(1)
+  })
+
+  test('a failure after the drawer closed shows an inline card error with an explorer link', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await expect(drawer(page)).toHaveCount(0)
+
+    await control(page, 'revert')
+    const error = page.getByTestId('gov-card-error')
+    await expect(error).toContainText('did not complete')
+    await expect(error.getByRole('link')).toHaveAttribute('href', /explorer\.fuse\.io\/tx\/0x/)
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await expect(drawer(page)).toHaveCount(0)
+    await shot(page, 'gsw-21-card-error-after-close')
+  })
+
+  test('a rejection after the drawer closed is reported on the card', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await control(page, 'reject')
+    await expect(page.getByTestId('gov-card-error')).toContainText('Nothing was sent')
+  })
+})
+
+test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
+  test('approve then stake runs through the Stepper and updates the position', async ({ page }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await expect(page.getByTestId('gov-amount-helper')).toContainText(
+      '1,150.00 G$ stays in your wallet',
+    )
+    await page.getByTestId('gov-amount-review').click()
+
+    await expect(page.getByTestId('gov-drawer-title')).toHaveText('Stake G$')
+    await expect(drawer(page).getByText('Approve G$')).toBeVisible()
+    await expect(drawer(page).getByText('Stake G$', { exact: true }).last()).toBeVisible()
+    await shot(page, 'gsw-22-stake-review-stepper')
+
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Confirm in your wallet')
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    expect(await mockCalls(page)).toMatchObject([{ kind: 'approve', amount: '10000' }])
+    await shot(page, 'gsw-23-stake-approve-wallet')
+
+    await control(page, 'confirm')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Approving')
+    await control(page, 'mine')
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    expect(await mockCalls(page)).toMatchObject([
+      { kind: 'approve', amount: '10000' },
+      { kind: 'stake', amount: '10000' },
+    ])
+
+    await control(page, 'confirm')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Staking')
+    await control(page, 'mine')
+    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-notice')).toBeVisible()
+    await expect(page.getByTestId('gov-staked')).toContainText('900.00')
+    await expect(page.getByTestId('gov-available')).toContainText('1,150.00')
+    await shot(page, 'gsw-24-stake-confirmed')
+  })
+
+  test('a rejected approve sends no stake', async ({ page }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'reject')
+    await expect(page.getByTestId('gov-drawer-rejected')).toBeVisible()
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
+  })
+})
+
+test.describe('GovernanceStakingWidget History errors', () => {
+  test('RPC error shows an error state and Try again recovers', async ({ page }) => {
+    await openStory(page, 'history-load-error')
+    await openHistory(page)
+    await expect(page.getByTestId('gov-history-error')).toBeVisible()
+    await expect(
+      page.getByText('Your staking history could not be loaded from Fuse.'),
+    ).toBeVisible()
+    await expect(page.getByTestId('gov-history-row')).toHaveCount(0)
+    await shot(page, 'gsw-25-history-error')
+
+    const readsBefore = await historyReads(page)
+    await setHistoryMode(page, 'ok')
+    await page.getByTestId('gov-history-retry').click()
+    await expect(page.getByTestId('gov-history-error')).toHaveCount(0)
+    await expect(page.getByTestId('gov-history-row').first()).toBeVisible()
+    expect(await historyReads(page)).toBe(readsBefore + 1)
+  })
+
+  test('a failed refresh keeps the rows already shown', async ({ page }) => {
+    await openStory(page, 'stake-present')
+    await openHistory(page)
+    const rows = page.getByTestId('gov-history-row')
+    await expect(rows.first()).toBeVisible()
+    const count = await rows.count()
+    await setHistoryMode(page, 'error')
+    await page.getByTestId('gov-history-refresh').click()
+    await expect(page.getByTestId('gov-history-refresh-error')).toBeVisible()
+    await expect(rows).toHaveCount(count)
+  })
+})

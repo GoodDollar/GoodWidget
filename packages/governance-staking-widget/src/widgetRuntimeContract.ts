@@ -1,0 +1,59 @@
+import type { GoodWidgetConfig, GoodWidgetThemeOverrides, IconName } from '@goodwidget/ui'
+import type { RawLog } from './history.ts'
+
+export interface GovPosition {
+  /** G$ staked in the current governance staking contract, base units (2 decimals). */
+  staked: bigint
+  /** GOOD claimable from the current contract, base units (18 decimals). */
+  claimable: bigint
+  /** G$ in the wallet, base units. */
+  available: bigint
+  /** G$ allowance granted to the staking contract (used by the hidden stake flow). */
+  allowance: bigint
+}
+
+export interface GovReceipt {
+  status: 'success' | 'reverted'
+  blockNumber: bigint
+  logs: RawLog[]
+}
+
+export interface GovTxContext {
+  account: string
+  provider: unknown
+}
+
+export interface GovStakingService {
+  readPosition(account: string): Promise<GovPosition>
+  /** One staker-filtered log read from the fixed lower bound to the latest block. */
+  readHistory(account: string): Promise<RawLog[]>
+  /** Block timestamps (seconds), keyed by block number string; only for rows on screen. */
+  readBlockTimestamps(blockNumbers: bigint[]): Promise<Record<string, number>>
+  waitForReceipt(hash: string): Promise<GovReceipt>
+  withdraw(context: GovTxContext, amount: bigint): Promise<string>
+  claim(context: GovTxContext): Promise<string>
+  approve(context: GovTxContext, amount: bigint): Promise<string>
+  stake(context: GovTxContext, amount: bigint): Promise<string>
+}
+
+export interface GovernanceStakingWidgetProps {
+  provider?: unknown
+  connectOverride?: () => Promise<void>
+  /** Embedded in GoodWallet: no Connect button, wallet chip or disconnected state. */
+  embedded?: boolean
+  disconnectOverride?: () => Promise<void>
+  disconnectLabel?: string
+  disconnectIcon?: IconName
+  addressOverride?: string | null
+  chainIdOverride?: number | null
+  switchChainOverride?: (chainId: number) => Promise<void>
+  availableChainIdsOverride?: number[] | null
+  /** Turns on the Stake flow (approve, then stake). Off by default; Withdraw and Claim only. */
+  depositsEnabled?: boolean
+  themeOverrides?: GoodWidgetThemeOverrides
+  config?: GoodWidgetConfig
+  defaultTheme?: 'light' | 'dark'
+  /** Replaces the Fuse reads and writes; used by fixtures and tests. */
+  service?: GovStakingService
+  testId?: string
+}
