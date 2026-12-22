@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { parseUnits } from 'viem'
+import { parseUnits, toFunctionSelector } from 'viem'
 import type { ReserveSwapWidgetAdapterState } from './widgetRuntimeContract'
 import { describeAllowance, requestExactApproval, waitForAllowance } from './allowance'
 import { isAllowanceError, mapReserveError } from './errors'
@@ -175,10 +175,27 @@ export function useReserveSwap(
         })
       }
 
-      // Only the swap hash is reported here; the approval hash was handled above.
+      const broker = sdk.getSwapSpender().toLowerCase()
+      const swapSelector = toFunctionSelector(
+        'swapIn(address,bytes32,address,address,uint256,uint256)',
+      )
+      // The SDK uses one callback for both swap and fallback approval broadcasts.
+      // Show a pending swap only after identifying the actual broker call.
       const onHash = (hash: `0x${string}`) => {
-        if (refs.sdkRef.current !== sdk) return
-        applyStatePatch({ status: 'swap_pending', txHash: hash })
+        void publicClient
+          .getTransaction({ hash })
+          .then((tx) => {
+            if (
+              refs.sdkRef.current === sdk &&
+              refs.statusRef.current === 'swap_pending' &&
+              tx.to?.toLowerCase() === broker &&
+              tx.input.startsWith(swapSelector)
+            ) {
+              applyStatePatch({ txHash: hash })
+            }
+          })
+          // The RPC may not see the transaction until its receipt. Do not delay the swap.
+          .catch(() => undefined)
       }
 
       const result =

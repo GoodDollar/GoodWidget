@@ -6,13 +6,15 @@ import type {
   ReserveSwapWidgetAdapterState,
   ReserveWidgetEnvironment,
 } from './widgetRuntimeContract'
-import { HISTORY_LOOKBACK_DAYS, IDLE_HISTORY_VIEW, XDC_CHAIN_ID } from './constants'
+import { CELO_CHAIN_ID, HISTORY_LOOKBACK_DAYS, IDLE_HISTORY_VIEW, XDC_CHAIN_ID } from './constants'
 import {
   buildHistoryCacheKey,
   findContiguousCoverageFloor,
   getBrowserStorage,
   loadHistoryCache,
+  mergeSwaps,
   saveHistoryCache,
+  type CachedSwap,
   type HistoryCache,
 } from './historyCache'
 import {
@@ -20,6 +22,7 @@ import {
   createSwapLogFetcher,
   discardCachedHistoryClients,
   getHistoryPublicClient,
+  queryRecentCeloSwap,
   resolveSwapTimestamps,
 } from './historyClient'
 import { CONFIRMATION_DEPTH_BLOCKS, scanSwapHistory } from './historyScan'
@@ -158,25 +161,72 @@ export function useReserveHistory(
       items: buildHistoryItems({ ...viewBase, cache: cachedBeforeScan, headBlock: 0 }),
     })
 
+    const indexedAbort = new AbortController()
+    const indexedDeadline =
+      chainId === CELO_CHAIN_ID && environment === 'production'
+        ? setTimeout(() => indexedAbort.abort(), 12_000)
+        : undefined
+    let candidate: CachedSwap | null = null
+    let latestView = { ...IDLE_HISTORY_VIEW, status: 'loading' as ReserveHistoryView['status'] }
+    let latestCache = cachedBeforeScan
+    let scanDone = false
+    const paintHistory = (
+      cache: HistoryCache,
+      headBlock: number,
+      view: Partial<ReserveHistoryView>,
+    ) => {
+      latestCache = cache
+      latestView = { ...IDLE_HISTORY_VIEW, ...view }
+      const indexedSwap = candidate
+      const swaps =
+        indexedSwap &&
+        !scanDone &&
+        !cache.swaps.some(
+          (swap) => swap.hash === indexedSwap.hash && swap.logIndex === indexedSwap.logIndex,
+        )
+          ? mergeSwaps(cache.swaps, [indexedSwap])
+          : cache.swaps
+      publishView({
+        ...latestView,
+        items: buildHistoryItems({
+          ...viewBase,
+          headBlock,
+          cache: { ...cache, swaps },
+        }),
+      })
+    }
+
     const runScan = async () => {
       try {
         if (!brokerAddress) throw new Error('Reserve route is missing the broker address.')
+        const route = {
+          broker: brokerAddress,
+          goodDollar: routeInfo.goodDollar,
+          stableToken: routeInfo.stableToken,
+          trader: address as `0x${string}`,
+        }
+        // Start the index call without waiting for Discovery/fallback client setup.
+        const widgetClient = refs.publicClientRef.current
+        if (chainId === CELO_CHAIN_ID && environment === 'production' && widgetClient) {
+          void queryRecentCeloSwap({ ...route, publicClient: widgetClient }, indexedAbort.signal)
+            .then((found) => {
+              if (!found || scanDone || isCancelled()) return
+              candidate = found
+              paintHistory(latestCache, 0, latestView)
+            })
+            .catch(() => undefined)
+            .finally(() => clearTimeout(indexedDeadline))
+        }
         const integratorRpcUrls =
           chainId === XDC_CHAIN_ID && xdcRpcUrl?.trim() ? [reserveXdcRpcUrl(xdcRpcUrl)] : []
         const publicClient = await getHistoryPublicClient(
           RESERVE_CHAINS[chainId],
           integratorRpcUrls,
         )
+        if (isCancelled()) return
         const headBlock = Number(await publicClient.getBlockNumber())
         if (isCancelled()) return
-
-        const fetchSwaps = createSwapLogFetcher({
-          publicClient,
-          broker: brokerAddress,
-          goodDollar: routeInfo.goodDollar,
-          stableToken: routeInfo.stableToken,
-          trader: address as `0x${string}`,
-        })
+        const fetchSwaps = createSwapLogFetcher({ ...route, publicClient })
 
         const result = await scanSwapHistory({
           headBlock,
@@ -190,13 +240,13 @@ export function useReserveHistory(
             if (isCancelled()) return
             saveHistoryCache(storage, cacheKey, cache)
             const inputs = { ...viewBase, cache, headBlock }
-            publishView({
+            paintHistory(cache, headBlock, {
               status: !newestWeekDone ? 'loading' : remainingWeeks > 0 ? 'backfilling' : 'ready',
-              items: buildHistoryItems(inputs),
               scannedBackToMs: estimateScannedBackToMs(inputs),
             })
           },
         })
+        scanDone = !result.incomplete
         if (result.cancelled || isCancelled()) return
 
         // Retry block times that could not be read earlier (best effort, newest first).
@@ -219,9 +269,8 @@ export function useReserveHistory(
         }
 
         const inputs = { ...viewBase, cache: finalCache, headBlock }
-        publishView({
+        paintHistory(finalCache, headBlock, {
           status: 'ready',
-          items: buildHistoryItems(inputs),
           scannedBackToMs: estimateScannedBackToMs(inputs),
           incomplete: result.incomplete,
           error: result.incomplete
@@ -232,13 +281,8 @@ export function useReserveHistory(
         console.error('[GoodReserveWidget] history scan failed', error)
         if (isCancelled()) return
         // Keep whatever is cached on screen; only the status reports the failure.
-        publishView({
+        paintHistory(loadHistoryCache(storage, cacheKey), 0, {
           status: 'error',
-          items: buildHistoryItems({
-            ...viewBase,
-            cache: loadHistoryCache(storage, cacheKey),
-            headBlock: 0,
-          }),
           incomplete: true,
           error: mapReserveError(error, 'Could not load your swap history.'),
         })
@@ -248,6 +292,8 @@ export function useReserveHistory(
 
     return () => {
       scanRunIdRef.current++
+      indexedAbort.abort()
+      clearTimeout(indexedDeadline)
     }
     // Only wallet, chain, environment and explicit refreshes restart a scan.
   }, [shouldScan, address, chainId, environment, scanRequestNonce, xdcRpcUrl])

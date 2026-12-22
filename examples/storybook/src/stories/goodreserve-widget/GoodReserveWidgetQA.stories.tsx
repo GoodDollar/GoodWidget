@@ -142,6 +142,19 @@ export const SwapBroadcast: Story = {
     renderStory(reserveWidgetMockStates.swapBroadcast, 'GoodReserveWidget-swap-broadcast'),
 }
 
+export const ActivityPending: Story = {
+  render: () =>
+    renderStory(
+      {
+        ...reserveWidgetMockStates.swapBroadcast,
+        address: '0x1111111111111111111111111111111111111111',
+        activeTab: 'activity',
+        approvalTxHash: '0xdef4560000000000000000000000000000000000000000000000000000000000',
+      },
+      'GoodReserveWidget-activity-pending',
+    ),
+}
+
 export const SwapSuccess: Story = {
   render: () => renderStory(reserveWidgetMockStates.swapSuccess, 'GoodReserveWidget-swap-success'),
 }

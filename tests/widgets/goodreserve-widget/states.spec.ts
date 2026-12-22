@@ -264,6 +264,15 @@ test('approval-broadcast waits for confirmation and links the approval transacti
   page,
 }) => {
   await gotoStory(page, `${FIXTURE_STORY_PREFIX}--approval-broadcast`)
+  await expect(page.locator('input').first()).toBeDisabled()
+  await expect(page.getByTestId('GoodReserveWidget-swap-direction')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-settings')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
   await expect(page.getByText(/Waiting for the approval to confirm/)).toBeVisible()
   await expect(page.getByTestId('GoodReserveWidget-approval-explorer-link')).toContainText(
     'view on explorer',
@@ -278,6 +287,13 @@ test('swap-pending asks to confirm the swap in the wallet', async ({ page }) => 
   )
   await expect(page.getByText('Approve USDm spending in your wallet')).toHaveCount(0)
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-24-swap-pending-wallet-step.png` })
+})
+
+test('Activity lists the current broadcast swap, not its approval', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-pending`)
+  const pending = page.getByTestId('GoodReserveWidget-history-pending')
+  await expect(pending.getByText('Swap pending')).toBeVisible()
+  await expect(pending.getByRole('link')).toHaveAttribute('href', /0xabc123/)
 })
 
 test('swap-broadcast keeps the swap explorer link', async ({ page }) => {

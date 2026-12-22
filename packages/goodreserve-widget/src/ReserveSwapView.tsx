@@ -563,12 +563,12 @@ function MainSwapView({
 }) {
   const { state, actions, targetChainId, networkError, environment } = adapter
   const switching = targetChainId != null
+  const swapBusy = state.status === 'approval_pending' || state.status === 'swap_pending'
   const selectorLocked =
     switching ||
     state.status === 'confirm_dialog' ||
     state.status === 'slippage_selection' ||
-    state.status === 'approval_pending' ||
-    state.status === 'swap_pending'
+    swapBusy
   useEffect(() => {
     void actions.refreshBalances()
   }, [actions.refreshBalances])
@@ -667,6 +667,11 @@ function MainSwapView({
         <ActivityTab
           history={state.history}
           hasWallet={state.hasProvider && state.address !== null}
+          pendingSwap={
+            state.status === 'swap_pending' && state.txHash && state.chainId !== null
+              ? { hash: state.txHash, chainId: state.chainId }
+              : undefined
+          }
           onRefresh={actions.refreshHistory}
         />
       ) : (
@@ -687,8 +692,9 @@ function MainSwapView({
                     fontSize={12}
                     fontWeight="600"
                     color="$primary"
-                    cursor="pointer"
-                    onPress={actions.setMaxAmount}
+                    cursor={swapBusy ? 'default' : 'pointer'}
+                    aria-disabled={swapBusy}
+                    onPress={swapBusy ? undefined : actions.setMaxAmount}
                   >
                     MAX
                   </Text>
@@ -717,6 +723,7 @@ function MainSwapView({
                   // textAlign is applied via style (DOM-valid) rather than the RN prop,
                   // which Tamagui would otherwise emit as an invalid `textalign` attr.
                   inputMode="decimal"
+                  disabled={swapBusy}
                   // Sized from the value actually on screen, which is the shortened
                   // one unless the user is mid-edit.
                   style={{
@@ -742,7 +749,12 @@ function MainSwapView({
               testID="GoodReserveWidget-swap-direction"
               role="button"
               aria-label="Switch buy and sell"
-              onPress={() => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')}
+              aria-disabled={swapBusy}
+              onPress={
+                swapBusy
+                  ? undefined
+                  : () => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')
+              }
             >
               <Icon name="arrows-up-down" size="sm" color="primary" />
             </SwapDirectionButton>
@@ -939,7 +951,11 @@ function MainSwapView({
             ) : null}
 
             {/* Settings / slippage icon button at the bottom of the card (Figma). */}
-            <SettingsButton testID="GoodReserveWidget-settings" onPress={actions.openSlippage}>
+            <SettingsButton
+              testID="GoodReserveWidget-settings"
+              aria-disabled={swapBusy}
+              onPress={swapBusy ? undefined : actions.openSlippage}
+            >
               <Icon name="settings" size="sm" color="primary" />
             </SettingsButton>
           </SwapShell>

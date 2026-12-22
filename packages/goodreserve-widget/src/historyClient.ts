@@ -1,5 +1,5 @@
 import { mentoBrokerABI } from '@goodsdks/good-reserve'
-import { getAbiItem, type Address, type Chain, type PublicClient } from 'viem'
+import { getAbiItem, parseEventLogs, type Address, type Chain, type PublicClient } from 'viem'
 import { createViemFallbackClient } from '@goodwidget/core/viemFallbackClient'
 import { getBrowserStorage, type BlockRange, type CachedSwap } from './historyCache'
 import { CELO_CHAIN_ID, XDC_CHAIN_ID } from './constants'
@@ -147,4 +147,98 @@ export async function resolveSwapTimestamps(
       ? { ...swap, timestamp: timestampsByBlock.get(swap.blockNumber) ?? null }
       : swap,
   )
+}
+
+// Only the default Celo production route is represented in this index. The query is a fast
+// source of candidates, never evidence that an interval is empty or fully covered.
+const CELO_RESERVE_INDEX =
+  'https://api.goldsky.com/api/public/project_cmizuamdtfouu01x4csuk5dk1/subgraphs/reserve_celo/1.0/gn'
+const CELO_PRODUCTION_PAIR = {
+  broker: '0x88de45906d4f5a57315c133620cfa484cb297541',
+  goodDollar: '0x62b8b11039fcfe5ab0c56e502b1c372a3d2a9c7a',
+  stableToken: '0x765de816845861e75a25fca122bb6898b8b1282a',
+}
+const RECENT_SWAPS_QUERY = `
+query RecentReserveSwaps($trader: Bytes!, $gd: Bytes!, $stable: Bytes!, $since: BigInt!) {
+  buys: reservePrices(first: 1, orderBy: timestamp, orderDirection: desc,
+    where: {user: $trader, tokenIn: $stable, tokenOut: $gd, timestamp_gte: $since}) {id timestamp}
+  sells: reservePrices(first: 1, orderBy: timestamp, orderDirection: desc,
+    where: {user: $trader, tokenIn: $gd, tokenOut: $stable, timestamp_gte: $since}) {id timestamp}
+  _meta {hasIndexingErrors}
+}
+`
+
+export async function queryRecentCeloSwap(
+  { publicClient, broker, goodDollar, stableToken, trader }: SwapLogFetcherConfig,
+  signal: AbortSignal,
+): Promise<CachedSwap | null> {
+  if (
+    broker.toLowerCase() !== CELO_PRODUCTION_PAIR.broker ||
+    goodDollar.toLowerCase() !== CELO_PRODUCTION_PAIR.goodDollar ||
+    stableToken.toLowerCase() !== CELO_PRODUCTION_PAIR.stableToken
+  )
+    return null
+
+  const since = Math.floor(Date.now() / 1000) - 7 * 86_400
+  const response = await fetch(CELO_RESERVE_INDEX, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: RECENT_SWAPS_QUERY,
+      variables: {
+        trader: trader.toLowerCase(),
+        gd: goodDollar.toLowerCase(),
+        stable: stableToken.toLowerCase(),
+        since: String(since),
+      },
+    }),
+    signal,
+  })
+  if (!response.ok) return null
+  type Candidate = { id: string; timestamp: string }
+  const { data, errors } = (await response.json()) as {
+    data?: {
+      buys?: Candidate[]
+      sells?: Candidate[]
+      _meta?: { hasIndexingErrors: boolean }
+    }
+    errors?: unknown[]
+  }
+  if (errors?.length || data?._meta?.hasIndexingErrors !== false) return null
+
+  // Verify the index's best candidate against a receipt before rendering any amounts or hash.
+  // The normal canonical log scan continues regardless of whether this optional probe succeeds.
+  const candidate = [...(data.buys ?? []), ...(data.sells ?? [])].sort(
+    (a, b) => Number(b.timestamp) - Number(a.timestamp),
+  )[0]
+  if (!candidate || !Number.isSafeInteger(Number(candidate.timestamp))) return null
+  const match = /^(0x[0-9a-f]{64})-(\d+)$/i.exec(candidate.id)
+  if (!match || signal.aborted) return null
+  const hash = match[1] as `0x${string}`
+  const receipt = await publicClient.getTransactionReceipt({ hash })
+  if (receipt.status !== 'success' || signal.aborted) return null
+  const log = parseEventLogs({ abi: [swapEvent], logs: receipt.logs }).find(
+    (event) =>
+      event.logIndex === Number(match[2]) &&
+      event.address.toLowerCase() === broker.toLowerCase() &&
+      event.args.trader.toLowerCase() === trader.toLowerCase(),
+  )
+  if (!log) return null
+  const { tokenIn, tokenOut, amountIn, amountOut } = log.args
+  const isBuy =
+    tokenIn.toLowerCase() === stableToken.toLowerCase() &&
+    tokenOut.toLowerCase() === goodDollar.toLowerCase()
+  const isSell =
+    tokenIn.toLowerCase() === goodDollar.toLowerCase() &&
+    tokenOut.toLowerCase() === stableToken.toLowerCase()
+  if (!isBuy && !isSell) return null
+  return {
+    hash,
+    logIndex: log.logIndex,
+    blockNumber: Number(receipt.blockNumber),
+    timestamp: Number(candidate.timestamp),
+    direction: isBuy ? 'buy' : 'sell',
+    amountInRaw: amountIn.toString(),
+    amountOutRaw: amountOut.toString(),
+  }
 }

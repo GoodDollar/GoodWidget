@@ -19,6 +19,7 @@ import { explorerTxUrl } from './explorer'
 interface ActivityTabProps {
   history: ReserveHistoryView
   hasWallet: boolean
+  pendingSwap?: { hash: string; chainId: number }
   onRefresh: () => void
 }
 
@@ -98,7 +99,8 @@ function ScanProgress({ history }: { history: ReserveHistoryView }) {
 
 // Activity tab: the connected wallet's reserve swaps for the last 30 days (plus any older swaps
 // that are still cached on this device), newest first.
-export function ActivityTab({ history, hasWallet, onRefresh }: ActivityTabProps) {
+export function ActivityTab({ history, hasWallet, pendingSwap, onRefresh }: ActivityTabProps) {
+  const showPending = pendingSwap && !history.items.some((item) => item.hash === pendingSwap.hash)
   const isScanning = history.status === 'loading' || history.status === 'backfilling'
 
   if (!hasWallet) {
@@ -145,13 +147,31 @@ export function ActivityTab({ history, hasWallet, onRefresh }: ActivityTabProps)
         </YStack>
       )}
 
-      {history.status === 'ready' && history.items.length === 0 && !history.error && (
-        <Card testID="GoodReserveWidget-history-empty" padding="$6" alignItems="center">
-          <Text secondary center>
-            {`No swaps found in the last ${history.lookbackDays} days.`}
-          </Text>
+      {showPending && (
+        <Card testID="GoodReserveWidget-history-pending" padding="$3" gap="$2">
+          <Text fontWeight="600">Swap pending</Text>
+          <Anchor
+            href={explorerTxUrl(pendingSwap.chainId, pendingSwap.hash)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Text fontSize={12} color="$primary">
+              View on explorer ↗
+            </Text>
+          </Anchor>
         </Card>
       )}
+
+      {history.status === 'ready' &&
+        history.items.length === 0 &&
+        !history.error &&
+        !showPending && (
+          <Card testID="GoodReserveWidget-history-empty" padding="$6" alignItems="center">
+            <Text secondary center>
+              {`No swaps found in the last ${history.lookbackDays} days.`}
+            </Text>
+          </Card>
+        )}
 
       <YStack gap="$2">
         {history.items.map((item) => (

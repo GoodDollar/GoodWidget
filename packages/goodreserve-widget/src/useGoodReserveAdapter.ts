@@ -175,8 +175,12 @@ export function useGoodReserveAdapter(
       connect: async () => {
         await connect()
       },
-      switchChain,
+      switchChain: async (target: number) => {
+        if (refs.swapRequestRef.current) return
+        await switchChain(target)
+      },
       setDirection: (direction: ReserveSwapDirection) => {
+        if (refs.swapRequestRef.current) return
         // Any pending stale-quote notice is about the previous leg — drop it.
         refs.quoteRefreshNoticeRef.current = null
         // An allowance failure on the previous leg's token says nothing about this one.
@@ -206,6 +210,7 @@ export function useGoodReserveAdapter(
         })
       },
       setInputAmount: (value: string) => {
+        if (refs.swapRequestRef.current) return
         if (value === state.inputAmount) return
         // The user re-entered an amount, so the stale-quote notice no longer applies.
         refs.quoteRefreshNoticeRef.current = null
@@ -221,6 +226,7 @@ export function useGoodReserveAdapter(
         })
       },
       setMaxAmount: () => {
+        if (refs.swapRequestRef.current) return
         if (state.inputAmount === state.tokenInBalance) return
         refs.quoteRefreshNoticeRef.current = null
         invalidateAllowanceRefresh()
@@ -235,6 +241,7 @@ export function useGoodReserveAdapter(
         })
       },
       setSlippagePercent: (value: number) => {
+        if (refs.swapRequestRef.current) return
         if (value === state.slippagePercent) return
         // The quote's minimum received depends on slippage, so it is dropped and
         // re-fetched. The overlay returns to a quote-less editing status rather
@@ -249,12 +256,14 @@ export function useGoodReserveAdapter(
         })
       },
       openSlippage: () => {
+        if (refs.swapRequestRef.current) return
         if (state.status !== 'slippage_selection' && state.status !== 'confirm_dialog') {
           refs.previousStatusRef.current = state.status
         }
         applyStatePatch({ status: 'slippage_selection' })
       },
       closeSlippage: () => {
+        if (refs.swapRequestRef.current) return
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
       openConfirm: () => {
@@ -271,6 +280,7 @@ export function useGoodReserveAdapter(
         void refreshAllowance(state.direction, state.inputAmount, state.tokenInSymbol)
       },
       closeConfirm: () => {
+        if (refs.swapRequestRef.current) return
         invalidateAllowanceRefresh()
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
@@ -280,6 +290,7 @@ export function useGoodReserveAdapter(
       setActiveTab: (tab: ReserveWidgetTab) => applyStatePatch({ activeTab: tab }),
       refreshHistory,
       refresh: async () => {
+        if (refs.swapRequestRef.current) return
         if (mockState) return
         // Rebuilding the SDK clears the quote and re-quotes the entered amount.
         await bootstrapSdk()
