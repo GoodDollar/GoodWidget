@@ -45,7 +45,8 @@ export interface ScorecardTooltip {
 export interface ScorecardProps {
   value: number
   label: string
-  /** Makes the label a link to this URL, opened in a new tab (e.g. a team's app). Omitted = plain label. */
+  /** Makes the label a link to this URL, opened in a new tab (e.g. a team's app). Omitted = plain label.
+   * With a `tooltip`, the box then opens under the scorecard so it never covers the link. */
   labelHref?: string
   prefix?: string
   suffix?: string
@@ -375,7 +376,7 @@ function ScorecardContent({
     <ScorecardFrame testID={testID} data-testid={testID}>
       <ScorecardLabelText size={size} {...smallText}>
         {labelHref ? (
-          <Anchor href={labelHref} style={{ fontSize: 'inherit' }}>
+          <Anchor href={labelHref} style={{ fontSize: smallTextSizePx }}>
             {label}
           </Anchor>
         ) : (
@@ -440,7 +441,8 @@ function ScorecardContent({
 export function Scorecard({ tooltip, ...props }: ScorecardProps) {
   if (!tooltip) return <ScorecardBody {...props} />
   return (
-    <ScorecardHover tooltip={tooltip} size={props.size ?? 'md'}>
+    // A linked label must stay clickable, so its box opens under the tile instead of over it.
+    <ScorecardHover tooltip={tooltip} size={props.size ?? 'md'} placement={props.labelHref ? 'below' : 'center'}>
       {/* Fills the hover wrapper's height, so tiles in a grid row still match the tallest. */}
       <ScorecardBody {...props} fillsHeight />
     </ScorecardHover>
@@ -510,10 +512,13 @@ function screenWidthPx(): number {
 function ScorecardHover({
   tooltip,
   size,
+  placement,
   children,
 }: {
   tooltip: ScorecardTooltip
   size: ScorecardSize
+  /** `center`: over the scorecard. `below`: touching its bottom edge (above it when there's no room). */
+  placement: 'center' | 'below'
   children: React.ReactNode
 }) {
   const triggerRef = useRef<HTMLElement | null>(null)
@@ -524,8 +529,9 @@ function ScorecardHover({
   const show = () => {
     const triggerRect = triggerRef.current?.getBoundingClientRect?.()
     if (!triggerRect) return
-    // First frame at the scorecard's center; the layout effect re-centers it once the box is measured.
-    setPosition({ left: triggerRect.left + triggerRect.width / 2, top: triggerRect.top + triggerRect.height / 2 })
+    // First frame at the scorecard's center (or bottom edge); the layout effect places it once the box is measured.
+    const top = placement === 'below' ? triggerRect.bottom : triggerRect.top + triggerRect.height / 2
+    setPosition({ left: triggerRect.left + triggerRect.width / 2, top })
   }
   const hide = useCallback(() => setPosition(null), [])
   // Keyboard: the scorecard takes focus and the box stays open while it has focus or the pointer
@@ -546,10 +552,18 @@ function ScorecardHover({
     const keepOnScreen = (start: number, length: number, screenLength: number) =>
       Math.max(screenMarginPx, Math.min(start, screenLength - screenMarginPx - length))
     const left = keepOnScreen(triggerRect.left + triggerRect.width / 2 - boxRect.width / 2, boxRect.width, screenWidth)
-    const top = keepOnScreen(triggerRect.top + triggerRect.height / 2 - boxRect.height / 2, boxRect.height, screenHeight)
+    // Below touches the tile with no gap, so the pointer can move onto the box without closing it.
+    const fitsBelow = triggerRect.bottom + boxRect.height <= screenHeight - screenMarginPx
+    const preferredTop =
+      placement === 'below'
+        ? fitsBelow
+          ? triggerRect.bottom
+          : triggerRect.top - boxRect.height
+        : triggerRect.top + triggerRect.height / 2 - boxRect.height / 2
+    const top = keepOnScreen(preferredTop, boxRect.height, screenHeight)
     if (Math.abs(left - position.left) > 0.5 || Math.abs(top - position.top) > 0.5) setPosition({ left, top })
     // `tooltip`: new content while open (e.g. refreshed values) changes the box size, so remeasure.
-  }, [position, screenMarginPx, tooltip])
+  }, [position, screenMarginPx, tooltip, placement])
 
   // Scroll events inside a shadow root do not reach window, so listen on both (as Tooltip does).
   useEffect(() => {

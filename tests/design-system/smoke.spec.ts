@@ -255,6 +255,32 @@ test('Scorecard/Hover story opens a full, on-screen box over the hovered tile', 
   await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-hover.png')
 })
 
+test('Scorecard/LabelLink story opens the box under the tile, so the label link stays clickable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.context().route('https://example.com/**', (route) => route.fulfill({ status: 200, body: 'ok' }))
+  await gotoStory(page, 'design-system-primitives-scorecard--label-link')
+  const frame = getStoryFrame(page)
+  const tile = frame.getByTestId('Scorecard-label-link-alpha').locator('..')
+  const link = frame.getByRole('link', { name: 'Alpha' })
+  await expect(link).toHaveAttribute('href', 'https://example.com/alpha')
+  await expect(link).toHaveAttribute('target', '_blank')
+
+  await tile.hover()
+  const box = frame.getByTestId('chart-tooltip')
+  await expect(box).toBeVisible()
+  const boxRect = (await box.boundingBox())!
+  const tileRect = (await tile.boundingBox())!
+  const linkRect = (await link.boundingBox())!
+  // Under the tile with no gap, clear of the link.
+  expect(Math.abs(boxRect.y - (tileRect.y + tileRect.height))).toBeLessThan(2)
+  expect(boxRect.y).toBeGreaterThanOrEqual(linkRect.y + linkRect.height)
+
+  const [popup] = await Promise.all([page.waitForEvent('popup'), link.click()])
+  await expect(popup).toHaveURL('https://example.com/alpha')
+  await popup.close()
+  await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-label-link.png')
+})
+
 test('Scorecard/GridNarrowHost story shrinks the single column to a host narrower than its minimum', async ({ page }) => {
   await gotoStory(page, 'design-system-primitives-scorecard--grid-narrow-host')
   const frame = getStoryFrame(page)

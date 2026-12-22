@@ -26,7 +26,8 @@ registerBuildersS5Dashboard()
 export function App() {
   return (
     <TamaguiProvider config={defaultConfig} defaultTheme="dark">
-      <GoodDataWidget />
+      {/* This page is only the widget, so it names the browser tab after the open dashboard. */}
+      <GoodDataWidget manageDocumentTitle />
     </TamaguiProvider>
   )
 }

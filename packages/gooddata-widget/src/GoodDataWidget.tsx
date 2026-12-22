@@ -18,11 +18,20 @@ import type { DashboardDefinition } from './dashboards/types'
 const CONTENT_MAX_WIDTH = 1120
 const SITE_TITLE = 'GoodData Analytics'
 
-/** Sets the browser tab title, so each dashboard names itself instead of sharing the one in index.html. */
+const ManageTitleContext = React.createContext(false)
+
+/** Sets the browser tab title while mounted and puts the previous one back on unmount. Does nothing
+ * unless the host opted in with `manageDocumentTitle`, so an embedded widget never renames its host's tab. */
 function useDocumentTitle(title: string) {
+  const manageTitle = React.useContext(ManageTitleContext)
   React.useEffect(() => {
-    if (typeof document !== 'undefined') document.title = title
-  }, [title])
+    if (!manageTitle || typeof document === 'undefined') return undefined
+    const previousTitle = document.title
+    document.title = title
+    return () => {
+      document.title = previousTitle
+    }
+  }, [manageTitle, title])
 }
 
 function dashboardTitle(dashboard: DashboardDefinition): string {
@@ -32,6 +41,8 @@ function dashboardTitle(dashboard: DashboardDefinition): string {
 export interface GoodDataWidgetProps {
   /** Router basename, for when the host mounts this widget under a subpath rather than at the app root. */
   basename?: string
+  /** Name the browser tab after the open dashboard. For a host page that is only this widget; leave it off when embedding. */
+  manageDocumentTitle?: boolean
 }
 
 /** A router link in the theme's text color, underlined, so it stays readable and recognisable as a link in every theme and visit state. */
@@ -46,6 +57,7 @@ function PageLink({ to, children }: { to: string; children: React.ReactNode }) {
 }
 
 function UnknownDashboardPage({ dashboardId }: { dashboardId?: string }) {
+  useDocumentTitle(SITE_TITLE)
   return (
     <YStack gap="$3" data-testid="unknown-dashboard">
       <Heading level={2} tag="h1">
@@ -96,18 +108,23 @@ function DashboardSelector() {
 function DashboardRoute() {
   const { dashboardId } = useParams<{ dashboardId: string }>()
   const dashboard = dashboardId ? getDashboard(dashboardId) : undefined
-  useDocumentTitle(dashboard ? dashboardTitle(dashboard) : SITE_TITLE)
 
   if (!dashboard) {
     return <UnknownDashboardPage dashboardId={dashboardId} />
   }
 
+  return <KnownDashboard dashboard={dashboard} />
+}
+
+function KnownDashboard({ dashboard }: { dashboard: DashboardDefinition }) {
+  useDocumentTitle(dashboardTitle(dashboard))
   const Dashboard = dashboard.component
   return <Dashboard />
 }
 
-export function GoodDataWidget({ basename }: GoodDataWidgetProps = {}) {
+export function GoodDataWidget({ basename, manageDocumentTitle = false }: GoodDataWidgetProps = {}) {
   return (
+    <ManageTitleContext.Provider value={manageDocumentTitle}>
     <YStack
       tag="main"
       width="100%"
@@ -133,5 +150,6 @@ export function GoodDataWidget({ basename }: GoodDataWidgetProps = {}) {
         <WidgetVersion name="GoodData" version={version} />
       </YStack>
     </YStack>
+    </ManageTitleContext.Provider>
   )
 }
