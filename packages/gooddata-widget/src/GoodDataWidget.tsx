@@ -13,8 +13,21 @@ import { BrowserRouter, Link, Route, Routes, useParams } from 'react-router-dom'
 import { Heading, Text, WidgetVersion, YStack } from '@goodwidget/ui'
 import { version } from '../package.json'
 import { getDashboard, listDashboards } from './dashboards/registry'
+import type { DashboardDefinition } from './dashboards/types'
 
 const CONTENT_MAX_WIDTH = 1120
+const SITE_TITLE = 'GoodData Analytics'
+
+/** Sets the browser tab title, so each dashboard names itself instead of sharing the one in index.html. */
+function useDocumentTitle(title: string) {
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') document.title = title
+  }, [title])
+}
+
+function dashboardTitle(dashboard: DashboardDefinition): string {
+  return dashboard.title ?? `${SITE_TITLE} | ${dashboard.label}`
+}
 
 export interface GoodDataWidgetProps {
   /** Router basename, for when the host mounts this widget under a subpath rather than at the app root. */
@@ -50,6 +63,7 @@ function UnknownDashboardPage({ dashboardId }: { dashboardId?: string }) {
 
 function DashboardSelector() {
   const dashboards = listDashboards()
+  useDocumentTitle(dashboards.length === 1 ? dashboardTitle(dashboards[0]) : SITE_TITLE)
 
   if (dashboards.length === 0) {
     return <Text tone="soft">No dashboards are registered.</Text>
@@ -82,6 +96,7 @@ function DashboardSelector() {
 function DashboardRoute() {
   const { dashboardId } = useParams<{ dashboardId: string }>()
   const dashboard = dashboardId ? getDashboard(dashboardId) : undefined
+  useDocumentTitle(dashboard ? dashboardTitle(dashboard) : SITE_TITLE)
 
   if (!dashboard) {
     return <UnknownDashboardPage dashboardId={dashboardId} />

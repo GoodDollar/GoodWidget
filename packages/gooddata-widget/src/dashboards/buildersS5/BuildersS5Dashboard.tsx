@@ -17,6 +17,21 @@ function teamColor(team: string): string {
   return TEAM_COLORS[team] ?? FALLBACK_COLORS[hash % FALLBACK_COLORS.length]
 }
 
+// Each team's live app, from the Season 5 app list shared in #data (Dec 21, 2026). A team without an entry shows a plain name.
+const TEAM_APP_LINKS: Record<string, string> = {
+  GoodBuildIt: 'https://goodbuildit.xyz',
+  'Good drops': 'https://gooddrops.xyz',
+  UbeGames: 'https://blockfall.xyz',
+  'ACTION-ORDER': 'https://actionorder.xyz',
+  Blockslide: 'https://blockslide.app',
+  Onward: 'https://onwardlearn.app',
+  LearnIt: 'https://app.uselearnit.xyz',
+  Valor: 'https://playvalor.app',
+  Delulu: 'https://staydelulu.xyz',
+  GoodCash: 'https://goodcash.xyz',
+  Jara: 'https://usejara.xyz',
+}
+
 function MessageBox({ title, body, testID, children }: { title: string; body?: string; testID: string; children?: React.ReactNode }) {
   return (
     <YStack
@@ -128,7 +143,7 @@ function MetricCard({
                 const change = difference === null ? undefined : difference === 0 ? 'No change' :
                   `${difference > 0 ? '+' : '-'}${metric.unit === 'pct' ? `${(Math.abs(difference) * 100).toFixed(1)} pp` : formatBarLabel(Math.abs(difference), metric.unit)}`
                 return (
-                  <Scorecard key={row.team} label={row.team} value={row.value} variant="tile"
+                  <Scorecard key={row.team} label={row.team} labelHref={TEAM_APP_LINKS[row.team]} value={row.value} variant="tile"
                     accentColor={teamColor(row.team)} valueFormatter={(value) => formatBarLabel(value, metric.unit)}
                     trend={trend} trendText={change} trendLabel={previous ? `since ${previous.date}` : undefined}
                     tooltip={{ header: row.team, subheader: metric.short, rows: [{ label: metric.short, value: formatExact(row.value, metric.unit), color: teamColor(row.team) }], rightAlignValues: true, swatchShape: 'square' }}

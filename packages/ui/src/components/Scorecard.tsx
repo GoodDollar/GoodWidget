@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState
 import Svg, { Path } from 'react-native-svg'
 import { Stack, Text as TamaguiText, useTheme, XStack, YStack } from 'tamagui'
 import { createComponent } from '../createComponent'
+import { Anchor } from './Anchor'
 import { Card } from './Card'
 import { ChartTooltip } from './ChartTooltip'
 import type { ChartSwatchShape, ChartTooltipRow } from './ChartTooltip'
@@ -44,6 +45,8 @@ export interface ScorecardTooltip {
 export interface ScorecardProps {
   value: number
   label: string
+  /** Makes the label a link to this URL, opened in a new tab (e.g. a team's app). Omitted = plain label. */
+  labelHref?: string
   prefix?: string
   suffix?: string
   format?: MetricFormat
@@ -329,6 +332,7 @@ function formatTrendPercentage(trendValue: number, direction: ScorecardTrend['di
 function ScorecardContent({
   value,
   label,
+  labelHref,
   prefix,
   suffix,
   format = 'compact',
@@ -370,7 +374,13 @@ function ScorecardContent({
     // identifier works with either platform's test tooling.
     <ScorecardFrame testID={testID} data-testid={testID}>
       <ScorecardLabelText size={size} {...smallText}>
-        {label}
+        {labelHref ? (
+          <Anchor href={labelHref} style={{ fontSize: 'inherit' }}>
+            {label}
+          </Anchor>
+        ) : (
+          label
+        )}
       </ScorecardLabelText>
       {isUnavailable ? (
         <ScorecardValueRow {...valueRowGap}>

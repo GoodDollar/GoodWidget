@@ -69,6 +69,7 @@ test.describe('latest report', () => {
     const requests = await mockReports(page)
     await page.goto('/builders-s5')
 
+    await expect(page).toHaveTitle('GoodData Analytics | Builders Season 5 | GoodDollar')
     await expect(page.getByTestId('builders-headline')).toHaveText('Report of Sun, Nov 15, 2026. Totals since Sun, Nov 1, 2026.')
     await expect(page.getByTestId('builders-section-onchain-activity')).toBeVisible()
     await expect(page.getByTestId('builders-section-builder-activity')).toBeVisible()
@@ -79,6 +80,8 @@ test.describe('latest report', () => {
     for (const team of TEAMS) await expect(tx.getByTestId(`metric-tile-s5_project_tx_count-${team}`)).toContainText(team)
     await expect(page.getByTestId('metric-tile-s5_project_tx_count-Valor')).toContainText('1,709')
     await expect(page.getByTestId('metric-tile-s5_project_tx_count-Blockslide')).toContainText('40')
+    await expect(page.getByTestId('metric-tile-s5_project_tx_count-Valor').getByRole('link', { name: 'Valor' }))
+      .toHaveAttribute('href', 'https://playvalor.app')
     await expect(page.getByTestId('metric-tile-s5_project_gd_volume-UbeGames')).toContainText('G$ 0')
     await expect(page.getByTestId('metric-tile-s5_project_gd_volume-Valor')).toContainText('G$ 1.7M')
     await expect(page.getByTestId('metric-exact-s5_project_gd_volume')).toContainText('Valor G$ 1,701,511')
@@ -158,6 +161,7 @@ test.describe('states', () => {
 
 test('the root lists both dashboards, each at its own path', async ({ page }) => {
   await page.goto('/')
+  await expect(page).toHaveTitle('GoodData Analytics')
   await expect(page.getByRole('link', { name: 'Builders Season 5' })).toHaveAttribute('href', '/builders-s5')
   await expect(page.getByRole('link', { name: 'AI Credits' })).toHaveAttribute('href', '/ai-credits')
 })
