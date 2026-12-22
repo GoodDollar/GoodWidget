@@ -255,7 +255,9 @@ test('Scorecard/Hover story opens a full, on-screen box over the hovered tile', 
   await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-hover.png')
 })
 
-test('Scorecard/LabelLink story opens the box under the tile, so the label link stays clickable', async ({ page }) => {
+test('Scorecard/LabelLink story keeps the label link clickable with the box under the tile or, on a short screen, over it', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.context().route('https://example.com/**', (route) => route.fulfill({ status: 200, body: 'ok' }))
   await gotoStory(page, 'design-system-primitives-scorecard--label-link')
@@ -279,6 +281,25 @@ test('Scorecard/LabelLink story opens the box under the tile, so the label link 
   await expect(popup).toHaveURL('https://example.com/alpha')
   await popup.close()
   await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-label-link.png')
+
+  // Screen too short for the box above or below the tile: it overlaps the tile but lets the pointer
+  // through, so the link still takes the click. The 160px height hides Storybook's preview iframe, so the
+  // canvas is opened directly.
+  await page.setViewportSize({ width: 1280, height: 160 })
+  await page.goto('/iframe.html?id=design-system-primitives-scorecard--label-link&viewMode=story')
+  const shortScreenTile = page.getByTestId('Scorecard-label-link-alpha').locator('..')
+  const shortScreenLink = page.getByRole('link', { name: 'Alpha' })
+  await shortScreenTile.hover()
+  const shortScreenBox = page.getByTestId('chart-tooltip')
+  await expect(shortScreenBox).toBeVisible()
+  const shortScreenBoxRect = (await shortScreenBox.boundingBox())!
+  const shortScreenLinkRect = (await shortScreenLink.boundingBox())!
+  // The box really sits over the link, so a normal click would hit the box.
+  expect(shortScreenBoxRect.y).toBeLessThan(shortScreenLinkRect.y + shortScreenLinkRect.height)
+  expect(shortScreenBoxRect.y + shortScreenBoxRect.height).toBeGreaterThan(shortScreenLinkRect.y)
+  const [shortScreenPopup] = await Promise.all([page.waitForEvent('popup'), shortScreenLink.click()])
+  await expect(shortScreenPopup).toHaveURL('https://example.com/alpha')
+  await shortScreenPopup.close()
 })
 
 test('Scorecard/GridNarrowHost story shrinks the single column to a host narrower than its minimum', async ({ page }) => {
