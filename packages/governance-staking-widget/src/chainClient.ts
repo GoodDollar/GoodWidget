@@ -1,4 +1,13 @@
-import { custom, pad, toHex, type Address, type Chain, type Hex, type PublicClient } from 'viem'
+import {
+  custom,
+  http,
+  pad,
+  toHex,
+  type Address,
+  type Chain,
+  type Hex,
+  type PublicClient,
+} from 'viem'
 import {
   createViemFallbackClient,
   type ViemFallbackStorage,
@@ -55,10 +64,17 @@ export class ProductionGovStakingService implements GovStakingService {
     chainIds: [FUSE_CHAIN_ID],
     rank: false,
   })
-  private readonly publicClient: Promise<PublicClient> = this.fallbackClient.createPublicClient({
-    chain: FUSE_CHAIN,
-    fallbackRpcs: [FUSE_RPC_URL],
-  })
+  private readonly publicClient: Promise<PublicClient>
+
+  constructor(options: { rpcUrl?: string } = {}) {
+    // A custom RPC (a local fork) is used alone, so a stopped fork fails loudly instead of
+    // silently falling back to the public Fuse RPC.
+    this.publicClient = this.fallbackClient.createPublicClient(
+      options.rpcUrl
+        ? { chain: FUSE_CHAIN, transport: http(options.rpcUrl) }
+        : { chain: FUSE_CHAIN, fallbackRpcs: [FUSE_RPC_URL] },
+    )
+  }
 
   async readPosition(account: string): Promise<GovPosition> {
     const client = await this.publicClient
@@ -194,6 +210,6 @@ export class ProductionGovStakingService implements GovStakingService {
   }
 }
 
-export function createGovStakingService(): GovStakingService {
-  return new ProductionGovStakingService()
+export function createGovStakingService(options: { rpcUrl?: string } = {}): GovStakingService {
+  return new ProductionGovStakingService(options)
 }

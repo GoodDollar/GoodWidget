@@ -305,9 +305,13 @@ export function GovernanceStakingWidget({
   config,
   defaultTheme = 'dark',
   service,
+  rpcUrl,
   testId,
 }: GovernanceStakingWidgetProps) {
-  const resolvedService = useMemo(() => service ?? createGovStakingService(), [service])
+  const resolvedService = useMemo(
+    () => service ?? createGovStakingService({ rpcUrl }),
+    [service, rpcUrl],
+  )
   return (
     <GoodWidgetProvider
       provider={provider as EIP1193Provider | undefined}

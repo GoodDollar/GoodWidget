@@ -20,6 +20,7 @@ const GovernanceStakingWidgetElementBase = createMiniAppElement(
     props: {
       embedded: 'property',
       depositsEnabled: 'property',
+      rpcUrl: 'property',
     },
     events: [],
   },
@@ -28,4 +29,5 @@ const GovernanceStakingWidgetElementBase = createMiniAppElement(
 export class GovernanceStakingWidgetElement extends GovernanceStakingWidgetElementBase {
   declare embedded: boolean | undefined
   declare depositsEnabled: boolean | undefined
+  declare rpcUrl: string | undefined
 }

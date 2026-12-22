@@ -73,6 +73,8 @@ function ReownGovernanceStakingWidget() {
           throw new Error(SWITCH_CHAIN_MANUAL_SELECTION_ERROR)
         }
       }}
+      depositsEnabled={import.meta.env.VITE_GOV_STAKING_DEPOSITS_ENABLED === 'true'}
+      rpcUrl={import.meta.env.VITE_GOV_STAKING_RPC_URL || undefined}
       testId="GovernanceStakingWidget-web"
     />
   )

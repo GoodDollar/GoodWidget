@@ -17,6 +17,7 @@ For a Custom Element, import `@goodwidget/governance-staking-widget/register`. T
 | `provider` | none | Injected EIP-1193 provider. |
 | `embedded` | `false` | Inside GoodWallet: no wallet or disconnect controls. |
 | `depositsEnabled` | `false` | Shows the Stake flow (approve, then stake). Built and tested, hidden by default. |
+| `rpcUrl` | public Fuse RPC | Reads and receipts use this RPC alone, e.g. a local fork. |
 | `defaultTheme` | `dark` | `dark` or `light`. |
 | `themeOverrides`, `config` | none | Passed to `GoodWidgetProvider`. |
 

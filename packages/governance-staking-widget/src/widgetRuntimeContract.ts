@@ -55,5 +55,7 @@ export interface GovernanceStakingWidgetProps {
   defaultTheme?: 'light' | 'dark'
   /** Replaces the Fuse reads and writes; used by fixtures and tests. */
   service?: GovStakingService
+  /** Reads and receipts use this RPC alone instead of the public Fuse RPC, e.g. a local fork. */
+  rpcUrl?: string
   testId?: string
 }
