@@ -46,8 +46,9 @@ export interface ScorecardProps {
   value: number
   label: string
   /** Makes the label a link to this URL, opened in a new tab (e.g. a team's app). Omitted = plain label.
-   * With a `tooltip`, the box then opens under the scorecard (above it when there is no room below), so it
-   * doesn't cover the link. On a screen too short for either, it lets the pointer through to the scorecard. */
+   * With a `tooltip`, the box then opens under the scorecard (above it when there is no room below) and never
+   * takes the pointer, so it closes when the pointer leaves the scorecard and whatever lies under it, such as
+   * the next row's link, stays clickable. */
   labelHref?: string
   prefix?: string
   suffix?: string
@@ -524,17 +525,18 @@ function ScorecardHover({
 }) {
   const triggerRef = useRef<HTMLElement | null>(null)
   const boxRef = useRef<HTMLElement | null>(null)
-  // `passThrough`: the box ended up over its own tile (screen too short for above or below), so it
-  // ignores the pointer and the tile and its label link underneath keep receiving hover and clicks.
-  const [position, setPosition] = useState<{ left: number; top: number; passThrough: boolean } | null>(null)
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const screenMarginPx = VALUE_SIZE_PX[size] * HOVER_SCREEN_MARGIN_TO_VALUE_RATIO
+  // A 'below' box can land over the next row's links or, on a short screen, over its own tile's link, so it
+  // never takes the pointer: hover stays with whatever is under it and the box closes when the pointer leaves the tile.
+  const boxIgnoresPointer = placement === 'below'
 
   const show = () => {
     const triggerRect = triggerRef.current?.getBoundingClientRect?.()
     if (!triggerRect) return
     // First frame at the scorecard's center (or bottom edge); the layout effect places it once the box is measured.
     const top = placement === 'below' ? triggerRect.bottom : triggerRect.top + triggerRect.height / 2
-    setPosition({ left: triggerRect.left + triggerRect.width / 2, top, passThrough: false })
+    setPosition({ left: triggerRect.left + triggerRect.width / 2, top })
   }
   const hide = useCallback(() => setPosition(null), [])
   // Keyboard: the scorecard takes focus and the box stays open while it has focus or the pointer
@@ -555,7 +557,6 @@ function ScorecardHover({
     const keepOnScreen = (start: number, length: number, screenLength: number) =>
       Math.max(screenMarginPx, Math.min(start, screenLength - screenMarginPx - length))
     const left = keepOnScreen(triggerRect.left + triggerRect.width / 2 - boxRect.width / 2, boxRect.width, screenWidth)
-    // Below touches the tile with no gap, so the pointer can move onto the box without closing it.
     const fitsBelow = triggerRect.bottom + boxRect.height <= screenHeight - screenMarginPx
     const preferredTop =
       placement === 'below'
@@ -564,15 +565,8 @@ function ScorecardHover({
           : triggerRect.top - boxRect.height
         : triggerRect.top + triggerRect.height / 2 - boxRect.height / 2
     const top = keepOnScreen(preferredTop, boxRect.height, screenHeight)
-    // Keeping the box on screen can push a 'below' box back over the tile; it then lets the pointer through
-    // instead of covering the label link.
-    const passThrough = placement === 'below' && top < triggerRect.bottom && top + boxRect.height > triggerRect.top
-    if (
-      Math.abs(left - position.left) > 0.5 ||
-      Math.abs(top - position.top) > 0.5 ||
-      passThrough !== position.passThrough
-    ) {
-      setPosition({ left, top, passThrough })
+    if (Math.abs(left - position.left) > 0.5 || Math.abs(top - position.top) > 0.5) {
+      setPosition({ left, top })
     }
     // `tooltip`: new content while open (e.g. refreshed values) changes the box size, so remeasure.
   }, [position, screenMarginPx, tooltip, placement])
@@ -628,14 +622,14 @@ function ScorecardHover({
           ref={boxRef as React.Ref<never>}
           id={tooltipId}
           role="tooltip"
-          pointerEvents={position.passThrough ? 'none' : undefined}
+          pointerEvents={boxIgnoresPointer ? 'none' : undefined}
           style={{ position: 'fixed', left: position.left, top: position.top, zIndex: HOVER_BOX_Z_INDEX }}
         >
-          {/* Hoverable: the box sits inside the scorecard's wrapper, so moving the pointer onto a part
-              that overhangs the tile keeps it open (content on hover stays reachable). Over its own tile
-              it is not interactive, because ChartTooltip's own pointer-events would override the wrapper's. */}
+          {/* Centered boxes are hoverable: the box sits inside the scorecard's wrapper, so moving the pointer onto
+              a part that overhangs the tile keeps it open (content on hover stays reachable). Boxes below the
+              tile are not interactive, because ChartTooltip's own pointer-events would override the wrapper's. */}
           <ChartTooltip
-            interactive={!position.passThrough}
+            interactive={!boxIgnoresPointer}
             header={tooltip.header}
             subheader={tooltip.subheader}
             rows={tooltip.rows}

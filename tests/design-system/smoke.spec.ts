@@ -255,7 +255,7 @@ test('Scorecard/Hover story opens a full, on-screen box over the hovered tile', 
   await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-hover.png')
 })
 
-test('Scorecard/LabelLink story keeps the label link clickable with the box under the tile or, on a short screen, over it', async ({
+test('Scorecard/LabelLink story keeps the label link clickable with the box open under the tile or, on a short screen, over it', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -282,9 +282,9 @@ test('Scorecard/LabelLink story keeps the label link clickable with the box unde
   await popup.close()
   await screenshotStory(page, 'tests/design-system/test-results/story-scorecard-label-link.png')
 
-  // Screen too short for the box above or below the tile: it overlaps the tile but lets the pointer
-  // through, so the link still takes the click. The 160px height hides Storybook's preview iframe, so the
-  // canvas is opened directly.
+  // Screen too short for the box above or below the tile: it overlaps the tile, and since a box under a
+  // scorecard never takes the pointer, the link still takes the click. The 160px height hides Storybook's
+  // preview iframe, so the canvas is opened directly.
   await page.setViewportSize({ width: 1280, height: 160 })
   await page.goto('/iframe.html?id=design-system-primitives-scorecard--label-link&viewMode=story')
   const shortScreenTile = page.getByTestId('Scorecard-label-link-alpha').locator('..')
@@ -294,7 +294,7 @@ test('Scorecard/LabelLink story keeps the label link clickable with the box unde
   await expect(shortScreenBox).toBeVisible()
   const shortScreenBoxRect = (await shortScreenBox.boundingBox())!
   const shortScreenLinkRect = (await shortScreenLink.boundingBox())!
-  // The box really sits over the link, so a normal click would hit the box.
+  // The box really sits over the link, so a box that took the pointer would swallow the click.
   expect(shortScreenBoxRect.y).toBeLessThan(shortScreenLinkRect.y + shortScreenLinkRect.height)
   expect(shortScreenBoxRect.y + shortScreenBoxRect.height).toBeGreaterThan(shortScreenLinkRect.y)
   const [shortScreenPopup] = await Promise.all([page.waitForEvent('popup'), shortScreenLink.click()])

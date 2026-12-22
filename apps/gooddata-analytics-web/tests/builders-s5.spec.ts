@@ -102,6 +102,50 @@ test.describe('latest report', () => {
     expect([...new Set(requests)]).toEqual(['GET /gbmetrics/reports', 'GET /gbmetrics/getReport?date=2026-11-15'])
   })
 
+  test('a team link in the row below stays clickable after hovering a tile above it', async ({ page }) => {
+    await mockReports(page)
+    // A narrow window puts the transactions card's tiles in more than one row at any project's viewport.
+    await page.setViewportSize({ width: 720, height: 900 })
+    await page.goto('/builders-s5')
+
+    const tiles = page.locator('[data-testid^="metric-tile-s5_project_tx_count-"]')
+    await expect(tiles).toHaveCount(TEAMS.length)
+    const tileBoxes = await tiles.evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect()
+        return { testId: element.getAttribute('data-testid') ?? '', left: rect.left, top: rect.top, bottom: rect.bottom }
+      }),
+    )
+    // The tile in the second row that sits directly under the first tile of the first row.
+    const upperTile = tileBoxes[0]
+    const lowerTile = tileBoxes.find((box) => Math.abs(box.left - upperTile.left) < 2 && box.top >= upperTile.bottom - 2)
+    expect(lowerTile, 'the card has a second row of tiles').toBeDefined()
+
+    const lowerLink = page.getByTestId(lowerTile!.testId).getByRole('link')
+    const lowerLinkUrl = await lowerLink.getAttribute('href')
+    expect(lowerLinkUrl, 'the lower tile has a team link').not.toBeNull()
+    await page.context().route(`${new URL(lowerLinkUrl!).origin}/**`, (route) => route.fulfill({ status: 200, body: 'ok' }))
+
+    // Hover the upper tile so its box opens, then move the pointer down to the lower tile's link in small steps.
+    await page.getByTestId(upperTile.testId).hover()
+    await expect(page.getByTestId('chart-tooltip')).toBeVisible()
+    const lowerLinkBox = await lowerLink.boundingBox()
+    const linkCenter = { x: lowerLinkBox!.x + lowerLinkBox!.width / 2, y: lowerLinkBox!.y + lowerLinkBox!.height / 2 }
+    await page.mouse.move(linkCenter.x, linkCenter.y, { steps: 20 })
+
+    // The link has to be what is under the pointer. A locator click would not show a covered link: it retries
+    // with a different scroll position, and scrolling closes the box.
+    const elementUnderPointerIsLink = await lowerLink.evaluate(
+      (link, point) => link.contains(document.elementFromPoint(point.x, point.y)),
+      linkCenter,
+    )
+    expect(elementUnderPointerIsLink, "the lower tile's link is under the pointer").toBe(true)
+
+    const [teamApp] = await Promise.all([page.waitForEvent('popup'), page.mouse.click(linkCenter.x, linkCenter.y)])
+    await expect(teamApp).toHaveURL(`${new URL(lowerLinkUrl!).origin}/`)
+    await teamApp.close()
+  })
+
   test('names the teams with no registered account instead of drawing zeros', async ({ page }) => {
     await mockReports(page)
     await page.goto('/builders-s5')
