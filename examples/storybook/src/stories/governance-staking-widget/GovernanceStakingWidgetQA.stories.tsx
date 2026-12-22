@@ -78,6 +78,16 @@ export const ManualTransactionsDepositsEnabled: Story = {
   render: () => <GovernanceStakingFixture depositsEnabled service={{ txMode: 'manual' }} />,
 }
 
+/** The wallet already approved enough G$, so staking sends only the stake transaction. */
+export const ManualTransactionsDepositsEnabledApproved: Story = {
+  render: () => (
+    <GovernanceStakingFixture
+      depositsEnabled
+      service={{ txMode: 'manual', position: { allowance: 1_000_000n } }}
+    />
+  ),
+}
+
 export const HistoryLoadError: Story = {
   render: () => <GovernanceStakingFixture service={{ historyMode: 'error' }} />,
 }

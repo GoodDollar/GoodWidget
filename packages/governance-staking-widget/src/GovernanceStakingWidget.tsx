@@ -192,7 +192,14 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
           value={flow.input}
           onChange={(input) => setFlow({ kind: 'stake', input })}
           onBack={() => setFlow(null)}
-          onReview={(amount) => transactions.openReview({ kind: 'stake', amount, good: null })}
+          onReview={(amount) =>
+            transactions.openReview({
+              kind: 'stake',
+              amount,
+              good: null,
+              needsApprove: position.allowance < amount,
+            })
+          }
         />
       ) : null
 

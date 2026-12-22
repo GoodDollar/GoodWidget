@@ -95,6 +95,10 @@ test.describe('GovernanceStakingWidget withdraw and claim flows', () => {
     await expect(page.getByTestId('gov-drawer-confirm')).toHaveAttribute('aria-busy', 'true')
     await control(page, 'confirm')
     await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Withdrawing')
+    await expect(page.getByTestId('gov-drawer-subtitle')).toHaveText(
+      'Submitted. Waiting for confirmation on Fuse.',
+    )
+    await expect(page.getByTestId('gov-drawer-subtitle')).not.toContainText('Nothing is sent')
     await shot(page, 'gsw-19-drawer-busy')
   })
 })
@@ -121,6 +125,7 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     const pending = page.getByTestId('gov-history-row').first()
     await expect(pending).toHaveAttribute('data-status', 'pending')
     await expect(pending.getByTestId('gov-history-row-text')).toContainText('Withdrawing 100.00 G$')
+    await expect(pending).toContainText('Pending')
     await shot(page, 'gsw-20-pending-history-row')
   })
 
@@ -209,6 +214,7 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
 
     await expect(page.getByTestId('gov-drawer-title')).toHaveText('Stake G$')
     await expect(drawer(page).getByText('Approve G$')).toBeVisible()
+    await expect(drawer(page).getByText('Ready')).toBeVisible()
     await expect(drawer(page).getByText('Stake G$', { exact: true }).last()).toBeVisible()
     await shot(page, 'gsw-22-stake-review-stepper')
 
@@ -235,6 +241,29 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
     await expect(page.getByTestId('gov-staked')).toContainText('900.00')
     await expect(page.getByTestId('gov-available')).toContainText('1,150.00')
     await shot(page, 'gsw-24-stake-confirmed')
+  })
+
+  test('an allowance that already covers the amount shows Approve as done and sends only the stake', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled-approved')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await expect(drawer(page).getByText('Approve G$')).toBeVisible()
+    await expect(drawer(page).getByText('Completed')).toBeVisible()
+    await expect(drawer(page).getByText('Ready')).toHaveCount(0)
+    await shot(page, 'gsw-26-stake-review-already-approved')
+
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    expect(await mockCalls(page)).toMatchObject([{ kind: 'stake', amount: '10000' }])
+    await control(page, 'confirm')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Staking')
+    await control(page, 'mine')
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-staked')).toContainText('900.00')
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['stake'])
   })
 
   test('a rejected approve sends no stake', async ({ page }) => {

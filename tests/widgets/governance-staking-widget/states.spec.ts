@@ -161,6 +161,8 @@ test.describe('GovernanceStakingWidget History tab', () => {
     await expect(page.getByText('Staking history')).toBeVisible()
     await expect(page.getByTestId('gov-history-row')).toHaveCount(10)
     await expect(page.getByTestId('gov-history-row-date').first()).not.toBeEmpty()
+    await expect(page.getByTestId('gov-history-row').first()).not.toContainText('Current')
+    await expect(page.getByTestId('gov-history-row').first()).not.toContainText('Pending')
     await shot(page, 'gsw-14-history')
     await page.getByTestId('gov-history-show-more').click()
     await expect(page.getByTestId('gov-history-row')).toHaveCount(20)

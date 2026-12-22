@@ -16,7 +16,7 @@ function busyLabel(tx: GovTx): string {
 }
 
 function stakeSteps(tx: GovTx): StepperStepItem[] {
-  const atStake = tx.step === 'stake'
+  const atStake = tx.step === 'stake' || !tx.needsApprove
   const failed = tx.phase === 'failed'
   const idle = tx.phase === 'review'
   return [
@@ -77,9 +77,12 @@ function DrawerBody({
   onClose: () => void
 }) {
   const busy = isBusyPhase(tx.phase)
-  const subtitle = busy
-    ? 'Approve the request in your wallet. Nothing is sent until you confirm.'
-    : 'Review the details, then confirm in your wallet.'
+  const subtitle =
+    tx.phase === 'confirming'
+      ? 'Submitted. Waiting for confirmation on Fuse.'
+      : busy
+        ? 'Approve the request in your wallet. Nothing is sent until you confirm.'
+        : 'Review the details, then confirm in your wallet.'
   const amountText =
     tx.kind === 'claim' ? `${formatGood(tx.good ?? 0n)} GOOD` : `${formatG(tx.amount ?? 0n)} G$`
 

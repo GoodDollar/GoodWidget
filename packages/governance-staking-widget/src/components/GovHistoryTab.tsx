@@ -62,9 +62,11 @@ function GovHistoryRow({ row, timestamp }: { row: HistoryRow; timestamp: number 
         <Text fontSize="$2" fontWeight="600" flex={1} data-testid="gov-history-row-text">
           {rowText(row)}
         </Text>
-        <Badge type={pending ? 'warning' : 'success'}>
-          <BadgeText>{pending ? 'Pending' : 'Current'}</BadgeText>
-        </Badge>
+        {pending ? (
+          <Badge type="warning">
+            <BadgeText>Pending</BadgeText>
+          </Badge>
+        ) : null}
       </XStack>
       <XStack alignItems="center" justifyContent="space-between" gap="$2">
         <Text fontSize="$1" tone="secondary" data-testid="gov-history-row-date">

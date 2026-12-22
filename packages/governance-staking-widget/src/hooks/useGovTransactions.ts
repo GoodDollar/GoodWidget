@@ -19,6 +19,8 @@ export interface GovTx {
   phase: GovTxPhase
   /** Stake flow only: the step the Stepper is on. */
   step: GovTxStep | null
+  /** Stake flow only: false when the wallet's allowance already covers the amount. */
+  needsApprove: boolean
   hash: string | null
   error: string | null
 }
@@ -269,6 +271,7 @@ export function useGovTransactions({
           if (amount === null) throw new Error('missing amount')
           const position = await service.readPosition(owner)
           if (position.allowance < amount) {
+            patchTx(id, { needsApprove: true })
             patchTx(id, { phase: 'awaiting_wallet', step: 'approve', error: null, hash: null })
             const approveHash = await service.approve(context, amount)
             let approved: boolean
@@ -331,7 +334,12 @@ export function useGovTransactions({
   )
 
   const openReview = useCallback(
-    (params: { kind: GovTxKind; amount: bigint | null; good: bigint | null }) => {
+    (params: {
+      kind: GovTxKind
+      amount: bigint | null
+      good: bigint | null
+      needsApprove?: boolean
+    }) => {
       if (!account || chainId === null) return
       const current = txRef.current
       if (
@@ -353,6 +361,7 @@ export function useGovTransactions({
         chainId,
         phase: 'review',
         step: null,
+        needsApprove: params.needsApprove ?? true,
         hash: null,
         error: null,
       }
@@ -371,7 +380,7 @@ export function useGovTransactions({
     const started: GovTx = {
       ...current,
       phase: 'awaiting_wallet',
-      step: current.kind === 'stake' ? 'approve' : null,
+      step: current.kind === 'stake' ? (current.needsApprove ? 'approve' : 'stake') : null,
       error: null,
       hash: null,
     }
