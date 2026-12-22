@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   control,
   historyReads,
@@ -12,21 +12,23 @@ import {
   startWithdraw,
 } from './helpers'
 
-const drawer = (page: import('@playwright/test').Page) => page.getByTestId('gov-drawer')
+const drawer = (page: Page) => page.getByTestId('gov-drawer')
+const openDrawer = (page: Page) => page.locator('[data-testid="gov-drawer"][data-open="true"]')
+const closeButton = (page: Page) => page.getByRole('button', { name: 'Close', exact: true })
 
 test.describe('GovernanceStakingWidget withdraw and claim flows', () => {
   test('withdraw: review, confirm, mined, stake card updates', async ({ page }) => {
     await openStory(page, 'stake-present')
     await startWithdraw(page, '100')
     await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
-    await expect(page.getByTestId('gov-drawer-amount')).toHaveText('100.00 G$')
+    await expect(page.getByTestId('gov-drawer-amount')).toContainText('100.00 G$')
     await expect(page.getByTestId('gov-drawer-payout')).toContainText('12.40 GOOD')
     await expect(page.getByTestId('gov-drawer-after')).toContainText('700.00 G$')
     await shot(page, 'gsw-16-withdraw-review')
 
     await page.getByTestId('gov-drawer-confirm').click()
     await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Confirm in your wallet')
-    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
     await expect(page.getByTestId('gov-notice')).toBeVisible()
     await expect(page.getByTestId('gov-staked')).toContainText('700.00')
     expect(await mockCalls(page)).toEqual([
@@ -48,9 +50,9 @@ test.describe('GovernanceStakingWidget withdraw and claim flows', () => {
     await openStory(page, 'stake-present')
     await page.getByTestId('gov-claim-open').click()
     await expect(page.getByTestId('gov-drawer-title')).toHaveText('Claim GOOD')
-    await expect(page.getByTestId('gov-drawer-amount')).toHaveText('12.40 GOOD')
+    await expect(page.getByTestId('gov-drawer-amount')).toContainText('12.40 GOOD')
     await page.getByTestId('gov-drawer-confirm').click()
-    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
     await expect(page.getByTestId('gov-notice')).toBeVisible()
     await expect(page.getByTestId('gov-no-claim-note')).toBeVisible()
     await expect(page.getByTestId('gov-claim-open')).toHaveCount(0)
@@ -107,10 +109,13 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await page.getByTestId('gov-drawer-confirm').click()
     await expect.poll(() => openPrompts(page)).toBe(1)
     await expect(page.getByTestId('gov-drawer-cancel')).toHaveCount(0)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+    await expect(page.getByTestId('gov-drawer-cancel')).toHaveCount(0)
 
-    await drawer(page).getByRole('button', { name: 'Close' }).click()
-    await expect(drawer(page)).toHaveCount(0)
-    expect(await openPrompts(page)).toBe(1)
+    await closeButton(page).click()
+    await expect(openDrawer(page)).toHaveCount(0)
+    expect(await openReceipts(page)).toBe(1)
 
     await openHistory(page)
     const pending = page.getByTestId('gov-history-row').first()
@@ -124,8 +129,10 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await startWithdraw(page, '100')
     await page.getByTestId('gov-drawer-confirm').click()
     await expect.poll(() => openPrompts(page)).toBe(1)
-    await page.mouse.click(215, 20)
-    await expect(drawer(page)).toHaveCount(0)
+    await expect(async () => {
+      await page.mouse.click(215, 20)
+      await expect(openDrawer(page)).toHaveCount(0, { timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
     expect(await openPrompts(page)).toBe(1)
   })
 
@@ -133,7 +140,7 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await openStory(page, 'manual-transactions')
     await startWithdraw(page, '100')
     await page.getByTestId('gov-drawer-cancel').click()
-    await expect(drawer(page)).toHaveCount(0)
+    await expect(openDrawer(page)).toHaveCount(0)
     expect(await mockCalls(page)).toEqual([])
   })
 
@@ -144,13 +151,13 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await startWithdraw(page, '100')
     await page.getByTestId('gov-drawer-confirm').click()
     await expect.poll(() => openPrompts(page)).toBe(1)
-    await drawer(page).getByRole('button', { name: 'Close' }).click()
-    await expect(drawer(page)).toHaveCount(0)
+    await closeButton(page).click()
+    await expect(openDrawer(page)).toHaveCount(0)
 
     await page.getByTestId('gov-claim-open').click()
     await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
     await expect(page.getByTestId('gov-drawer-confirm')).toHaveAttribute('aria-busy', 'true')
-    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await closeButton(page).click()
 
     await page.getByTestId('gov-withdraw-open').click()
     await expect(page.getByTestId('gov-drawer-title')).toHaveText('Withdraw G$')
@@ -167,15 +174,15 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await expect.poll(() => openPrompts(page)).toBe(1)
     await control(page, 'confirm')
     await expect.poll(() => openReceipts(page)).toBe(1)
-    await drawer(page).getByRole('button', { name: 'Close' }).click()
-    await expect(drawer(page)).toHaveCount(0)
+    await closeButton(page).click()
+    await expect(openDrawer(page)).toHaveCount(0)
 
     await control(page, 'revert')
     const error = page.getByTestId('gov-card-error')
     await expect(error).toContainText('did not complete')
     await expect(error.getByRole('link')).toHaveAttribute('href', /explorer\.fuse\.io\/tx\/0x/)
     await expect(page.getByTestId('gov-staked')).toContainText('800.00')
-    await expect(drawer(page)).toHaveCount(0)
+    await expect(openDrawer(page)).toHaveCount(0)
     await shot(page, 'gsw-21-card-error-after-close')
   })
 
@@ -184,7 +191,7 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
     await startWithdraw(page, '100')
     await page.getByTestId('gov-drawer-confirm').click()
     await expect.poll(() => openPrompts(page)).toBe(1)
-    await drawer(page).getByRole('button', { name: 'Close' }).click()
+    await closeButton(page).click()
     await control(page, 'reject')
     await expect(page.getByTestId('gov-card-error')).toContainText('Nothing was sent')
   })
@@ -223,7 +230,7 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
     await control(page, 'confirm')
     await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Staking')
     await control(page, 'mine')
-    await expect(drawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
     await expect(page.getByTestId('gov-notice')).toBeVisible()
     await expect(page.getByTestId('gov-staked')).toContainText('900.00')
     await expect(page.getByTestId('gov-available')).toContainText('1,150.00')

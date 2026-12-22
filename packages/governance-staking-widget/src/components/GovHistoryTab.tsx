@@ -133,7 +133,7 @@ export function GovHistoryTab({
           gap="$3"
           alignItems="center"
           data-testid="gov-history-loading"
-          aria-busy="true"
+          aria-busy={true}
         >
           <Spinner size="lg" />
           <Text fontSize="$2" tone="secondary">

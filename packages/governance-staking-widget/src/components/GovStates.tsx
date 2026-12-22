@@ -104,7 +104,7 @@ const cardProps = {
 
 export function GovLoadingSummary() {
   return (
-    <YStack {...cardProps} data-testid="gov-loading-summary" aria-busy="true">
+    <YStack {...cardProps} data-testid="gov-loading-summary" aria-busy={true}>
       <XStack justifyContent="space-between" alignItems="center">
         <SkeletonBlock width={110} height={14} />
         <SkeletonBlock width={80} height={18} />
@@ -120,7 +120,7 @@ export function GovLoadingSummary() {
 
 export function GovLoadingStake() {
   return (
-    <YStack {...cardProps} data-testid="gov-loading-stake" aria-busy="true">
+    <YStack {...cardProps} data-testid="gov-loading-stake" aria-busy={true}>
       <YStack gap="$1">
         <SkeletonBlock width={160} height={20} />
         <SkeletonBlock width={120} height={14} />

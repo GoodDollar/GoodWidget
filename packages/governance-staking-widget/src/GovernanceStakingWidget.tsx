@@ -87,10 +87,10 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
     if (!ready && tab === 'history') setTab('staking')
   }, [ready, tab])
 
-  const { notice, cardError } = transactions
+  const { notice, cardError, busy } = transactions
   useEffect(() => {
-    if (notice || cardError) setFlow(null)
-  }, [notice, cardError])
+    if (notice || cardError || busy) setFlow(null)
+  }, [notice, cardError, busy])
 
   const position = stake.position
   const hasStake = position !== null && position.staked > 0n

@@ -51,18 +51,26 @@ export function GovTxDrawer({
   return (
     <Drawer open={open && tx !== null} onClose={onClose} height="fit">
       {tx ? (
-        <DrawerBody tx={tx} stakedAfter={stakedAfter} onConfirm={onConfirm} onClose={onClose} />
+        <DrawerBody
+          open={open}
+          tx={tx}
+          stakedAfter={stakedAfter}
+          onConfirm={onConfirm}
+          onClose={onClose}
+        />
       ) : null}
     </Drawer>
   )
 }
 
 function DrawerBody({
+  open,
   tx,
   stakedAfter,
   onConfirm,
   onClose,
 }: {
+  open: boolean
   tx: GovTx
   stakedAfter: bigint | null
   onConfirm: () => void
@@ -82,6 +90,7 @@ function DrawerBody({
       paddingTop="$2"
       data-testid="gov-drawer"
       data-phase={tx.phase}
+      data-open={open}
     >
       <YStack gap="$1" paddingRight="$8">
         <Text fontSize="$5" fontWeight="600" data-testid="gov-drawer-title">

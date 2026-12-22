@@ -12,6 +12,8 @@ export async function openStory(page: Page, id: string): Promise<void> {
 }
 
 export async function shot(page: Page, name: string): Promise<void> {
+  // Evidence only: let the drawer slide-in animation settle before capturing.
+  await page.waitForTimeout(700)
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
 }
 
