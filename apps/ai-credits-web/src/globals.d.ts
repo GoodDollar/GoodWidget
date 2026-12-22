@@ -4,6 +4,7 @@ declare const process: {
 
 interface Window {
   ethereum?: unknown
+  dataLayer?: unknown[]
 }
 
 interface ImportMetaEnv {
@@ -14,6 +15,7 @@ interface ImportMetaEnv {
   readonly VITE_AI_CREDITS_VAULT_ADDRESS?: string
   readonly VITE_AI_CREDITS_GOODID_ADDRESS?: string
   readonly VITE_REOWN_PROJECT_ID?: string
+  readonly VITE_AI_CREDITS_GTM_CONTAINER_ID?: string
 }
 
 interface ImportMeta {
