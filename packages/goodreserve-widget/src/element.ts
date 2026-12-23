@@ -9,7 +9,8 @@ export const GoodReserveWidgetElement = createMiniAppElement(
     shadow: true,
     defaultTheme: 'dark',
     // Exposes environment="development" | "production" as an HTML attribute.
-    props: { environment: 'attribute', xdcRpcUrl: 'property' },
+    // hideIntro is a property (element.hideIntro = true) so hosts pass a real boolean.
+    props: { environment: 'attribute', xdcRpcUrl: 'property', hideIntro: 'property' },
     events: ['swap-success', 'swap-error'],
   },
 )

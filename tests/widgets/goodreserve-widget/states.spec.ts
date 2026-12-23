@@ -16,7 +16,10 @@ import { expect, test, type Page } from '@playwright/test'
 
 const SCREENSHOT_DIR = 'tests/widgets/goodreserve-widget/test-results'
 
-async function computedStyle(locator: ReturnType<Page['locator']>, property: string): Promise<string> {
+async function computedStyle(
+  locator: ReturnType<Page['locator']>,
+  property: string,
+): Promise<string> {
   return locator.evaluate(
     (element, cssProperty) => window.getComputedStyle(element).getPropertyValue(cssProperty),
     property,
@@ -67,7 +70,7 @@ test('sdk-initializing state shows a connecting loader', async ({ page }) => {
 test('idle-buy state shows the Enter Amount CTA', async ({ page }) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--idle-buy')
   await expect(page.getByText('Enter Amount')).toBeVisible()
-  await expect(page.getByText('Swap on CELO').first()).toBeVisible()
+  await expect(page.getByText('Swap G$ on CELO').first()).toBeVisible()
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-03-idle-buy.png` })
 })
 
@@ -85,15 +88,19 @@ test('quote-loading state shows the fetching-quote CTA', async ({ page }) => {
 
 test('quote-ready buy renders the quoted G$ output', async ({ page }) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--quote-ready-buy')
-  await expect(page.getByText('108.25', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('108.25', { exact: true }),
+  ).toBeVisible()
   await expect(page.getByText('Review Swap')).toBeVisible()
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-04-quote-ready-buy.png` })
 })
 
-test('quote-ready light theme resolves a different semantic palette from dark', async ({ page }) => {
+test('quote-ready light theme resolves a different semantic palette from dark', async ({
+  page,
+}) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--quote-ready-buy')
 
-  const darkHeading = page.getByText('Swap on CELO').first()
+  const darkHeading = page.getByText('Swap G$ on CELO').first()
   const darkShell = page.getByTestId('GoodReserveWidget-shell').first()
   const darkAmountCard = page.getByTestId('GoodReserveWidget-amount-card-from').first()
 
@@ -105,7 +112,7 @@ test('quote-ready light theme resolves a different semantic palette from dark', 
 
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--quote-ready-buy-light-theme')
 
-  const lightHeading = page.getByText('Swap on CELO').first()
+  const lightHeading = page.getByText('Swap G$ on CELO').first()
   const lightShell = page.getByTestId('GoodReserveWidget-shell').first()
   const lightAmountCard = page.getByTestId('GoodReserveWidget-amount-card-from').first()
 
@@ -113,7 +120,9 @@ test('quote-ready light theme resolves a different semantic palette from dark', 
   const lightShellBackground = await computedStyle(lightShell, 'background-color')
   const lightAmountCardBackground = await computedStyle(lightAmountCard, 'background-color')
 
-  await expect(page.getByText('108.25', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('108.25', { exact: true }),
+  ).toBeVisible()
   await expect(page.getByText('Review Swap')).toBeVisible()
   await expect(lightHeadingColor).not.toBe(darkHeadingColor)
   await expect(lightShellBackground).not.toBe(darkShellBackground)
@@ -124,7 +133,9 @@ test('quote-ready light theme resolves a different semantic palette from dark', 
 
 test('quote-ready sell maps G$ into the from slot', async ({ page }) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--quote-ready-sell')
-  await expect(page.getByText('8.9231', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('8.9231', { exact: true }),
+  ).toBeVisible()
   // Sell direction: the "from" balance is the G$ balance, not the stable balance.
   await expect(page.getByText('Balance: 300.123457', { exact: true })).toBeVisible()
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-05-quote-ready-sell.png` })
@@ -132,8 +143,10 @@ test('quote-ready sell maps G$ into the from slot', async ({ page }) => {
 
 test('quote-ready on XDC renders the dynamic network label', async ({ page }) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--quote-ready-xdc')
-  await expect(page.getByText('Swap on XDC').first()).toBeVisible()
-  await expect(page.getByText('216.50', { exact: true })).toBeVisible()
+  await expect(page.getByText('Swap G$ on XDC').first()).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('216.50', { exact: true }),
+  ).toBeVisible()
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-06-quote-ready-xdc.png` })
 })
 
@@ -151,10 +164,17 @@ test('slippage selection sheet exposes tolerance options', async ({ page }) => {
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-08-slippage-selection.png` })
 })
 
-test('confirm dialog renders as a bottom-sheet with a press-to-confirm button', async ({ page }) => {
+test('confirm dialog renders as a bottom-sheet with a press-to-confirm button', async ({
+  page,
+}) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--confirm-dialog')
   await expect(page.getByText('Confirm Swap').first()).toBeVisible()
-  await expect(page.getByText('Minimum Received', { exact: true })).toBeVisible()
+  // The quote is shown as the estimate; the floor stays a separate row.
+  await expect(page.getByText('Estimated receive', { exact: true })).toBeVisible()
+  await expect(page.getByText('Minimum received', { exact: true })).toBeVisible()
+  await expect(page.getByText('Exit contribution', { exact: true })).toBeVisible()
+  await expect(page.getByText('Not applicable', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Price impact', { exact: true })).toBeVisible()
   await expect(page.getByText('Max Slippage')).toBeVisible()
   // Confirmation is a simple button (slide-to-confirm in Figma is simplified).
   await expect(page.getByText('Confirm Swap').last()).toBeVisible()
@@ -182,6 +202,251 @@ test('swap-error state surfaces the mapped reserve error', async ({ page }) => {
   await gotoStory(page, 'qa-goodreservewidget-runtime-fixtures--swap-error')
   await expect(page.getByText(/reverted/i)).toBeVisible()
   await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-12-swap-error.png` })
+})
+
+const FIXTURE_STORY_PREFIX = 'qa-goodreservewidget-runtime-fixtures'
+
+test('header shows the section name, reserve intro and action heading', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--idle-buy`)
+  await expect(page.getByTestId('GoodReserveWidget-section-name')).toHaveText('GoodDollar Reserve')
+  await expect(page.getByTestId('GoodReserveWidget-intro')).toHaveText(
+    'Buy and sell G$ through the GoodDollar Reserve',
+  )
+  await expect(page.getByText('Swap G$ on CELO').first()).toBeVisible()
+})
+
+test('host-supplied intro hides the widget intro but keeps the heading', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--idle-buy-host-intro`)
+  await expect(page.getByTestId('GoodReserveWidget-section-name')).toHaveText('GoodDollar Reserve')
+  await expect(page.getByTestId('GoodReserveWidget-intro')).toHaveCount(0)
+  await expect(page.getByText('Swap G$ on CELO').first()).toBeVisible()
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-21-idle-buy-host-intro.png` })
+})
+
+test('token avatars render the embedded icons with the symbol as alt text', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--quote-ready-buy`)
+  const paidIcon = page.getByTestId('GoodReserveWidget-token-icon-in').locator('img')
+  const receivedIcon = page.getByTestId('GoodReserveWidget-token-icon-out').locator('img')
+  await expect(paidIcon).toHaveAttribute('alt', 'USDm')
+  await expect(receivedIcon).toHaveAttribute('alt', 'G$')
+  // The data-URL icon must have actually decoded, not fallen back to a broken image.
+  await expect
+    .poll(() => paidIcon.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0)
+  await expect
+    .poll(() => receivedIcon.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0)
+})
+
+test('quote-ready XDC shows USDC with its icon', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--quote-ready-xdc`)
+  await expect(page.getByTestId('GoodReserveWidget-token-icon-in').locator('img')).toHaveAttribute(
+    'alt',
+    'USDC',
+  )
+})
+
+test('direction button exposes an accessible Switch buy and sell label', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--quote-ready-buy`)
+  await expect(page.getByRole('button', { name: 'Switch buy and sell' })).toBeVisible()
+})
+
+test('approval-pending asks for the token approval in the wallet', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--approval-pending`)
+  await expect(page.getByTestId('GoodReserveWidget-sign-hint')).toHaveText(
+    'Approve USDm spending in your wallet',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-approval-explorer-link')).toHaveCount(0)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-22-approval-pending.png` })
+})
+
+test('approval-broadcast waits for confirmation and links the approval transaction', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--approval-broadcast`)
+  await expect(page.locator('input').first()).toBeDisabled()
+  await expect(page.getByTestId('GoodReserveWidget-swap-direction')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-settings')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+  await expect(page.getByText(/Waiting for the approval to confirm/)).toBeVisible()
+  await expect(page.getByTestId('GoodReserveWidget-approval-explorer-link')).toContainText(
+    'view on explorer',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-23-approval-broadcast.png` })
+})
+
+test('swap-pending asks to confirm the swap in the wallet', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--swap-pending`)
+  await expect(page.getByTestId('GoodReserveWidget-sign-hint')).toHaveText(
+    'Confirm the swap in your wallet.',
+  )
+  await expect(page.getByText('Approve USDm spending in your wallet')).toHaveCount(0)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-24-swap-pending-wallet-step.png` })
+})
+
+test('Activity lists the current broadcast swap, not its approval', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-pending`)
+  const pending = page.getByTestId('GoodReserveWidget-history-pending')
+  await expect(pending.getByText('Swap pending')).toBeVisible()
+  await expect(pending.getByRole('link')).toHaveAttribute('href', /0xabc123/)
+})
+
+test('swap-broadcast keeps the swap explorer link', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--swap-broadcast`)
+  await expect(page.getByText(/view on explorer/i).first()).toBeVisible()
+  await expect(page.getByText('Confirm the swap in your wallet.')).toHaveCount(0)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-25-swap-broadcast.png` })
+})
+
+test('allowance error guides the user to approve again and offers Try again', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--allowance-error`)
+  await expect(page.getByText(/approve again in your wallet/i)).toBeVisible()
+  await expect(page.getByText(/transfer amount exceeds allowance/i)).toHaveCount(0)
+  await expect(page.getByTestId('GoodReserveWidget-retry')).toContainText('Try again')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-26-allowance-error.png` })
+})
+
+// ---- Allowance display in the confirm drawer ----
+
+test('confirm drawer shows the approved allowance as sufficient', async ({ page }) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-sufficient`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Approved allowance: Unlimited')
+  await expect(allowance).toContainText('Needed for this swap: 25.00 USDm')
+  await expect(allowance).toContainText('covers this swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-29-confirm-allowance-sufficient.png` })
+})
+
+test('confirm drawer shows a low allowance and says an approval is requested first', async ({
+  page,
+}) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-insufficient`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Approved allowance: 3.50 USDm')
+  await expect(allowance).toContainText('Needed for this swap: 25.00 USDm')
+  await expect(allowance).toContainText('An approval will be requested before the swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-30-confirm-allowance-insufficient.png` })
+})
+
+test('confirm drawer still requests an approval when the allowance cannot be read', async ({
+  page,
+}) => {
+  // Tall viewport so the whole confirm drawer, including the allowance summary, is in the screenshot.
+  await page.setViewportSize({ width: 600, height: 1100 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--confirm-allowance-unknown`)
+  const allowance = page.getByTestId('GoodReserveWidget-confirm-allowance')
+  await expect(allowance).toContainText('Unavailable')
+  await expect(allowance).toContainText('could not be read')
+  await expect(allowance).toContainText('An approval will be requested before the swap')
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-31-confirm-allowance-unknown.png` })
+})
+
+test('allowance error shows the current approved allowance that was read', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--allowance-error`)
+  const allowanceNote = page.getByTestId('GoodReserveWidget-error-allowance')
+  await expect(allowanceNote).toContainText('Approved allowance: 5.00 G$')
+  await expect(allowanceNote).toContainText('Needed for this swap: 40.00 G$')
+})
+
+// ---- Activity tab ----
+
+test('activity tab shows the 30-day window and a loading note while the newest week loads', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-loading`)
+  await expect(page.getByTestId('GoodReserveWidget-history-lookback')).toContainText('last 30 days')
+  await expect(page.getByTestId('GoodReserveWidget-history-lookback')).toContainText(
+    'still cached on this device',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Loading the latest week',
+  )
+  await expect(page.getByTestId('GoodReserveWidget-history-row')).toHaveCount(0)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-32-activity-loading.png` })
+})
+
+test('activity tab lists the newest swaps while older weeks are still back-filling', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-backfilling`)
+  await expect(page.getByTestId('GoodReserveWidget-history-row')).toHaveCount(1)
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Loading older swaps',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-33-activity-backfilling.png` })
+})
+
+test('activity tab lists buys and sells with explorer links, including a cached older swap', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-ready`)
+  const rows = page.getByTestId('GoodReserveWidget-history-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(0)).toContainText('Buy')
+  await expect(rows.nth(1)).toContainText('Sell')
+  await expect(rows.nth(2)).toContainText('10.00 USDm')
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', /celoscan\.io\/tx\/0xaaa111/)
+  await expect(page.getByTestId('GoodReserveWidget-history-progress')).toContainText(
+    'Checked back to',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-34-activity-ready.png` })
+})
+
+test('activity tab says when no swaps were found in the window', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-empty`)
+  await expect(page.getByTestId('GoodReserveWidget-history-empty')).toContainText(
+    'No swaps found in the last 30 days',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-35-activity-empty.png` })
+})
+
+test('activity tab keeps found swaps visible and offers a retry when some ranges failed', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-incomplete`)
+  await expect(page.getByTestId('GoodReserveWidget-history-row').first()).toBeVisible()
+  await expect(page.getByTestId('GoodReserveWidget-history-error')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-36-activity-incomplete.png` })
+})
+
+test('activity tab asks to connect a wallet when none is connected', async ({ page }) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--activity-no-wallet`)
+  await expect(page.getByTestId('GoodReserveWidget-history-no-wallet')).toBeVisible()
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-37-activity-no-wallet.png` })
+})
+
+test('sell confirmation explains that the exit contribution is already included', async ({
+  page,
+}) => {
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--sell-confirm-dialog`)
+  const dialog = page.getByTestId('GoodReserveWidget-confirm-dialog')
+  await expect(dialog.getByText('Estimated receive', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Minimum received', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Exit contribution', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('10.00%', { exact: true })).toBeVisible()
+  await expect(dialog.getByTestId('GoodReserveWidget-confirm-exit-note')).toContainText(
+    'already reflected',
+  )
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-27-sell-confirm-dialog.png` })
+})
+
+test('narrow mobile viewport keeps the swap card within the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await gotoStory(page, `${FIXTURE_STORY_PREFIX}--quote-ready-buy`)
+  const rootBox = await page.getByTestId('GoodReserveWidget-root').first().boundingBox()
+  expect(rootBox).not.toBeNull()
+  expect(rootBox!.x + rootBox!.width).toBeLessThanOrEqual(360)
+  await page.screenshot({ path: `${SCREENSHOT_DIR}/grw-28-quote-ready-narrow.png` })
 })
 
 // Regression guard for the web amount input: the live adapter (no mockState)

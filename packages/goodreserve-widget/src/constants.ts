@@ -1,3 +1,4 @@
+import type { ReserveHistoryView } from './widgetRuntimeContract'
 // Chain ids and SDK support derivation come from @goodsdks/good-reserve (re-
 // exported here so callers don't need to depend on the SDK directly for type-
 // only references). Re-exporting keeps the widget's public surface stable while
@@ -24,10 +25,26 @@ export const QUOTE_DEBOUNCE_MS = 400
 // Reserve prices move; a stale quote's minReturn could no longer be safe.
 export const QUOTE_TTL_MS = 60_000
 
+// How long a returned quote waits for the optional pool statistics (price impact and exit
+// contribution) before it is shown without them.
+export const RESERVE_STATS_GRACE_MS = 1_500
+
 // Default slippage persisted in widget-local state.
 export const DEFAULT_SLIPPAGE_PERCENT = 0.1
 
 // Shown when a quote expires between opening the confirm drawer and pressing
 // Confirm. The widget re-quotes automatically; this explains the bounce back.
-export const QUOTE_REFRESHED_NOTICE =
-  'Quote refreshed — review the new amount before confirming.'
+export const QUOTE_REFRESHED_NOTICE = 'Quote refreshed — review the new amount before confirming.'
+
+// How many days back the Activity tab scans for swaps.
+export const HISTORY_LOOKBACK_DAYS = 30
+
+// Activity-tab state before anything was requested (no wallet, tab never opened).
+export const IDLE_HISTORY_VIEW: ReserveHistoryView = {
+  status: 'idle',
+  items: [],
+  lookbackDays: HISTORY_LOOKBACK_DAYS,
+  scannedBackToMs: null,
+  incomplete: false,
+  error: null,
+}
