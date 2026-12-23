@@ -5,6 +5,7 @@ export type {
   GovernanceStakingWidgetProps,
   GovStakingService,
   GovPosition,
+  GovPositionRead,
   GovReceipt,
   GovTxContext,
 } from './widgetRuntimeContract'

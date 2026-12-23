@@ -1,6 +1,7 @@
 import type { RawLog } from '../history.ts'
 import type {
   GovPosition,
+  GovPositionRead,
   GovReceipt,
   GovStakingService,
   GovTxContext,
@@ -84,7 +85,11 @@ export interface MockServiceControls {
   /** Withhold new logs from History until `releaseLogs`, as a lagging RPC would. */
   lagLogs(lag: boolean): void
   releaseLogs(): void
+  /** Changes the on-chain position, as another device or accruing rewards would. */
   setPosition(position: Partial<GovPosition>): void
+  /** Serve the position as of now (an older block) until `releasePosition`, as a lagging RPC would. */
+  lagPosition(lag: boolean): void
+  releasePosition(): void
   setPositionMode(mode: Mode): void
   setHistoryMode(mode: Mode): void
   setHistoryLogs(logs: RawLog[]): void
@@ -119,10 +124,15 @@ export function createMockGovStakingService(
   let historyMode: Mode = options.historyMode ?? 'ok'
   let nextBlock = FIXTURE_FIRST_BLOCK + 1000n
   let nextHash = 0xb000
+  let positionLag = false
   let positionReads = 0
   let historyReads = 0
   let failFirstTimestamp = false
   const timestampRequests: string[][] = []
+  let served: GovPositionRead = { ...position, blockNumber: nextBlock - 1n }
+  const syncServed = () => {
+    if (!positionLag) served = { ...position, blockNumber: nextBlock - 1n }
+  }
 
   const calls: MockTxCall[] = []
   const prompts: Array<{
@@ -170,6 +180,7 @@ export function createMockGovStakingService(
     }
     allLogs = [...allLogs, ...logs]
     if (!logLag) visibleLogs = allLogs
+    syncServed()
     return { status: 'success', blockNumber, logs, hash }
   }
 
@@ -286,6 +297,15 @@ export function createMockGovStakingService(
     },
     setPosition(next) {
       position = { ...position, ...next }
+      nextBlock += 1n
+      syncServed()
+    },
+    lagPosition(lag) {
+      positionLag = lag
+    },
+    releasePosition() {
+      positionLag = false
+      syncServed()
     },
     setPositionMode(mode) {
       positionMode = mode
@@ -312,9 +332,9 @@ export function createMockGovStakingService(
   const service: GovStakingService = {
     async readPosition() {
       positionReads += 1
-      if (positionMode === 'loading') return never<GovPosition>()
+      if (positionMode === 'loading') return never<GovPositionRead>()
       if (positionMode === 'error') throw new Error('Fuse RPC unavailable')
-      return { ...position }
+      return { ...served }
     },
     async readHistory() {
       historyReads += 1

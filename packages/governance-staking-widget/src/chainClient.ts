@@ -19,6 +19,8 @@ import {
   GOVERNANCE_STAKING_ADDRESS,
   G_DOLLAR_ADDRESS,
   HISTORY_LOWER_BOUND_BLOCK,
+  MULTICALL3_ADDRESS,
+  MULTICALL3_BLOCK_NUMBER_ABI,
   REPUTATION_EARNED_TOPIC,
   STAKED_TOPIC,
   STAKE_WITHDRAW_TOPIC,
@@ -26,7 +28,7 @@ import {
 } from './constants.ts'
 import type { RawLog } from './history.ts'
 import type {
-  GovPosition,
+  GovPositionRead,
   GovReceipt,
   GovStakingService,
   GovTxContext,
@@ -36,6 +38,7 @@ const FUSE_CHAIN: Chain = {
   id: FUSE_CHAIN_ID,
   name: 'Fuse',
   nativeCurrency: { name: 'Fuse', symbol: 'FUSE', decimals: 18 },
+  contracts: { multicall3: { address: MULTICALL3_ADDRESS, blockCreated: 16_146_628 } },
   rpcUrls: {
     default: { http: [FUSE_RPC_URL] },
     public: { http: [FUSE_RPC_URL] },
@@ -76,36 +79,44 @@ export class ProductionGovStakingService implements GovStakingService {
     )
   }
 
-  async readPosition(account: string): Promise<GovPosition> {
+  /**
+   * One Multicall3 request (viem's built-in multicall) reads every number and the block
+   * they belong to in the same call, so a node that is behind cannot mix old and new
+   * balances and callers can tell how fresh the data is.
+   */
+  async readPosition(account: string): Promise<GovPositionRead> {
     const client = await this.publicClient
     const user = account as Address
-    const [productivity, claimable, available, allowance] = await Promise.all([
-      client.readContract({
-        address: GOVERNANCE_STAKING_ADDRESS,
-        abi: STAKING_ABI,
-        functionName: 'getProductivity',
-        args: [user],
-      }),
-      client.readContract({
-        address: GOVERNANCE_STAKING_ADDRESS,
-        abi: STAKING_ABI,
-        functionName: 'getUserPendingReward',
-        args: [user],
-      }),
-      client.readContract({
-        address: G_DOLLAR_ADDRESS,
-        abi: ERC20_ABI,
-        functionName: 'balanceOf',
-        args: [user],
-      }),
-      client.readContract({
-        address: G_DOLLAR_ADDRESS,
-        abi: ERC20_ABI,
-        functionName: 'allowance',
-        args: [user, GOVERNANCE_STAKING_ADDRESS],
-      }),
-    ])
-    return { staked: productivity[0], claimable, available, allowance }
+    const [blockNumber, productivity, claimable, available, allowance] = await client.multicall({
+      allowFailure: false,
+      contracts: [
+        {
+          address: MULTICALL3_ADDRESS,
+          abi: MULTICALL3_BLOCK_NUMBER_ABI,
+          functionName: 'getBlockNumber',
+        },
+        {
+          address: GOVERNANCE_STAKING_ADDRESS,
+          abi: STAKING_ABI,
+          functionName: 'getProductivity',
+          args: [user],
+        },
+        {
+          address: GOVERNANCE_STAKING_ADDRESS,
+          abi: STAKING_ABI,
+          functionName: 'getUserPendingReward',
+          args: [user],
+        },
+        { address: G_DOLLAR_ADDRESS, abi: ERC20_ABI, functionName: 'balanceOf', args: [user] },
+        {
+          address: G_DOLLAR_ADDRESS,
+          abi: ERC20_ABI,
+          functionName: 'allowance',
+          args: [user, GOVERNANCE_STAKING_ADDRESS],
+        },
+      ],
+    })
+    return { staked: productivity[0], claimable, available, allowance, blockNumber }
   }
 
   /**

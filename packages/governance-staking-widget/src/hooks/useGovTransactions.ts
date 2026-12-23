@@ -14,6 +14,8 @@ export interface GovTx {
   amount: bigint | null
   /** GOOD claimable at review time, shown as "Also pays out" (withdraw) or the claim amount. */
   good: bigint | null
+  /** G$ that stays staked after a withdrawal, fixed at review time. */
+  stakedAfter: bigint | null
   account: string
   chainId: number
   phase: GovTxPhase
@@ -108,8 +110,8 @@ interface UseGovTransactionsOptions {
   chainId: number | null
   provider: unknown
   verifyAccount: () => Promise<string | null>
-  /** Re-reads the position; called after a confirmed transaction if account and chain still match. */
-  onConfirmed: () => void
+  /** Called with the receipt's block after a confirmed transaction, if account and chain still match. */
+  onConfirmed: (blockNumber: bigint) => void
 }
 
 /**
@@ -195,7 +197,14 @@ export function useGovTransactions({
   }, [account, chainId, setDrawer])
 
   const finish = useCallback(
-    (kind: GovTxKind, owner: string, ownerChainId: number, rows: HistoryRow[], hash: string) => {
+    (
+      kind: GovTxKind,
+      owner: string,
+      ownerChainId: number,
+      rows: HistoryRow[],
+      hash: string,
+      blockNumber: bigint,
+    ) => {
       const row = rows.find((candidate) => candidate.hash.toLowerCase() === hash.toLowerCase())
       const message = row
         ? describeRow(row)
@@ -218,7 +227,7 @@ export function useGovTransactions({
       setCardError(null)
       const live = contextRef.current
       if (live.account && sameAddress(live.account, owner) && live.chainId === ownerChainId) {
-        onConfirmedRef.current()
+        onConfirmedRef.current(blockNumber)
         invalidateRef.current?.()
       }
     },
@@ -271,14 +280,14 @@ export function useGovTransactions({
 
       const context = { account: owner, provider }
 
-      const refreshIfLive = () => {
+      const refreshIfLive = (blockNumber: bigint) => {
         const liveNow = contextRef.current
         if (
           liveNow.account &&
           sameAddress(liveNow.account, owner) &&
           liveNow.chainId === ownerChainId
         ) {
-          onConfirmedRef.current()
+          onConfirmedRef.current(blockNumber)
           invalidateRef.current?.()
         }
       }
@@ -306,12 +315,12 @@ export function useGovTransactions({
       const settleReceipt = (receipt: GovReceipt): boolean => {
         if (receipt.replacement === 'cancelled') {
           settleFailure(MESSAGES.cancelled, receipt.hash)
-          refreshIfLive()
+          refreshIfLive(receipt.blockNumber)
           return false
         }
         if (receipt.replacement === 'replaced') {
           settleFailure(MESSAGES.replaced, receipt.hash)
-          refreshIfLive()
+          refreshIfLive(receipt.blockNumber)
           return false
         }
         if (receipt.status !== 'success') {
@@ -359,7 +368,7 @@ export function useGovTransactions({
         dropTx(id)
         setDrawer(false)
       }
-      finish(kind, owner, ownerChainId, rows, receipt.hash)
+      finish(kind, owner, ownerChainId, rows, receipt.hash, receipt.blockNumber)
     },
     [dropTx, finish, patchTx, provider, service, setDrawer, verifyAccount],
   )
@@ -369,6 +378,7 @@ export function useGovTransactions({
       kind: GovTxKind
       amount: bigint | null
       good: bigint | null
+      stakedAfter?: bigint | null
       needsApprove?: boolean
     }) => {
       if (!account || chainId === null) return
@@ -388,6 +398,7 @@ export function useGovTransactions({
         kind: params.kind,
         amount: params.amount,
         good: params.good,
+        stakedAfter: params.stakedAfter ?? null,
         account,
         chainId,
         phase: 'review',

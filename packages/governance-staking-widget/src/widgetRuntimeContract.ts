@@ -12,6 +12,11 @@ export interface GovPosition {
   allowance: bigint
 }
 
+export interface GovPositionRead extends GovPosition {
+  /** Block the numbers were read at; a read older than a receipt's block is never shown. */
+  blockNumber: bigint
+}
+
 export interface GovReceipt {
   status: 'success' | 'reverted'
   blockNumber: bigint
@@ -28,7 +33,7 @@ export interface GovTxContext {
 }
 
 export interface GovStakingService {
-  readPosition(account: string): Promise<GovPosition>
+  readPosition(account: string): Promise<GovPositionRead>
   /** One staker-filtered log read from the fixed lower bound to the latest block. */
   readHistory(account: string): Promise<RawLog[]>
   /** Block timestamps (seconds), keyed by block number string; only for rows on screen. */

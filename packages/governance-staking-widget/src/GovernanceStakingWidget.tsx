@@ -67,7 +67,7 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
     chainId,
     provider,
     verifyAccount: wallet.verifyAccount,
-    onConfirmed: stake.refresh,
+    onConfirmed: stake.refreshAfter,
   })
 
   const { bindInvalidate, forgetConfirmed } = transactions
@@ -182,7 +182,12 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
           onChange={(input) => setFlow({ kind: 'withdraw', input })}
           onBack={() => setFlow(null)}
           onReview={(amount) =>
-            transactions.openReview({ kind: 'withdraw', amount, good: position.claimable })
+            transactions.openReview({
+              kind: 'withdraw',
+              amount,
+              good: position.claimable,
+              stakedAfter: position.staked - amount,
+            })
           }
         />
       ) : flow?.kind === 'stake' && canStake ? (
@@ -251,11 +256,6 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
   }
 
   const tx = transactions.tx
-  const stakedAfter =
-    tx?.kind === 'withdraw' && position !== null && tx.amount !== null
-      ? position.staked - tx.amount
-      : null
-
   return (
     <YStack gap="$4" padding="$4" width="100%" data-testid="gov-root">
       <GovHeader mode={headerMode} chainId={chainId} />
@@ -289,7 +289,7 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
       <GovTxDrawer
         open={transactions.drawerOpen}
         tx={tx}
-        stakedAfter={stakedAfter}
+        stakedAfter={tx?.kind === 'withdraw' ? tx.stakedAfter : null}
         onConfirm={transactions.confirm}
         onClose={transactions.closeDrawer}
       />

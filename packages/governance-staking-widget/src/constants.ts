@@ -7,6 +7,19 @@ export const GOVERNANCE_STAKING_ADDRESS = '0xB7C3e738224625289C573c54d402E9Be462
 export const G_DOLLAR_ADDRESS = '0x495d133B938596C9984d462F007B676bDc57eCEC' as const
 export const GOOD_TOKEN_ADDRESS = '0x603B8C0F110E037b51A381CBCacAbb8d6c6E4543' as const
 
+/** Multicall3 on Fuse (the same address on every chain). */
+export const MULTICALL3_ADDRESS = '0xcA11bde05977b3631167028862bE2a173976CA11' as const
+
+export const MULTICALL3_BLOCK_NUMBER_ABI = [
+  {
+    type: 'function',
+    name: 'getBlockNumber',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: 'blockNumber', type: 'uint256' }],
+  },
+] as const
+
 export const G_DOLLAR_DECIMALS = 2
 export const GOOD_DECIMALS = 18
 
@@ -15,6 +28,15 @@ export const HISTORY_LOWER_BOUND_BLOCK = 15_977_106n
 
 /** Pause before asking again after a receipt check times out or fails. */
 export const RECEIPT_RETRY_MS = 2000
+
+/** How often the position is re-read while the page is open and visible. */
+export const POSITION_POLL_MS = 60_000
+
+/** After a confirmed transaction: pause between re-reads until the data reaches the receipt's block. */
+export const POSITION_CONFIRM_RETRY_MS = 2000
+
+/** After a confirmed transaction: how long to keep re-reading before leaving it to the regular refresh. */
+export const POSITION_CONFIRM_TIMEOUT_MS = 30_000
 
 /** Rows shown before "Show more". */
 export const HISTORY_PAGE_SIZE = 10

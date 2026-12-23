@@ -5,13 +5,20 @@ import {
   mockCalls,
   openHistory,
   openPrompts,
+  lagPosition,
   openReceipts,
   openStory,
+  positionReads,
   replaceTransaction,
   setHistoryMode,
+  setPosition,
+  setPositionMode,
+  setTabVisible,
   shot,
   startWithdraw,
 } from './helpers'
+
+const GOOD = 10n ** 18n
 
 type MockTimestamps = {
   __govMock: { failFirstTimestamp(on: boolean): void; timestampRequests(): string[][] }
@@ -467,5 +474,121 @@ test.describe('GovernanceStakingWidget History errors', () => {
     await page.getByTestId('gov-history-refresh').click()
     await expect(page.getByTestId('gov-history-refresh-error')).toBeVisible()
     await expect(rows).toHaveCount(count)
+  })
+})
+
+test.describe('GovernanceStakingWidget live balances', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install()
+  })
+
+  const noSkeleton = (page: Page) => expect(page.getByTestId('gov-loading-stake')).toHaveCount(0)
+
+  test('a late balance after a withdrawal is not accepted from an older block and lands when the node catches up', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions')
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+
+    await lagPosition(page, true)
+    const readsBefore = await positionReads(page)
+    await control(page, 'mine')
+    await expect(page.getByTestId('gov-notice')).toBeVisible({ timeout: 10_000 })
+
+    // The node still returns the pre-withdrawal balances: the card keeps asking, every 2 s.
+    await page.clock.runFor(2000)
+    await page.clock.runFor(2000)
+    await page.clock.runFor(2000)
+    await expect.poll(() => positionReads(page)).toBeGreaterThanOrEqual(readsBefore + 3)
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await noSkeleton(page)
+
+    await lagPosition(page, false)
+    await page.clock.runFor(2000)
+    await expect(page.getByTestId('gov-staked')).toContainText('700.00')
+    await expect(page.getByTestId('gov-no-claim-note')).toBeVisible()
+    await noSkeleton(page)
+
+    // Once the data has caught up the quick re-reads stop (the next regular refresh is 60 s away).
+    const settled = await positionReads(page)
+    await page.clock.runFor(10_000)
+    expect(await positionReads(page)).toBe(settled)
+  })
+
+  test('claimable GOOD grows without a reload, quietly', async ({ page }) => {
+    await openStory(page, 'stake-present')
+    await expect(page.getByTestId('gov-claimable')).toContainText('12.40')
+    const readsBefore = await positionReads(page)
+
+    await setPosition(page, { claimable: ((1300n * GOOD) / 100n).toString() })
+    await page.clock.fastForward(60_000)
+    await expect(page.getByTestId('gov-claimable')).toContainText('13.00')
+    expect(await positionReads(page)).toBeGreaterThan(readsBefore)
+    await noSkeleton(page)
+
+    await setPosition(page, { claimable: ((1350n * GOOD) / 100n).toString() })
+    await page.clock.fastForward(60_000)
+    await expect(page.getByTestId('gov-claimable')).toContainText('13.50')
+  })
+
+  test('refreshing does not disturb an open amount step', async ({ page }) => {
+    await openStory(page, 'stake-present')
+    await page.getByTestId('gov-withdraw-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    const readsBefore = await positionReads(page)
+
+    await setPosition(page, { claimable: ((1500n * GOOD) / 100n).toString() })
+    await page.clock.fastForward(60_000)
+    await expect.poll(() => positionReads(page)).toBeGreaterThan(readsBefore)
+    await expect(page.getByTestId('gov-amount-input')).toHaveValue('100')
+    await expect(page.getByTestId('gov-amount-review')).toBeEnabled()
+    await noSkeleton(page)
+
+    await page.getByTestId('gov-amount-review').click()
+    await expect(page.getByTestId('gov-drawer-payout')).toContainText('15.00 GOOD')
+  })
+
+  test('a failed background refresh keeps the last numbers and the next one recovers', async ({
+    page,
+  }) => {
+    await openStory(page, 'stake-present')
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await expect(page.getByTestId('gov-claimable')).toContainText('12.40')
+    const readsBefore = await positionReads(page)
+
+    await setPositionMode(page, 'error')
+    await page.clock.fastForward(60_000)
+    await expect.poll(() => positionReads(page)).toBeGreaterThan(readsBefore)
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await expect(page.getByTestId('gov-claimable')).toContainText('12.40')
+    await expect(page.getByTestId('gov-read-error')).toHaveCount(0)
+    await noSkeleton(page)
+
+    await setPositionMode(page, 'ok')
+    await setPosition(page, { claimable: ((1400n * GOOD) / 100n).toString() })
+    await page.clock.fastForward(60_000)
+    await expect(page.getByTestId('gov-claimable')).toContainText('14.00')
+  })
+
+  test('the position is not refreshed while the tab is hidden and refreshes on return', async ({
+    page,
+  }) => {
+    await openStory(page, 'stake-present')
+    await expect(page.getByTestId('gov-claimable')).toContainText('12.40')
+    await setTabVisible(page, false)
+    const hiddenReads = await positionReads(page)
+    await setPosition(page, { claimable: ((1600n * GOOD) / 100n).toString() })
+    await page.clock.fastForward(150_000)
+    expect(await positionReads(page)).toBe(hiddenReads)
+    await expect(page.getByTestId('gov-claimable')).toContainText('12.40')
+
+    await setTabVisible(page, true)
+    await expect(page.getByTestId('gov-claimable')).toContainText('16.00')
+    expect(await positionReads(page)).toBe(hiddenReads + 1)
   })
 })

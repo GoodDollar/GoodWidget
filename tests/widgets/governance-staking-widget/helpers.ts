@@ -31,6 +31,11 @@ interface Controls {
   openReceipts(): number
   historyReads(): number
   setHistoryMode(mode: 'ok' | 'error' | 'loading'): void
+  setPositionMode(mode: 'ok' | 'error' | 'loading'): void
+  setPosition(position: Record<string, bigint>): void
+  lagPosition(lag: boolean): void
+  releasePosition(): void
+  positionReads(): number
 }
 
 type MockWindow = { __govMock: Controls }
@@ -79,6 +84,46 @@ export async function setHistoryMode(page: Page, mode: 'ok' | 'error' | 'loading
     (next) => (window as unknown as MockWindow).__govMock.setHistoryMode(next),
     mode,
   )
+}
+
+export async function positionReads(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as MockWindow).__govMock.positionReads())
+}
+
+export async function setPositionMode(page: Page, mode: 'ok' | 'error' | 'loading'): Promise<void> {
+  await page.evaluate(
+    (next) => (window as unknown as MockWindow).__govMock.setPositionMode(next),
+    mode,
+  )
+}
+
+/** Changes the on-chain position; amounts are base-unit decimal strings. */
+export async function setPosition(page: Page, position: Record<string, string>): Promise<void> {
+  await page.evaluate((next) => {
+    const parsed = Object.fromEntries(
+      Object.entries(next).map(([key, value]) => [key, BigInt(value)]),
+    )
+    ;(window as unknown as MockWindow).__govMock.setPosition(parsed)
+  }, position)
+}
+
+/** A lagging RPC keeps serving the position as of now, from an older block. */
+export async function lagPosition(page: Page, lag: boolean): Promise<void> {
+  await page.evaluate((next) => {
+    const mock = (window as unknown as MockWindow).__govMock
+    if (next) mock.lagPosition(true)
+    else mock.releasePosition()
+  }, lag)
+}
+
+export async function setTabVisible(page: Page, visible: boolean): Promise<void> {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (next ? 'visible' : 'hidden'),
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, visible)
 }
 
 export async function openHistory(page: Page): Promise<void> {
