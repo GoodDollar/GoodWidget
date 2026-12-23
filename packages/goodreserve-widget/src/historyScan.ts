@@ -25,7 +25,7 @@ export const CONFIRMATION_DEPTH_BLOCKS = 20
 // Measured eth_getLogs limits across the public RPCs of both chains range from 1k to 100k
 // blocks. Start optimistic and halve on failure, never below the floor.
 export const INITIAL_CHUNK_BLOCKS = 100_000
-export const MIN_CHUNK_BLOCKS = 5_000
+export const MIN_CHUNK_BLOCKS = 1_000
 
 // Two failed attempts in a row at the smallest chunk size mean the RPCs are down: stop and let
 // the user retry instead of hammering them.

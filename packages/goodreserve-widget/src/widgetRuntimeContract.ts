@@ -51,6 +51,7 @@ export type ReserveWidgetTab = 'swap' | 'activity'
 /** One past reserve swap for the connected wallet. */
 export interface ReserveHistoryItem {
   hash: string
+  logIndex?: number
   chainId: number
   direction: ReserveSwapDirection
   /** Formatted amount sent (token units, not base units). */

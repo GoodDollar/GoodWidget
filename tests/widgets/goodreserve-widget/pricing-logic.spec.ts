@@ -113,6 +113,17 @@ test.describe('price impact', () => {
     ).toBe('11.11%')
   })
 
+  test('a buy 80% below spot is inconsistent, not negligible', () => {
+    expect(
+      formatPriceImpact({
+        direction: 'buy',
+        stats: POOL_STATS,
+        inputAmount: 2,
+        outputAmount: 100_000,
+      }),
+    ).toBe('N/A')
+  })
+
   test('is reported as negligible when the executed price matches the spot price', () => {
     expect(
       formatPriceImpact({

@@ -218,7 +218,7 @@ export function useReserveSwap(
       if (isCurrent() && attemptStillOnScreen) {
         // An allowance failure makes the next attempt approve again; the pre-flight read of the
         // next attempt also forces approval when the allowance is missing or unreadable.
-        refs.forceApprovalRef.current = isAllowanceError(err)
+        refs.forceApprovalRef.current ||= isAllowanceError(err)
         applyStatePatch({
           status: 'swap_error',
           error: mapReserveError(err, 'Swap failed.'),

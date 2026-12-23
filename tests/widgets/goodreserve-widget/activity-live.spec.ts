@@ -54,6 +54,7 @@ test('activity tab scans the newest week first, splits too-wide ranges and cache
 }) => {
   const rpcMock = await installReserveRpcMock(page)
   // Without Chainlist only the chain's default RPC (the mock) is used, keeping the run offline.
+  await page.route('https://api.goldsky.com/**', (route) => route.abort())
   await page.route('https://chainlist.org/**', (route) => route.abort())
   rpcMock.setSwapLogs(celoProduction, [
     // About half an hour ago.

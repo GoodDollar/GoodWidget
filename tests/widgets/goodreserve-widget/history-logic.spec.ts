@@ -127,12 +127,21 @@ test.describe('history cache', () => {
     expect(findContiguousCoverageFloor(coverage, 95)).toBeNull()
   })
 
-  test('mergeSwaps dedupes, sorts newest first and caps the list', () => {
+  test('mergeSwaps dedupes, sorts newest first and caps only persisted history', () => {
     const merged = mergeSwaps([createSwap(5), createSwap(9)], [createSwap(9), createSwap(7)])
     expect(merged.map((swap) => swap.blockNumber)).toEqual([9, 7, 5])
 
     const manySwaps = Array.from({ length: MAX_CACHED_SWAPS + 10 }, (_, index) => createSwap(index))
-    const capped = mergeSwaps([], manySwaps)
+    const swaps = mergeSwaps([], manySwaps)
+    expect(swaps).toHaveLength(manySwaps.length)
+    const storage = createMemoryStorage()
+    saveHistoryCache(storage, 'history', {
+      ...createEmptyHistoryCache(),
+      swaps,
+      coverage: [{ fromBlock: 0, toBlock: MAX_CACHED_SWAPS + 9 }],
+    })
+    const { swaps: capped, coverage } = loadHistoryCache(storage, 'history')
+    expect(coverage).toEqual([{ fromBlock: 10, toBlock: MAX_CACHED_SWAPS + 9 }])
     expect(capped).toHaveLength(MAX_CACHED_SWAPS)
     expect(capped[0].blockNumber).toBe(MAX_CACHED_SWAPS + 9)
   })
@@ -231,15 +240,15 @@ test.describe('swap history scan', () => {
   })
 
   test('halves the chunk size when the RPC rejects the range, never below the floor', async () => {
-    const chain = createFakeChain([HEAD_BLOCK - 5_000], 10_000)
+    const chain = createFakeChain([HEAD_BLOCK - 5_000], 1_000)
     const { result } = await runScan(chain)
 
     expect(result.incomplete).toBe(false)
     expect(result.cache.swaps).toHaveLength(1)
     const requestedSizes = chain.requestedRanges.map((range) => range.toBlock - range.fromBlock + 1)
-    expect(Math.max(...requestedSizes)).toBeLessThanOrEqual(10_000)
-    expect(INITIAL_CHUNK_BLOCKS).toBeGreaterThan(10_000)
-    expect(MIN_CHUNK_BLOCKS).toBeLessThanOrEqual(10_000)
+    expect(Math.max(...requestedSizes)).toBeLessThanOrEqual(1_000)
+    expect(INITIAL_CHUNK_BLOCKS).toBeGreaterThan(1_000)
+    expect(MIN_CHUNK_BLOCKS).toBeLessThanOrEqual(1_000)
   })
 
   test('stops as incomplete and keeps found swaps when every RPC keeps failing', async () => {

@@ -355,7 +355,13 @@ function ConfirmDrawer({
 
   return (
     <Drawer open={open} onClose={actions.closeConfirm} height="full" hideCloseButton>
-      <YStack testID="GoodReserveWidget-confirm-dialog" gap="$4" width="100%">
+      <YStack
+        testID="GoodReserveWidget-confirm-dialog"
+        minHeight={0}
+        flex={1}
+        gap="$4"
+        width="100%"
+      >
         <XStack justifyContent="space-between" alignItems="center">
           <Heading level={4} color="$textColor">
             Confirm Swap
@@ -365,95 +371,112 @@ function ConfirmDrawer({
           </XStack>
         </XStack>
 
-        {/* Token hero: from badge → arrow → to badge. Each side names its own
+        <YStack
+          testID="GoodReserveWidget-confirm-details"
+          flex={1}
+          minHeight={0}
+          style={{ overflowY: 'auto' }}
+        >
+          <YStack gap="$4" flexShrink={0}>
+            {/* Token hero: from badge → arrow → to badge. Each side names its own
             token and follows `direction`, so a G$ → USDm sell reads as one. */}
-        <XStack alignItems="center" justifyContent="center" gap="$3">
-          <TokenAvatar symbol={state.tokenInSymbol} testID="GoodReserveWidget-confirm-token-in" />
-          <Icon name="arrow-right" size="sm" color="primary" />
-          <TokenAvatar symbol={state.tokenOutSymbol} testID="GoodReserveWidget-confirm-token-out" />
-        </XStack>
+            <XStack alignItems="center" justifyContent="center" gap="$3">
+              <TokenAvatar
+                symbol={state.tokenInSymbol}
+                testID="GoodReserveWidget-confirm-token-in"
+              />
+              <Icon name="arrow-right" size="sm" color="primary" />
+              <TokenAvatar
+                confirmTo
+                symbol={state.tokenOutSymbol}
+                testID="GoodReserveWidget-confirm-token-out"
+              />
+            </XStack>
 
-        {/* Estimated receive highlight: the current quote, which already has any
+            {/* Estimated receive highlight: the current quote, which already has any
             exit contribution deducted. The guaranteed floor is the separate
             "Minimum received" row below. */}
-        <ReserveSurfaceInner padding="$4" alignItems="center" gap="$1">
-          <Text
-            testID="GoodReserveWidget-confirm-estimated-label"
-            fontSize={14}
-            fontWeight="400"
-            color="$colorSoft"
-          >
-            Estimated receive
-          </Text>
-          {/* No adjustsFontSizeToFit here: it is a React Native-only prop that
+            <ReserveSurfaceInner padding="$4" alignItems="center" gap="$1">
+              <Text
+                testID="GoodReserveWidget-confirm-estimated-label"
+                fontSize={14}
+                fontWeight="400"
+                color="$colorSoft"
+              >
+                Estimated receive
+              </Text>
+              {/* No adjustsFontSizeToFit here: it is a React Native-only prop that
               Tamagui passes through to the DOM, where it does no fitting and
               renders the digits smeared. amountFontSize already sizes the text. */}
-          <Text
-            fontSize={amountFontSize(estimatedReceive, AMOUNT_VALUE_FONT_SIZE)}
-            lineHeight={AMOUNT_VALUE_LINE_HEIGHT}
-            fontWeight="800"
-            color="$textColor"
-            numberOfLines={1}
-          >
-            {estimatedReceive}
-          </Text>
-          <Text fontSize={17} fontWeight="600" color="$textColor">
-            {state.tokenOutSymbol}
-          </Text>
-        </ReserveSurfaceInner>
+              <Text
+                fontSize={amountFontSize(estimatedReceive, AMOUNT_VALUE_FONT_SIZE)}
+                lineHeight={AMOUNT_VALUE_LINE_HEIGHT}
+                fontWeight="800"
+                color="$textColor"
+                numberOfLines={1}
+              >
+                {estimatedReceive}
+              </Text>
+              <Text fontSize={17} fontWeight="600" color="$textColor">
+                {state.tokenOutSymbol}
+              </Text>
+            </ReserveSurfaceInner>
 
-        {/* Details table */}
-        <ReserveDetailsTable padding="$4" gap="$2">
-          <DetailRow
-            label="Exchange Rate"
-            value={
-              expired
-                ? '—'
-                : `1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`
-            }
-          />
-          <DetailRow label="Max Slippage" value={`${state.slippagePercent}%`} />
-          <DetailRow
-            label="Minimum received"
-            value={expired ? '—' : `${minimumReceived} ${state.tokenOutSymbol}`}
-          />
-          <DetailRow
-            label="Exit contribution"
-            value={expired ? '—' : (state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL)}
-          />
-          <DetailRow
-            label="Price impact"
-            value={expired ? '—' : (state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL)}
-          />
-          {state.direction === 'sell' && (
-            <Text testID="GoodReserveWidget-confirm-exit-note" fontSize={12} color="$colorSoft">
-              The exit contribution is already reflected in the estimated receive amount.
-            </Text>
-          )}
-          <DetailRow
-            label="You Pay"
-            value={`${formatTokenAmount(state.inputAmount)} ${state.tokenInSymbol}`}
-          />
-        </ReserveDetailsTable>
+            {/* Details table */}
+            <ReserveDetailsTable padding="$4" gap="$2">
+              <DetailRow
+                label="Exchange Rate"
+                value={
+                  expired
+                    ? '—'
+                    : `1 ${state.tokenInSymbol} = ${state.quote?.price ?? '0'} ${state.tokenOutSymbol}`
+                }
+              />
+              <DetailRow label="Max Slippage" value={`${state.slippagePercent}%`} />
+              <DetailRow
+                label="Minimum received"
+                value={expired ? '—' : `${minimumReceived} ${state.tokenOutSymbol}`}
+              />
+              <DetailRow
+                label="Exit contribution"
+                value={
+                  expired ? '—' : (state.quote?.exitContributionPercent ?? UNKNOWN_PERCENT_LABEL)
+                }
+              />
+              <DetailRow
+                label="Price impact"
+                value={expired ? '—' : (state.quote?.priceImpactPercent ?? UNKNOWN_PERCENT_LABEL)}
+              />
+              {state.direction === 'sell' && (
+                <Text testID="GoodReserveWidget-confirm-exit-note" fontSize={12} color="$colorSoft">
+                  The exit contribution is already reflected in the estimated receive amount.
+                </Text>
+              )}
+              <DetailRow
+                label="You Pay"
+                value={`${formatTokenAmount(state.inputAmount)} ${state.tokenInSymbol}`}
+              />
+            </ReserveDetailsTable>
 
-        {/* Currently approved allowance vs. what this swap needs. Hidden while the quote is
+            {/* Currently approved allowance vs. what this swap needs. Hidden while the quote is
             expired: the amounts are stale and the Refresh Quote button must stay in view. */}
-        {!expired && (
-          <AllowanceSummary
-            testID="GoodReserveWidget-confirm-allowance"
-            allowance={state.allowance}
-          />
-        )}
+            {!expired && (
+              <AllowanceSummary
+                testID="GoodReserveWidget-confirm-allowance"
+                allowance={state.allowance}
+              />
+            )}
 
-        {expired && (
-          <Text testID="GoodReserveWidget-quote-expired" color="$warning" aria-live="polite">
-            Quote expired. Refresh to review the new amount.
-          </Text>
-        )}
-
+            {expired && (
+              <Text testID="GoodReserveWidget-quote-expired" color="$warning" aria-live="polite">
+                Quote expired. Refresh to review the new amount.
+              </Text>
+            )}
+          </YStack>
+        </YStack>
         <Separator />
 
-        <XStack gap="$2">
+        <XStack gap="$2" flexShrink={0}>
           <Button flex={1} variant="secondary" onPress={actions.closeConfirm}>
             <ButtonText>Cancel</ButtonText>
           </Button>
@@ -563,6 +586,7 @@ function MainSwapView({
 }) {
   const { state, actions, targetChainId, networkError, environment } = adapter
   const switching = targetChainId != null
+  const flipDirection = () => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')
   const swapBusy = state.status === 'approval_pending' || state.status === 'swap_pending'
   const selectorLocked =
     switching ||
@@ -750,10 +774,17 @@ function MainSwapView({
               role="button"
               aria-label="Switch buy and sell"
               aria-disabled={swapBusy}
-              onPress={
+              tabIndex={swapBusy ? -1 : 0}
+              onPress={swapBusy ? undefined : flipDirection}
+              onKeyDown={
                 swapBusy
                   ? undefined
-                  : () => actions.setDirection(state.direction === 'buy' ? 'sell' : 'buy')
+                  : (event: React.KeyboardEvent) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        flipDirection()
+                      }
+                    }
               }
             >
               <Icon name="arrows-up-down" size="sm" color="primary" />

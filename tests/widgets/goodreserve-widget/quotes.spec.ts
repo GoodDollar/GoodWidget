@@ -62,7 +62,7 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     expectedGoodDollarOutput: '200.00',
     expectedPrice: '20.00000',
     expectedExitContribution: 'Not applicable',
-    expectedPriceImpact: '<0.01%',
+    expectedPriceImpact: 'N/A',
     expectedMinimumReceived: '199.80',
   },
   {
@@ -71,7 +71,7 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     expectedGoodDollarOutput: '500.00',
     expectedPrice: '50.00000',
     expectedExitContribution: 'Not applicable',
-    expectedPriceImpact: '<0.01%',
+    expectedPriceImpact: 'N/A',
     expectedMinimumReceived: '499.50',
   },
   {
@@ -80,7 +80,7 @@ const QUOTE_SCENARIOS: QuoteScenario[] = [
     expectedGoodDollarOutput: '400.00',
     expectedPrice: '40.00000',
     expectedExitContribution: 'Not applicable',
-    expectedPriceImpact: '<0.01%',
+    expectedPriceImpact: 'N/A',
     expectedMinimumReceived: '399.60',
   },
 ]
@@ -679,6 +679,10 @@ test.describe('follow-up: header, direction switch, custom slippage and confirm 
 
     const directionButton = page.getByRole('button', { name: 'Switch buy and sell' })
     await expect(directionButton).toBeVisible()
+    await directionButton.press('Enter')
+    await expect(page.getByText('Balance: 50,000.00', { exact: true })).toBeVisible()
+    await directionButton.press('Space')
+    await expect(page.getByText('Balance: 777.00', { exact: true })).toBeVisible()
     await directionButton.click()
 
     // One click: G$ is now the paid token with its balance, and the buy quote is gone.
@@ -707,6 +711,11 @@ test.describe('follow-up: header, direction switch, custom slippage and confirm 
 
     await page.getByTestId('GoodReserveWidget-settings').click()
     const customInput = page.getByTestId('GoodReserveWidget-slippage-custom')
+
+    await customInput.fill('50')
+    await page.getByTestId('GoodReserveWidget-slippage-close').click()
+    await page.getByTestId('GoodReserveWidget-settings').click()
+    await expect(customInput).toHaveValue('')
 
     // Zero shows an error and cannot be applied.
     await customInput.fill('0')
@@ -739,6 +748,23 @@ test.describe('follow-up: header, direction switch, custom slippage and confirm 
     await expect(swapShell(page).getByText('2%', { exact: true })).toBeVisible()
     // 2% slippage on 1,000 G$ → 980 G$ minimum received.
     await expect(swapShell(page).getByText('980.00 G$', { exact: true })).toBeVisible()
+  })
+
+  test('short screens keep confirmation actions visible while details scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 568 })
+    await openInteractiveStory(page, 'production', CELO_CHAIN_ID)
+    await waitForNetwork(page, celoProduction)
+    await typeAmount(page, '10')
+    await reviewSwapButton(page).click()
+    const dialog = page.getByTestId('GoodReserveWidget-confirm-dialog')
+    const details = dialog.getByTestId('GoodReserveWidget-confirm-details')
+    await expect(dialog.getByTestId('GoodReserveWidget-confirm-cta')).toBeInViewport({ ratio: 1 })
+    await details.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    expect(await details.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await expect(dialog.getByTestId('GoodReserveWidget-confirm-cta')).toBeInViewport({ ratio: 1 })
+    await dialog.getByText('Cancel', { exact: true }).click()
   })
 
   test('buy confirmation shows estimate, separate floor, exit contribution not applicable and price impact', async ({

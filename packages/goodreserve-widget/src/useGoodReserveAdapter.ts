@@ -284,7 +284,10 @@ export function useGoodReserveAdapter(
         invalidateAllowanceRefresh()
         applyStatePatch({ status: refs.previousStatusRef.current })
       },
-      executeSwap,
+      executeSwap: async () => {
+        invalidateAllowanceRefresh()
+        await executeSwap()
+      },
       refreshExpiredQuote,
       refreshBalances,
       setActiveTab: (tab: ReserveWidgetTab) => applyStatePatch({ activeTab: tab }),

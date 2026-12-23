@@ -10,7 +10,7 @@ import type { ReserveSwapDirection } from './widgetRuntimeContract'
 // ---------------------------------------------------------------------------
 
 // Bump when the stored shape changes so old payloads are ignored instead of misread.
-const HISTORY_CACHE_VERSION = 1
+const HISTORY_CACHE_VERSION = 2
 
 // Upper bound of stored swaps; the oldest are dropped first so localStorage stays small.
 export const MAX_CACHED_SWAPS = 500
@@ -96,7 +96,21 @@ export function saveHistoryCache(
 ): void {
   if (!storage) return
   try {
-    storage.setItem(key, JSON.stringify(cache))
+    // Keep the full scan in memory. A block containing an evicted event must be read again.
+    const firstDropped = cache.swaps[MAX_CACHED_SWAPS]
+    const stored = firstDropped
+      ? {
+          ...cache,
+          swaps: cache.swaps.slice(0, MAX_CACHED_SWAPS),
+          coverage: cache.coverage
+            .filter((range) => range.toBlock > firstDropped.blockNumber)
+            .map((range) => ({
+              ...range,
+              fromBlock: Math.max(range.fromBlock, firstDropped.blockNumber + 1),
+            })),
+        }
+      : cache
+    storage.setItem(key, JSON.stringify(stored))
   } catch {
     // Storage full or blocked: history still works, it is simply rescanned next time.
   }
@@ -147,15 +161,15 @@ export function findContiguousCoverageFloor(
   return topRange ? topRange.fromBlock : null
 }
 
-// Adds newly found swaps, drops duplicates and keeps the newest MAX_CACHED_SWAPS.
+// Adds newly found swaps, drops duplicates and sorts newest first.
 export function mergeSwaps(existing: CachedSwap[], found: CachedSwap[]): CachedSwap[] {
   const swapsByKey = new Map<string, CachedSwap>()
   for (const swap of [...existing, ...found]) {
     swapsByKey.set(`${swap.hash}:${swap.logIndex}`, swap)
   }
-  return [...swapsByKey.values()]
-    .sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex)
-    .slice(0, MAX_CACHED_SWAPS)
+  return [...swapsByKey.values()].sort(
+    (a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex,
+  )
 }
 
 // Index results are provisional. Even an empty RPC result supersedes one in a scanned block.

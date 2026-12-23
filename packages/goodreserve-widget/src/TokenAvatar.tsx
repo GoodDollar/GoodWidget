@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Text, XStack } from '@goodwidget/ui'
+import { Text, XStack, createComponent } from '@goodwidget/ui'
 import goodDollarIcon from './assets/tokens/gd.png'
 import usdcIcon from './assets/tokens/usdc.png'
 import usdmIcon from './assets/tokens/usdm.png'
@@ -19,15 +19,29 @@ function fallbackSymbolFontSize(symbol: string): number {
 
 const TOKEN_AVATAR_SIZE = 40
 
+const TokenBadge = createComponent(XStack, { name: 'ReserveTokenBadge' })
+const ConfirmToBadge = createComponent(XStack, { name: 'ReserveConfirmToBadge' })
+
 // Circular token icon. Falls back to the symbol text for unknown tokens or when the
 // image fails to load, so the badge is never blank.
-export function TokenAvatar({ symbol, testID }: { symbol: string; testID?: string }) {
+export function TokenAvatar({
+  symbol,
+  testID,
+  confirmTo,
+}: {
+  symbol: string
+  testID?: string
+  confirmTo?: boolean
+}) {
+  const Badge = confirmTo ? ConfirmToBadge : TokenBadge
   const [failedSymbol, setFailedSymbol] = useState<string | null>(null)
   const iconSource = TOKEN_ICONS[symbol]
-  const showIcon = Boolean(iconSource) && failedSymbol !== symbol
+  // Native hosts use the symbol fallback instead of creating a DOM image.
+  const native = typeof navigator !== 'undefined' && navigator.product === 'ReactNative'
+  const showIcon = !native && Boolean(iconSource) && failedSymbol !== symbol
 
   return (
-    <XStack
+    <Badge
       testID={testID}
       width={TOKEN_AVATAR_SIZE}
       height={TOKEN_AVATAR_SIZE}
@@ -52,6 +66,6 @@ export function TokenAvatar({ symbol, testID }: { symbol: string; testID?: strin
           {symbol}
         </Text>
       )}
-    </XStack>
+    </Badge>
   )
 }

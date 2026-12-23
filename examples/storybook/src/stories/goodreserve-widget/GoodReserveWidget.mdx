@@ -39,7 +39,7 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
 
   <DocsSection
     title="Activity"
-    description="The Activity tab lists the connected wallet's buy and sell swaps with explorer links. It reads the last 30 days, newest week first, then back-fills older weeks while the list is already usable. Swaps and the already-checked ranges (including empty weeks) are cached on the device, so reopening is fast and swaps older than 30 days stay listed only while they are still cached. History reads cycle through the configured public RPCs of the chain (the swap quote and transaction path keeps using the widget RPC)."
+    description="Activity scans roughly 30 days of broker logs through public RPCs, newest week first. The window is estimated from block times. This device caches up to 500 swaps and their scanned ranges. On production Celo, opening Activity also sends the connected public wallet address to the Goldsky Reserve index to find a recent swap. The widget checks that result against its receipt. RPC logs take precedence, and the scan continues if the index fails or finds nothing. Confirming a swap refreshes an open Activity tab."
   />
 
   <DocsSection

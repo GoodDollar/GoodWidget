@@ -131,7 +131,7 @@ export function ActivityTab({ history, hasWallet, pendingSwap, onRefresh }: Acti
       </XStack>
 
       <Text testID="GoodReserveWidget-history-lookback" secondary fontSize={12}>
-        {`Shows swaps from the last ${history.lookbackDays} days. Older swaps only appear if they were already loaded and are still cached on this device.`}
+        {`Scans an estimated block range for the last ${history.lookbackDays} days. Older swaps appear only if still cached on this device.`}
       </Text>
 
       <ScanProgress history={history} />
@@ -168,14 +168,14 @@ export function ActivityTab({ history, hasWallet, pendingSwap, onRefresh }: Acti
         !showPending && (
           <Card testID="GoodReserveWidget-history-empty" padding="$6" alignItems="center">
             <Text secondary center>
-              {`No swaps found in the last ${history.lookbackDays} days.`}
+              {`No swaps found in the last ${history.lookbackDays} days (estimated).`}
             </Text>
           </Card>
         )}
 
       <YStack gap="$2">
         {history.items.map((item) => (
-          <ActivityRow key={item.hash} item={item} />
+          <ActivityRow key={`${item.hash}:${item.logIndex ?? 0}`} item={item} />
         ))}
       </YStack>
     </YStack>

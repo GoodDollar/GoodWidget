@@ -33,7 +33,13 @@ export function SlippageDrawer({
 
   // Commits a valid custom value, otherwise just closes the sheet (setSlippagePercent
   // already closes it when the value changes).
+  const close = () => {
+    setCustomInput('')
+    actions.closeSlippage()
+  }
+
   const handleDonePress = () => {
+    setCustomInput('')
     if (customValidation.value !== null && customValidation.value !== state.slippagePercent) {
       actions.setSlippagePercent(customValidation.value)
       return
@@ -49,7 +55,7 @@ export function SlippageDrawer({
   return (
     <Drawer
       open={state.status === 'slippage_selection'}
-      onClose={actions.closeSlippage}
+      onClose={close}
       height="half"
       hideCloseButton
     >
@@ -58,7 +64,7 @@ export function SlippageDrawer({
           <Heading level={4} color="$textColor">
             Slippage Tolerance
           </Heading>
-          <XStack cursor="pointer" onPress={actions.closeSlippage}>
+          <XStack cursor="pointer" testID="GoodReserveWidget-slippage-close" onPress={close}>
             <Icon name="x" size="sm" color="muted" />
           </XStack>
         </XStack>

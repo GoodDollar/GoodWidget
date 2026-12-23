@@ -92,7 +92,9 @@ export function formatPriceImpact({
   }
   if (!Number.isFinite(impactFraction)) return UNKNOWN_PERCENT_LABEL
 
-  const impactPercent = Math.max(impactFraction, 0) * 100
+  // A materially better price than spot indicates inconsistent pool and quote snapshots.
+  const impactPercent = impactFraction * 100
+  if (impactPercent <= -NEGLIGIBLE_PERCENT) return UNKNOWN_PERCENT_LABEL
   return impactPercent < NEGLIGIBLE_PERCENT
     ? `<${NEGLIGIBLE_PERCENT}%`
     : `${impactPercent.toFixed(2)}%`

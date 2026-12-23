@@ -70,6 +70,7 @@ function buildHistoryItems(inputs: HistoryViewInputs): ReserveHistoryItem[] {
     const isBuy = swap.direction === 'buy'
     return {
       hash: swap.hash,
+      logIndex: swap.logIndex,
       chainId,
       direction: swap.direction,
       amountIn: formatUnits(BigInt(swap.amountInRaw), isBuy ? stableDecimals : gdDecimals),
