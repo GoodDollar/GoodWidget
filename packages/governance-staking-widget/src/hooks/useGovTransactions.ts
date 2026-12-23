@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FUSE_CHAIN_ID } from '../constants.ts'
+import { FUSE_CHAIN_ID, RECEIPT_RETRY_MS } from '../constants.ts'
 import { deriveHistoryRows, describeRow, logsForStaker, type HistoryRow } from '../history.ts'
-import type { GovStakingService } from '../widgetRuntimeContract'
+import type { GovReceipt, GovStakingService } from '../widgetRuntimeContract'
 
 export type GovTxKind = 'withdraw' | 'claim' | 'stake'
 export type GovTxPhase = 'review' | 'awaiting_wallet' | 'confirming' | 'rejected' | 'failed'
@@ -22,6 +22,8 @@ export interface GovTx {
   /** Stake flow only: false when the wallet's allowance already covers the amount. */
   needsApprove: boolean
   hash: string | null
+  /** Submitted, but the receipt check timed out or failed; still pending and still being checked. */
+  slow: boolean
   error: string | null
 }
 
@@ -41,8 +43,9 @@ export const MESSAGES = {
   rejected: 'You declined in your wallet. Nothing was sent.',
   reverted: 'The transaction failed on Fuse and did not complete. Your stake is unchanged.',
   sendFailed: "We couldn't send the transaction. Nothing was submitted. Try again.",
-  notConfirmed:
-    "We couldn't confirm this transaction. Check it on the explorer; your stake updates once it is confirmed.",
+  cancelled: 'The transaction was cancelled in your wallet. Nothing changed.',
+  replaced:
+    'The transaction was replaced by a different one in your wallet, so it did not complete. Check the replacement on the explorer.',
   accountChanged: 'The connected account changed. Close this and start again.',
   walletUnavailable: 'Your wallet is locked or disconnected. Reconnect it, then try again.',
   wrongNetwork: 'Your wallet is not on Fuse. Switch to Fuse, then try again.',
@@ -138,11 +141,19 @@ export function useGovTransactions({
   const contextRef = useRef({ account, chainId })
   const onConfirmedRef = useRef(onConfirmed)
   const invalidateRef = useRef<(() => void) | null>(null)
+  const aliveRef = useRef(true)
 
   txRef.current = tx
   drawerRef.current = drawerOpen
   contextRef.current = { account, chainId }
   onConfirmedRef.current = onConfirmed
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
 
   const patchTx = useCallback((id: number, patch: Partial<GovTx>) => {
     setTx((prev) => {
@@ -260,9 +271,54 @@ export function useGovTransactions({
 
       const context = { account: owner, provider }
 
-      const confirmOne = async (hash: string, step: GovTxStep | null) => {
-        patchTx(id, { phase: 'confirming', hash, step })
-        return service.waitForReceipt(hash)
+      const refreshIfLive = () => {
+        const liveNow = contextRef.current
+        if (
+          liveNow.account &&
+          sameAddress(liveNow.account, owner) &&
+          liveNow.chainId === ownerChainId
+        ) {
+          onConfirmedRef.current()
+          invalidateRef.current?.()
+        }
+      }
+
+      // A submitted transaction stays pending until a receipt exists. A timeout or an RPC
+      // error while checking says nothing about the transaction, so keep checking.
+      const confirmOne = async (
+        hash: string,
+        step: GovTxStep | null,
+      ): Promise<GovReceipt | null> => {
+        patchTx(id, { phase: 'confirming', hash, step, slow: false })
+        while (aliveRef.current) {
+          try {
+            return await service.waitForReceipt(hash)
+          } catch {
+            patchTx(id, { slow: true })
+            await new Promise((resolve) => setTimeout(resolve, RECEIPT_RETRY_MS))
+          }
+        }
+        return null
+      }
+
+      // True when the transaction completed as sent (possibly sped up); otherwise it settles the
+      // failure and returns false.
+      const settleReceipt = (receipt: GovReceipt): boolean => {
+        if (receipt.replacement === 'cancelled') {
+          settleFailure(MESSAGES.cancelled, receipt.hash)
+          refreshIfLive()
+          return false
+        }
+        if (receipt.replacement === 'replaced') {
+          settleFailure(MESSAGES.replaced, receipt.hash)
+          refreshIfLive()
+          return false
+        }
+        if (receipt.status !== 'success') {
+          settleFailure(MESSAGES.reverted, receipt.hash)
+          return false
+        }
+        return true
       }
 
       let hash: string
@@ -274,17 +330,8 @@ export function useGovTransactions({
             patchTx(id, { needsApprove: true })
             patchTx(id, { phase: 'awaiting_wallet', step: 'approve', error: null, hash: null })
             const approveHash = await service.approve(context, amount)
-            let approved: boolean
-            try {
-              approved = (await confirmOne(approveHash, 'approve')).status === 'success'
-            } catch {
-              settleFailure(MESSAGES.notConfirmed, approveHash)
-              return
-            }
-            if (!approved) {
-              settleFailure(MESSAGES.reverted, approveHash)
-              return
-            }
+            const approval = await confirmOne(approveHash, 'approve')
+            if (approval === null || !settleReceipt(approval)) return
           }
           patchTx(id, { phase: 'awaiting_wallet', step: 'stake', error: null, hash: null })
           hash = await service.stake(context, amount)
@@ -299,36 +346,20 @@ export function useGovTransactions({
         return
       }
 
+      const receipt = await confirmOne(hash, kind === 'stake' ? 'stake' : null)
+      if (receipt === null || !settleReceipt(receipt)) return
+      let rows: HistoryRow[] = []
       try {
-        const receipt = await confirmOne(hash, kind === 'stake' ? 'stake' : null)
-        if (receipt.status !== 'success') {
-          settleFailure(MESSAGES.reverted, hash)
-          return
-        }
-        const rows = deriveHistoryRows(logsForStaker(receipt.logs, owner))
-        const current = txRef.current
-        if (current && current.id === id) {
-          dropTx(id)
-          setDrawer(false)
-        }
-        finish(kind, owner, ownerChainId, rows, hash)
+        rows = deriveHistoryRows(logsForStaker(receipt.logs, owner))
       } catch {
-        const current = txRef.current
-        if (current && current.id === id) {
-          dropTx(id)
-          setDrawer(false)
-        }
-        setCardError({ account: owner, message: MESSAGES.notConfirmed, hash })
-        const liveNow = contextRef.current
-        if (
-          liveNow.account &&
-          sameAddress(liveNow.account, owner) &&
-          liveNow.chainId === ownerChainId
-        ) {
-          onConfirmedRef.current()
-          invalidateRef.current?.()
-        }
+        rows = []
       }
+      const current = txRef.current
+      if (current && current.id === id) {
+        dropTx(id)
+        setDrawer(false)
+      }
+      finish(kind, owner, ownerChainId, rows, receipt.hash)
     },
     [dropTx, finish, patchTx, provider, service, setDrawer, verifyAccount],
   )
@@ -363,6 +394,7 @@ export function useGovTransactions({
         step: null,
         needsApprove: params.needsApprove ?? true,
         hash: null,
+        slow: false,
         error: null,
       }
       txRef.current = next
@@ -383,6 +415,7 @@ export function useGovTransactions({
       step: current.kind === 'stake' ? (current.needsApprove ? 'approve' : 'stake') : null,
       error: null,
       hash: null,
+      slow: false,
     }
     txRef.current = started
     setTx(started)

@@ -16,6 +16,10 @@ export interface GovReceipt {
   status: 'success' | 'reverted'
   blockNumber: bigint
   logs: RawLog[]
+  /** Hash of the transaction that mined; differs from the one waited on when it was replaced. */
+  hash: string
+  /** Set when the wallet replaced the transaction: sped up, cancelled, or swapped for another. */
+  replacement?: 'repriced' | 'cancelled' | 'replaced'
 }
 
 export interface GovTxContext {
@@ -30,6 +34,7 @@ export interface GovStakingService {
   /** Block timestamps (seconds), keyed by block number string; only for rows on screen. */
   /** Timestamps for the blocks that could be read; a block that fails is left out, not thrown. */
   readBlockTimestamps(blockNumbers: bigint[]): Promise<Record<string, number>>
+  /** Resolves only with a receipt. A timeout or RPC error rejects, and the caller keeps waiting. */
   waitForReceipt(hash: string): Promise<GovReceipt>
   withdraw(context: GovTxContext, amount: bigint): Promise<string>
   claim(context: GovTxContext): Promise<string>

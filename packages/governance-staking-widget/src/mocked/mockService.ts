@@ -75,8 +75,12 @@ export interface MockServiceControls {
   mine(): void
   /** Receipt: the oldest pending transaction reverts on chain. */
   revert(): void
-  /** Receipt: the receipt lookup itself fails. */
+  /** Receipt: one receipt check fails with an RPC error; the transaction stays pending. */
   failReceipt(): void
+  /** Receipt: one receipt check times out (as viem does after 180 s); the transaction stays pending. */
+  timeoutReceipt(): void
+  /** Receipt: the wallet replaced the oldest pending transaction (sped up, cancelled or swapped). */
+  replace(reason: 'repriced' | 'cancelled' | 'replaced'): void
   /** Withhold new logs from History until `releaseLogs`, as a lagging RPC would. */
   lagLogs(lag: boolean): void
   releaseLogs(): void
@@ -125,16 +129,19 @@ export function createMockGovStakingService(
     call: MockTxCall
     decision: Deferred<string>
   }> = []
-  const receipts: Array<{
+  interface ReceiptEntry {
     call: MockTxCall
-    result: Deferred<GovReceipt>
     build: () => GovReceipt
-  }> = []
-  const receiptsByHash = new Map<string, (typeof receipts)[number]>()
+    waiters: Array<{ resolve: (receipt: GovReceipt) => void; reject: (reason: unknown) => void }>
+    outcome?: GovReceipt
+    pendingError?: Error
+  }
+  const receipts: ReceiptEntry[] = []
+  const receiptsByHash = new Map<string, ReceiptEntry>()
 
-  function applyEffect(call: MockTxCall): GovReceipt {
+  function applyEffect(call: MockTxCall, minedHash?: string): GovReceipt {
     const blockNumber = nextBlock++
-    const hash = call.hash ?? makeHashFor(0)
+    const hash = minedHash ?? call.hash ?? makeHashFor(0)
     const amount = call.amount === null ? 0n : BigInt(call.amount)
     const logs: RawLog[] = []
     const claimable = position.claimable
@@ -163,7 +170,7 @@ export function createMockGovStakingService(
     }
     allLogs = [...allLogs, ...logs]
     if (!logLag) visibleLogs = allLogs
-    return { status: 'success', blockNumber, logs }
+    return { status: 'success', blockNumber, logs, hash }
   }
 
   function start(kind: TxKind, amount: bigint | null): Promise<string> {
@@ -186,9 +193,9 @@ export function createMockGovStakingService(
     if (!prompt) return
     const hash = makeHashFor(nextHash++)
     prompt.call.hash = hash
-    const entry = {
+    const entry: ReceiptEntry = {
       call: prompt.call,
-      result: deferred<GovReceipt>(),
+      waiters: [],
       build: () => applyEffect(prompt.call),
     }
     receipts.push(entry)
@@ -197,10 +204,29 @@ export function createMockGovStakingService(
     if (txMode === 'auto') setTimeout(() => mine(), autoDelayMs)
   }
 
+  function settle(entry: ReceiptEntry, outcome: GovReceipt) {
+    entry.outcome = outcome
+    const waiting = entry.waiters
+    entry.waiters = []
+    waiting.forEach((waiter) => waiter.resolve(outcome))
+  }
+
   function mine() {
     const entry = receipts.shift()
     if (!entry) return
-    entry.result.resolve(entry.build())
+    settle(entry, entry.build())
+  }
+
+  function failCheck(error: Error) {
+    const entry = receipts[0]
+    if (!entry) return
+    if (entry.waiters.length === 0) {
+      entry.pendingError = error
+      return
+    }
+    const waiting = entry.waiters
+    entry.waiters = []
+    waiting.forEach((waiter) => waiter.reject(error))
   }
 
   const controls: MockServiceControls = {
@@ -217,10 +243,39 @@ export function createMockGovStakingService(
     mine,
     revert() {
       const entry = receipts.shift()
-      entry?.result.resolve({ status: 'reverted', blockNumber: nextBlock++, logs: [] })
+      if (entry) {
+        settle(entry, {
+          status: 'reverted',
+          blockNumber: nextBlock++,
+          logs: [],
+          hash: entry.call.hash ?? makeHashFor(0),
+        })
+      }
     },
     failReceipt() {
-      receipts.shift()?.result.reject(new Error('Receipt lookup failed.'))
+      failCheck(new Error('Receipt lookup failed.'))
+    },
+    timeoutReceipt() {
+      failCheck(
+        Object.assign(new Error('Timed out while waiting for transaction.'), {
+          name: 'WaitForTransactionReceiptTimeoutError',
+        }),
+      )
+    },
+    replace(reason) {
+      const entry = receipts.shift()
+      if (!entry) return
+      const replacementHash = makeHashFor(nextHash++)
+      const mined =
+        reason === 'repriced'
+          ? applyEffect(entry.call, replacementHash)
+          : {
+              status: 'success' as const,
+              blockNumber: nextBlock++,
+              logs: [],
+              hash: replacementHash,
+            }
+      settle(entry, { ...mined, replacement: reason })
     },
     lagLogs(lag) {
       logLag = lag
@@ -277,7 +332,15 @@ export function createMockGovStakingService(
     waitForReceipt(hash) {
       const entry = receiptsByHash.get(hash)
       if (!entry) return Promise.reject(new Error('Unknown transaction'))
-      return entry.result.promise
+      if (entry.outcome) return Promise.resolve(entry.outcome)
+      if (entry.pendingError) {
+        const error = entry.pendingError
+        entry.pendingError = undefined
+        return Promise.reject(error)
+      }
+      return new Promise<GovReceipt>((resolve, reject) => {
+        entry.waiters.push({ resolve, reject })
+      })
     },
     withdraw: (_context: GovTxContext, amount) => start('withdraw', amount),
     claim: () => start('claim', null),

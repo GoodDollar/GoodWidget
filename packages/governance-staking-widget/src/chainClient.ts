@@ -154,10 +154,18 @@ export class ProductionGovStakingService implements GovStakingService {
 
   async waitForReceipt(hash: string): Promise<GovReceipt> {
     const client = await this.publicClient
-    const receipt = await client.waitForTransactionReceipt({ hash: hash as Hex })
+    let replacement: { reason: GovReceipt['replacement']; hash: string } | undefined
+    const receipt = await client.waitForTransactionReceipt({
+      hash: hash as Hex,
+      onReplaced: ({ reason, transaction }) => {
+        replacement = { reason, hash: transaction.hash }
+      },
+    })
     return {
       status: receipt.status === 'success' ? 'success' : 'reverted',
       blockNumber: receipt.blockNumber,
+      hash: replacement?.hash ?? hash,
+      replacement: replacement?.reason,
       logs: receipt.logs
         .filter((log) => log.address.toLowerCase() === GOVERNANCE_STAKING_ADDRESS.toLowerCase())
         .map((log) => ({

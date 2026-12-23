@@ -7,6 +7,7 @@ import {
   openPrompts,
   openReceipts,
   openStory,
+  replaceTransaction,
   setHistoryMode,
   shot,
   startWithdraw,
@@ -282,6 +283,125 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
     await control(page, 'reject')
     await expect(page.getByTestId('gov-drawer-rejected')).toBeVisible()
     expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
+  })
+})
+
+test.describe('GovernanceStakingWidget slow and replaced transactions', () => {
+  async function submitWithdraw(page: Page) {
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+  }
+
+  test('a receipt timeout keeps the transaction pending until it is mined', async ({ page }) => {
+    await submitWithdraw(page)
+    await control(page, 'timeoutReceipt')
+    await expect(page.getByTestId('gov-drawer-subtitle')).toContainText('taking longer than usual')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Withdrawing')
+    await expect(drawer(page).getByRole('link')).toHaveAttribute(
+      'href',
+      /explorer\.fuse\.io\/tx\/0x/,
+    )
+    await shot(page, 'gsw-28-drawer-taking-longer')
+
+    await closeButton(page).click()
+    await expect(openDrawer(page)).toHaveCount(0)
+    await openHistory(page)
+    await expect(page.getByTestId('gov-history-row').first()).toHaveAttribute(
+      'data-status',
+      'pending',
+    )
+    await page.getByText('Staking', { exact: true }).click()
+    await expect(page.getByTestId('gov-card-error')).toHaveCount(0)
+    await page.getByTestId('gov-withdraw-open').click()
+    await expect(openDrawer(page)).toHaveCount(1)
+    expect(await mockCalls(page)).toHaveLength(1)
+
+    await control(page, 'mine')
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-notice')).toBeVisible()
+    await expect(page.getByTestId('gov-staked')).toContainText('700.00')
+    await expect(page.getByTestId('gov-card-error')).toHaveCount(0)
+  })
+
+  test('one failed receipt check does not report an error and the mined result still lands', async ({
+    page,
+  }) => {
+    await submitWithdraw(page)
+    await control(page, 'failReceipt')
+    await expect(page.getByTestId('gov-drawer-subtitle')).toContainText('taking longer than usual')
+    await expect(page.getByTestId('gov-drawer-failed')).toHaveCount(0)
+    await expect(page.getByTestId('gov-card-error')).toHaveCount(0)
+    expect(await openReceipts(page)).toBe(1)
+
+    await control(page, 'mine')
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-notice')).toBeVisible()
+    await expect(page.getByTestId('gov-staked')).toContainText('700.00')
+    await expect(page.getByTestId('gov-card-error')).toHaveCount(0)
+  })
+
+  test('a slow approve keeps waiting and the stake is only requested after it is mined', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+    await control(page, 'timeoutReceipt')
+    await expect(page.getByTestId('gov-drawer-subtitle')).toContainText('taking longer than usual')
+    await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Approving')
+    await expect(page.getByTestId('gov-drawer-failed')).toHaveCount(0)
+    expect(await openPrompts(page)).toBe(0)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
+
+    await control(page, 'mine')
+    await expect.poll(() => openPrompts(page), { timeout: 10_000 }).toBe(1)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve', 'stake'])
+    await control(page, 'confirm')
+    await control(page, 'mine')
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
+    await expect(page.getByTestId('gov-staked')).toContainText('900.00')
+  })
+
+  test('a transaction cancelled in the wallet is never reported as a success', async ({ page }) => {
+    await submitWithdraw(page)
+    await replaceTransaction(page, 'cancelled')
+    const failed = page.getByTestId('gov-drawer-failed')
+    await expect(failed).toContainText('cancelled in your wallet')
+    await expect(failed.getByRole('link')).toHaveAttribute('href', /explorer\.fuse\.io\/tx\/0x/)
+    await expect(page.getByTestId('gov-notice')).toHaveCount(0)
+    await expect(page.getByTestId('gov-staked')).toContainText('800.00')
+    await shot(page, 'gsw-29-drawer-cancelled-in-wallet')
+  })
+
+  test('a sped-up transaction follows the replacement hash and lands as a success', async ({
+    page,
+  }) => {
+    await submitWithdraw(page)
+    const [original] = await mockCalls(page)
+    await replaceTransaction(page, 'repriced')
+    await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
+    const notice = page.getByTestId('gov-notice')
+    await expect(notice).toBeVisible()
+    await expect(page.getByTestId('gov-staked')).toContainText('700.00')
+    const href = await notice.getByRole('link').getAttribute('href')
+    expect(href).toMatch(/explorer\.fuse\.io\/tx\/0x/)
+    expect(href).not.toContain(original.hash as string)
+  })
+
+  test('a transaction swapped for a different one is reported as replaced', async ({ page }) => {
+    await submitWithdraw(page)
+    await replaceTransaction(page, 'replaced')
+    await expect(page.getByTestId('gov-drawer-failed')).toContainText('replaced by a different one')
+    await expect(page.getByTestId('gov-notice')).toHaveCount(0)
   })
 })
 

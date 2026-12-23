@@ -13,6 +13,9 @@ export const GOOD_DECIMALS = 18
 /** Block the current staking contract was deployed at; History never scans below it. */
 export const HISTORY_LOWER_BOUND_BLOCK = 15_977_106n
 
+/** Pause before asking again after a receipt check times out or fails. */
+export const RECEIPT_RETRY_MS = 2000
+
 /** Rows shown before "Show more". */
 export const HISTORY_PAGE_SIZE = 10
 

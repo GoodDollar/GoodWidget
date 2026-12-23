@@ -24,7 +24,9 @@ interface Controls {
   mine(): void
   revert(): void
   failReceipt(): void
-  calls(): Array<{ kind: string; amount: string | null }>
+  timeoutReceipt(): void
+  replace(reason: 'repriced' | 'cancelled' | 'replaced'): void
+  calls(): Array<{ kind: string; amount: string | null; hash: string | null }>
   openPrompts(): number
   openReceipts(): number
   historyReads(): number
@@ -32,7 +34,14 @@ interface Controls {
 }
 
 type MockWindow = { __govMock: Controls }
-type ControlCall = 'confirm' | 'reject' | 'failSend' | 'mine' | 'revert' | 'failReceipt'
+type ControlCall =
+  | 'confirm'
+  | 'reject'
+  | 'failSend'
+  | 'mine'
+  | 'revert'
+  | 'failReceipt'
+  | 'timeoutReceipt'
 
 export async function control(page: Page, call: ControlCall): Promise<void> {
   await page.evaluate((name) => {
@@ -40,9 +49,16 @@ export async function control(page: Page, call: ControlCall): Promise<void> {
   }, call)
 }
 
+export async function replaceTransaction(
+  page: Page,
+  reason: 'repriced' | 'cancelled' | 'replaced',
+): Promise<void> {
+  await page.evaluate((next) => (window as unknown as MockWindow).__govMock.replace(next), reason)
+}
+
 export async function mockCalls(
   page: Page,
-): Promise<Array<{ kind: string; amount: string | null }>> {
+): Promise<Array<{ kind: string; amount: string | null; hash: string | null }>> {
   return page.evaluate(() => (window as unknown as MockWindow).__govMock.calls())
 }
 

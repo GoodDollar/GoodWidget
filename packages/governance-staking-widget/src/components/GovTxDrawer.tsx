@@ -79,7 +79,9 @@ function DrawerBody({
   const busy = isBusyPhase(tx.phase)
   const subtitle =
     tx.phase === 'confirming'
-      ? 'Submitted. Waiting for confirmation on Fuse.'
+      ? tx.slow
+        ? 'This is taking longer than usual. It is still pending on Fuse; this updates once it is confirmed.'
+        : 'Submitted. Waiting for confirmation on Fuse.'
       : busy
         ? 'Approve the request in your wallet. Nothing is sent until you confirm.'
         : 'Review the details, then confirm in your wallet.'
