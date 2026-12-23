@@ -22,6 +22,7 @@ export function registerAiCreditsDashboard(config: AiCreditsDashboardConfig = {}
     id: 'ai-credits',
     path: 'ai-credits',
     label: 'AI Credits',
+    title: 'GoodData Analytics | AI Credits | GoodDollar \u00d7 Antseed',
     component: AiCreditsDashboard,
   })
 }
