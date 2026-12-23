@@ -63,7 +63,10 @@ export const Interactive: StoryObj<InteractiveStoryArgs> = {
 
 // Injected wallet story — uses the browser's EIP-1193 provider (MetaMask, Rabby, etc).
 // Matches the citizen-claim-widget InjectedWallet pattern. NOT for CI.
-function InjectedWalletStory() {
+function InjectedWalletStory({
+  availableChainIds,
+  preferredChainId,
+}: { availableChainIds?: number[]; preferredChainId?: number } = {}) {
   const injectedProvider = getInjectedEip1193Provider()
   const usableProvider = isInjectedProviderUsable(injectedProvider)
 
@@ -81,13 +84,27 @@ function InjectedWalletStory() {
 
   return (
     <div data-testid="GoodReserveWidget-injected-wallet" style={{ width: 390 }}>
-      <GoodReserveWidget provider={injectedProvider} />
+      <GoodReserveWidget
+        provider={injectedProvider}
+        availableChainIdsOverride={availableChainIds}
+        preferredChainId={preferredChainId}
+      />
     </div>
   )
 }
 
 export const InjectedWallet: Story = {
   render: () => <InjectedWalletStory />,
+}
+
+// Host allowlist as the ecosystem wrapper forwards it. The preferred chain is
+// deliberately the excluded one: Reserve must never propose or execute it.
+export const InjectedWalletCeloOnly: Story = {
+  render: () => <InjectedWalletStory availableChainIds={[42220]} preferredChainId={50} />,
+}
+
+export const InjectedWalletBothChains: Story = {
+  render: () => <InjectedWalletStory availableChainIds={[42220, 50]} />,
 }
 
 // Live wallet test — uses real MetaMask/wallet extension for end-to-end testing.

@@ -110,6 +110,8 @@ const SELECTORS = {
   getExchangeIds: '0xdc162e36',
   getPoolExchange: '0x278488a4',
   getAmountOut: '0xa20f2305',
+  allowance: '0xdd62ed3e',
+  approve: '0x095ea7b3',
 } as const
 
 // Hosts of viem's default RPC for each chain.
@@ -179,6 +181,9 @@ function encodeEthCallResult(config: ReserveMockConfig, to: string, data: string
       ? `0x${toWord(toBaseUnits(MOCK_WALLET_STABLE_BALANCE, config.stableDecimals))}`
       : `0x${toWord(toBaseUnits(MOCK_WALLET_GD_BALANCE, GD_DECIMALS))}`
   }
+  // No allowance yet, so a swap starts with an approval the wallet is asked to sign.
+  if (isStable && selector === SELECTORS.allowance) return `0x${toWord(0n)}`
+  if (isStable && selector === SELECTORS.approve) return `0x${toWord(1n)}`
   if (isSameAddress(to, config.exchangeProvider) && selector === SELECTORS.getExchangeIds) {
     // bytes32[] with a single exchange id: offset, length, element.
     return `0x${toWord(32n)}${toWord(1n)}${MOCK_EXCHANGE_ID.slice(2)}`

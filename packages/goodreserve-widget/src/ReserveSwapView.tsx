@@ -21,7 +21,7 @@ import type {
   ReserveSwapWidgetAdapterResult,
   ReserveSwapWidgetAdapterState,
 } from './widgetRuntimeContract'
-import { CELO_CHAIN_ID, getReserveChainFromId, XDC_CHAIN_ID } from './constants'
+import { CELO_CHAIN_ID, getReserveChainFromId, isChainAllowed, XDC_CHAIN_ID } from './constants'
 import { amountFontSize, formatInputAmount, formatTokenAmount, sanitizeAmount } from './amount'
 
 /** Outer swap card. */
@@ -174,6 +174,7 @@ interface ReserveSwapViewProps {
   adapter: ReserveSwapWidgetAdapterResult
   /** Chain proposed by the unsupported-chain CTA. Defaults to Celo. */
   preferredChainId?: number
+  hideHeader?: boolean
 }
 
 // A single right-aligned key/value row inside the transaction details block.
@@ -231,15 +232,19 @@ function CollapsibleSection({
 }
 
 // ReserveSwapView is a thin dispatcher routing to per-state subcomponents.
-export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewProps) {
+export function ReserveSwapView({ adapter, preferredChainId, hideHeader = false }: ReserveSwapViewProps) {
   const { state } = adapter
   const network = networkLabel(state.chainId)
 
-  // Clamp the unsupported-chain switch target to a supported reserve chain.
+  // Clamp the unsupported-chain switch target to a reserve chain the host allows.
+  const selectableChains = ([CELO_CHAIN_ID, XDC_CHAIN_ID] as const).filter((id) =>
+    GoodReserveSDK.isChainEnvSupported(id, adapter.environment) && isChainAllowed(adapter.allowedChainIds, id),
+  )
   const switchTarget =
-    preferredChainId != null && getReserveChainFromId(preferredChainId) !== null
+    preferredChainId != null && getReserveChainFromId(preferredChainId) !== null &&
+    selectableChains.includes(preferredChainId as typeof selectableChains[number])
       ? preferredChainId
-      : CELO_CHAIN_ID
+      : selectableChains[0] ?? null
 
   if (state.status === 'sdk_initializing') {
     return <SdkInitializingView />
@@ -256,7 +261,7 @@ export function ReserveSwapView({ adapter, preferredChainId }: ReserveSwapViewPr
   }
 
   return (
-    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} />
+    <MainSwapView adapter={adapter} network={network} switchTarget={switchTarget} hideHeader={hideHeader} />
   )
 }
 
@@ -595,12 +600,14 @@ function MainSwapView({
   adapter,
   network,
   switchTarget,
+  hideHeader,
 }: {
   adapter: ReserveSwapWidgetAdapterResult
   network: string
-  switchTarget: number
+  switchTarget: number | null
+  hideHeader: boolean
 }) {
-  const { state, actions, targetChainId, networkError, environment } = adapter
+  const { state, actions, targetChainId, networkError, environment, allowedChainIds } = adapter
   const switching = targetChainId != null
   const selectorLocked = switching || state.status === 'confirm_dialog' ||
     state.status === 'slippage_selection' || state.status === 'approval_pending' || state.status === 'swap_pending'
@@ -627,7 +634,7 @@ function MainSwapView({
         {state.hasProvider && state.address && (
           <XStack aria-label="Reserve network" role="group" gap="$1" alignItems="center">
             {([CELO_CHAIN_ID, XDC_CHAIN_ID] as const).filter((chainId) =>
-              GoodReserveSDK.isChainEnvSupported(chainId, environment),
+              GoodReserveSDK.isChainEnvSupported(chainId, environment) && isChainAllowed(allowedChainIds, chainId),
             ).map((chainId) => {
               const selected = state.chainId === chainId
               return (
@@ -658,12 +665,16 @@ function MainSwapView({
             {networkError}
           </Text>
         )}
-        <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
-          Swap on {network}
-        </Heading>
-        <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
-          Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
-        </Text>
+        {!hideHeader && (
+          <>
+            <Heading level={3} fontSize={28} fontWeight="700" color="$primary">
+              Swap on {network}
+            </Heading>
+            <Text center fontSize={14} fontWeight="500" color="$secondaryColor">
+              Buy or sell GoodDollars on {network} using the GoodDollar Reserve.
+            </Text>
+          </>
+        )}
       </YStack>
 
       <SwapShell testID="GoodReserveWidget-shell">
@@ -820,14 +831,14 @@ function MainSwapView({
           fullWidth
           height={54}
           borderRadius="$3"
-          disabled={primaryCta.disabled || switching}
+          disabled={primaryCta.disabled || switching || (primaryCta.action === 'switchChain' && switchTarget === null)}
           onPress={async () => {
             if (primaryCta.action === 'connect') {
               await actions.connect()
               return
             }
             if (primaryCta.action === 'switchChain') {
-              await actions.switchChain(switchTarget)
+              if (switchTarget !== null) await actions.switchChain(switchTarget)
               return
             }
             if (primaryCta.action === 'confirm') {

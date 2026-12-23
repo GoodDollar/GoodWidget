@@ -648,6 +648,7 @@ interface CitizenClaimShellProps {
   onClaimSuccess?: (detail: CitizenClaimWidgetSuccessDetail) => void
   onClaimError?: (detail: CitizenClaimWidgetErrorDetail) => void
   initialTab?: CitizenClaimTab
+  hideHeader?: boolean
   nextTaskContent?: NextTaskContent | null
   nextTaskResolveNavigation?: (ctaTarget: string) => void | Promise<void>
   onNextTaskShown?: (payload: { contentId?: string }) => void
@@ -663,6 +664,7 @@ function CitizenClaimShell({
   onClaimSuccess,
   onClaimError,
   initialTab,
+  hideHeader = false,
   nextTaskContent,
   nextTaskResolveNavigation,
   onNextTaskShown,
@@ -684,6 +686,7 @@ function CitizenClaimShell({
         activeTab={activeTab}
         onTabChange={(tabId: string) => setActiveTab(tabId as CitizenClaimTab)}
         chainId={chainId ?? fallbackChainId ?? SupportedChains.XDC}
+        withConnectionStatus={!hideHeader}
       />
       {activeTab === 'claim' ? (
         <>
@@ -740,6 +743,7 @@ export function CitizenClaimWidget({
   onClaimSuccess,
   onClaimError,
   initialTab,
+  hideHeader = false,
   nextTaskContent,
   nextTaskResolveNavigation,
   onNextTaskShown,
@@ -771,6 +775,7 @@ export function CitizenClaimWidget({
         onClaimSuccess={onClaimSuccess}
         onClaimError={onClaimError}
         initialTab={initialTab}
+        hideHeader={hideHeader}
         nextTaskContent={nextTaskContent}
         nextTaskResolveNavigation={nextTaskResolveNavigation}
         onNextTaskShown={onNextTaskShown}

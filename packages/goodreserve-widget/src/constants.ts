@@ -5,6 +5,10 @@
 import { CELO_CHAIN_ID, XDC_CHAIN_ID, getReserveChainFromId } from '@goodsdks/good-reserve'
 export { CELO_CHAIN_ID, XDC_CHAIN_ID, getReserveChainFromId }
 
+/** `null` means the host set no allowlist; an array (even empty) restricts Reserve to those chains. */
+export const isChainAllowed = (allowed: readonly number[] | null | undefined, chainId: number): boolean =>
+  allowed == null || allowed.includes(chainId)
+
 // G$ decimals fallback used before the SDK's getReserveStats() returns.
 // G$: 18 decimal places on all supported Reserve chains (Celo, XDC).
 // (G$ uses 2 decimals on Fuse only, but the GoodReserve is not deployed on Fuse).
