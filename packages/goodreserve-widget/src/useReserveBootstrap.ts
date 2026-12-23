@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { erc20ABI, GoodReserveSDK } from '@goodsdks/good-reserve'
-import { createPublicClient, createWalletClient, custom, http, formatUnits, type Chain } from 'viem'
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  http,
+  formatUnits,
+  type Chain,
+  type PublicClient,
+} from 'viem'
 import { celo, xdc } from 'viem/chains'
 import type {
   ReserveSwapWidgetAdapterState,
@@ -65,7 +73,7 @@ export function balancesForDirection(
 // ---------------------------------------------------------------------------
 export interface ReserveRefs {
   sdkRef: React.MutableRefObject<GoodReserveSDK | null>
-  publicClientRef: React.MutableRefObject<ReturnType<typeof createPublicClient> | null>
+  publicClientRef: React.MutableRefObject<PublicClient | null>
   walletClientRef: React.MutableRefObject<ReturnType<typeof createWalletClient> | null>
   decimalsRef: React.MutableRefObject<{ stable: number; gd: number }>
   balancesRef: React.MutableRefObject<{ stable: string; gd: string }>
@@ -75,7 +83,7 @@ export interface ReserveRefs {
   statusRef: React.MutableRefObject<ReserveSwapWidgetAdapterState['status']>
   mountedRef: React.MutableRefObject<boolean>
   networkSwitchRef: React.MutableRefObject<symbol | null>
-  swapRequestRef: React.MutableRefObject<boolean>
+  swapRequestRef: React.MutableRefObject<symbol | null>
   /**
    * Notice to re-display once the next quote lands. The stale-quote path sets
    * this so the "review the new amount" message survives the quote_loading →
@@ -102,7 +110,7 @@ export function useReserveRefs(
   initialDirection: ReserveSwapWidgetAdapterState['direction'],
 ): ReserveRefs {
   const sdkRef = useRef<GoodReserveSDK | null>(null)
-  const publicClientRef = useRef<ReturnType<typeof createPublicClient> | null>(null)
+  const publicClientRef = useRef<PublicClient | null>(null)
   const walletClientRef = useRef<ReturnType<typeof createWalletClient> | null>(null)
   const decimalsRef = useRef({ stable: getStableDecimals(null), gd: DEFAULT_GD_DECIMALS })
   const balancesRef = useRef({ stable: '0.00', gd: '0.00' })
@@ -112,7 +120,7 @@ export function useReserveRefs(
   const statusRef = useRef<ReserveSwapWidgetAdapterState['status']>(initialStatus)
   const mountedRef = useRef(true)
   const networkSwitchRef = useRef<symbol | null>(null)
-  const swapRequestRef = useRef(false)
+  const swapRequestRef = useRef<symbol | null>(null)
   const quoteRefreshNoticeRef = useRef<string | null>(null)
   const quoteRequestIdRef = useRef(0)
   const forceApprovalRef = useRef(false)
@@ -216,6 +224,7 @@ export function useReserveBootstrap(
   const invalidateSdk = useCallback(() => {
     ++bootstrapRequestIdRef.current
     ++refs.quoteRequestIdRef.current
+    refs.swapRequestRef.current = null
     refs.sdkRef.current = null
     refs.publicClientRef.current = null
     refs.walletClientRef.current = null

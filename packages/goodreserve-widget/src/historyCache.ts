@@ -157,3 +157,18 @@ export function mergeSwaps(existing: CachedSwap[], found: CachedSwap[]): CachedS
     .sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex)
     .slice(0, MAX_CACHED_SWAPS)
 }
+
+// Index results are provisional. Even an empty RPC result supersedes one in a scanned block.
+export function withIndexedSwap(
+  swaps: CachedSwap[],
+  scanned: BlockRange[],
+  candidate: CachedSwap | null,
+) {
+  if (
+    !candidate ||
+    findContiguousCoverageFloor(scanned, candidate.blockNumber) !== null ||
+    swaps.some((swap) => swap.hash === candidate.hash && swap.logIndex === candidate.logIndex)
+  )
+    return swaps
+  return mergeSwaps(swaps, [candidate])
+}

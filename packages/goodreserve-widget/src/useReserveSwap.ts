@@ -56,12 +56,15 @@ export function useReserveSwap(
       return
     }
 
-    refs.swapRequestRef.current = true
+    const attempt = Symbol('swap')
+    refs.swapRequestRef.current = attempt
+    const isCurrent = () => refs.swapRequestRef.current === attempt && refs.sdkRef.current === sdk
+    applyStatePatch({ txHash: null, approvalTxHash: null })
     try {
       // Reject a stale quote even when the other network also supports Reserve.
       // This read is against the signing wallet, not the independent quote RPC.
       const activeChainId = await readActiveChainId()
-      if (refs.sdkRef.current !== sdk || refs.statusRef.current !== 'confirm_dialog') return
+      if (!isCurrent() || refs.statusRef.current !== 'confirm_dialog') return
       if (activeChainId === null) {
         applyStatePatch({
           status: 'quote_ready',
@@ -104,7 +107,7 @@ export function useReserveSwap(
         refs.forceApprovalRef.current ||
         allowanceReading.current === null ||
         allowanceReading.current < allowanceReading.required
-      if (refs.sdkRef.current !== sdk || refs.statusRef.current !== 'confirm_dialog') return
+      if (!isCurrent() || refs.statusRef.current !== 'confirm_dialog') return
       // The allowance read can be slow; do not ask the wallet to sign for an expired quote.
       if (state.quoteExpiresAt !== null && Date.now() >= state.quoteExpiresAt) {
         refreshExpiredQuote()
@@ -113,8 +116,6 @@ export function useReserveSwap(
       applyStatePatch({
         status: approvalNeeded ? 'approval_pending' : 'swap_pending',
         error: null,
-        txHash: null,
-        approvalTxHash: null,
         allowance: allowanceReading.view,
       })
 
@@ -141,7 +142,7 @@ export function useReserveSwap(
           allowanceReading.query,
           amountIn,
         )
-        if (refs.sdkRef.current !== sdk) return
+        if (!isCurrent()) return
         applyStatePatch({ approvalTxHash: approvalHash })
         const approvalReceipt = await publicClient.waitForTransactionReceipt({ hash: approvalHash })
         if (approvalReceipt.status !== 'success') {
@@ -151,9 +152,9 @@ export function useReserveSwap(
           publicClient,
           allowanceReading.query,
           amountIn,
-          () => refs.sdkRef.current !== sdk,
+          () => !isCurrent(),
         )
-        if (refs.sdkRef.current !== sdk) return
+        if (!isCurrent()) return
         if (visibleAllowance === null) {
           throw new Error('Approved allowance not visible yet.')
         }
@@ -175,27 +176,14 @@ export function useReserveSwap(
         })
       }
 
-      const broker = sdk.getSwapSpender().toLowerCase()
-      const swapSelector = toFunctionSelector(
-        'swapIn(address,bytes32,address,address,uint256,uint256)',
-      )
-      // The SDK uses one callback for both swap and fallback approval broadcasts.
-      // Show a pending swap only after identifying the actual broker call.
+      // SDK fallback approvals also invoke onHash. Only publish a verified broker call.
       const onHash = (hash: `0x${string}`) => {
-        void publicClient
-          .getTransaction({ hash })
-          .then((tx) => {
-            if (
-              refs.sdkRef.current === sdk &&
-              refs.statusRef.current === 'swap_pending' &&
-              tx.to?.toLowerCase() === broker &&
-              tx.input.startsWith(swapSelector)
-            ) {
-              applyStatePatch({ txHash: hash })
-            }
-          })
-          // The RPC may not see the transaction until its receipt. Do not delay the swap.
-          .catch(() => undefined)
+        void trackSwapHash(
+          () => publicClient.getTransaction({ hash }),
+          allowanceReading.query.spender,
+          isCurrent,
+          () => applyStatePatch({ txHash: hash }),
+        )
       }
 
       const result =
@@ -203,7 +191,7 @@ export function useReserveSwap(
           ? await sdk.buy(stableToken, amountIn, minReturn, onHash)
           : await sdk.sell(stableToken, amountIn, minReturn, onHash)
 
-      if (refs.sdkRef.current !== sdk) return
+      if (!isCurrent()) return
       refs.quoteRefreshNoticeRef.current = null
       refs.forceApprovalRef.current = false
       applyStatePatch({
@@ -224,10 +212,10 @@ export function useReserveSwap(
       // Only publish the failure while this attempt's draft is still on screen; if the user
       // changed direction or amount meanwhile, a late failure must not overwrite the new draft.
       const attemptStillOnScreen = ATTEMPT_STATUSES.includes(refs.statusRef.current)
-      if (refs.sdkRef.current === sdk && !attemptStillOnScreen) {
+      if (isCurrent() && !attemptStillOnScreen) {
         console.error('[GoodReserveWidget] swap attempt failed after its draft was replaced', err)
       }
-      if (refs.sdkRef.current === sdk && attemptStillOnScreen) {
+      if (isCurrent() && attemptStillOnScreen) {
         // An allowance failure makes the next attempt approve again; the pre-flight read of the
         // next attempt also forces approval when the allowance is missing or unreadable.
         refs.forceApprovalRef.current = isAllowanceError(err)
@@ -254,7 +242,7 @@ export function useReserveSwap(
           })
       }
     } finally {
-      refs.swapRequestRef.current = false
+      if (refs.swapRequestRef.current === attempt) refs.swapRequestRef.current = null
     }
   }, [
     applyStatePatch,
@@ -273,4 +261,28 @@ export function useReserveSwap(
     state.status,
     state.tokenInSymbol,
   ])
+}
+
+// A broadcast can reach the wallet before the read RPC. Retry independently of receipt waiting.
+export async function trackSwapHash(
+  lookup: () => Promise<{ to: string | null; input: string }>,
+  broker: string,
+  isCurrent: () => boolean,
+  publish: () => void,
+) {
+  const selector = toFunctionSelector('swapIn(address,bytes32,address,address,uint256,uint256)')
+  for (const delay of [0, 500, 1000, 2000, 4000]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    if (!isCurrent()) return
+    const tx = await lookup().catch(() => null)
+    if (!tx) continue
+    if (
+      isCurrent() &&
+      tx.to?.toLowerCase() === broker.toLowerCase() &&
+      tx.input.startsWith(selector)
+    ) {
+      publish()
+    }
+    return
+  }
 }

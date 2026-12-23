@@ -8,11 +8,12 @@ import type {
 } from './widgetRuntimeContract'
 import { CELO_CHAIN_ID, HISTORY_LOOKBACK_DAYS, IDLE_HISTORY_VIEW, XDC_CHAIN_ID } from './constants'
 import {
+  addCoverage,
   buildHistoryCacheKey,
   findContiguousCoverageFloor,
   getBrowserStorage,
   loadHistoryCache,
-  mergeSwaps,
+  withIndexedSwap,
   saveHistoryCache,
   type CachedSwap,
   type HistoryCache,
@@ -115,6 +116,7 @@ export function useReserveHistory(
   }, [rebuildSdk, refs])
 
   const { activeTab, address, chainId, status } = state
+  const confirmedHash = status === 'swap_success' ? state.txHash : null
   const sdkAvailable = !STATUSES_WITHOUT_SDK.includes(status)
   const shouldScan =
     !mockState && activeTab === 'activity' && sdkAvailable && address !== null && chainId !== null
@@ -169,6 +171,8 @@ export function useReserveHistory(
     let candidate: CachedSwap | null = null
     let latestView = { ...IDLE_HISTORY_VIEW, status: 'loading' as ReserveHistoryView['status'] }
     let latestCache = cachedBeforeScan
+    // Include unfinalized chunks for this scan only. Never persist their coverage.
+    let scanned = cachedBeforeScan.coverage
     let scanDone = false
     const paintHistory = (
       cache: HistoryCache,
@@ -177,15 +181,7 @@ export function useReserveHistory(
     ) => {
       latestCache = cache
       latestView = { ...IDLE_HISTORY_VIEW, ...view }
-      const indexedSwap = candidate
-      const swaps =
-        indexedSwap &&
-        !scanDone &&
-        !cache.swaps.some(
-          (swap) => swap.hash === indexedSwap.hash && swap.logIndex === indexedSwap.logIndex,
-        )
-          ? mergeSwaps(cache.swaps, [indexedSwap])
-          : cache.swaps
+      const swaps = withIndexedSwap(cache.swaps, scanned, scanDone ? null : candidate)
       publishView({
         ...latestView,
         items: buildHistoryItems({
@@ -224,7 +220,7 @@ export function useReserveHistory(
           integratorRpcUrls,
         )
         if (isCancelled()) return
-        const headBlock = Number(await publicClient.getBlockNumber())
+        const headBlock = Number(await publicClient.getBlockNumber({ cacheTime: 0 }))
         if (isCancelled()) return
         const fetchSwaps = createSwapLogFetcher({ ...route, publicClient })
 
@@ -235,9 +231,10 @@ export function useReserveHistory(
           cache: cachedBeforeScan,
           fetchSwaps,
           isCancelled,
-          onProgress: ({ cache, remainingWeeks, newestWeekDone }) => {
+          onProgress: ({ cache, scannedRange, remainingWeeks, newestWeekDone }) => {
             // A superseded scan must not overwrite what a newer scan already stored.
             if (isCancelled()) return
+            scanned = addCoverage(scanned, scannedRange)
             saveHistoryCache(storage, cacheKey, cache)
             const inputs = { ...viewBase, cache, headBlock }
             paintHistory(cache, headBlock, {
@@ -295,8 +292,8 @@ export function useReserveHistory(
       indexedAbort.abort()
       clearTimeout(indexedDeadline)
     }
-    // Only wallet, chain, environment and explicit refreshes restart a scan.
-  }, [shouldScan, address, chainId, environment, scanRequestNonce, xdcRpcUrl])
+    // Re-read the head when a swap confirms while Activity is already open.
+  }, [shouldScan, confirmedHash, address, chainId, environment, scanRequestNonce, xdcRpcUrl])
 
   return { refreshHistory }
 }

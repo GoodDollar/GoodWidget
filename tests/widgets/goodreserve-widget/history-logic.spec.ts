@@ -16,6 +16,7 @@ import {
   findUncoveredRanges,
   loadHistoryCache,
   mergeSwaps,
+  withIndexedSwap,
   saveHistoryCache,
   type BlockRange,
   type CachedSwap,
@@ -242,6 +243,9 @@ test.describe('swap history scan', () => {
   })
 
   test('stops as incomplete and keeps found swaps when every RPC keeps failing', async () => {
+    let scanned: BlockRange[] = []
+    const candidate = createSwap(HEAD_BLOCK - 1)
+    expect(withIndexedSwap([], scanned, candidate)).toEqual([candidate])
     let healthyRequestsLeft = 1
     const found = createSwap(HEAD_BLOCK - 100)
     const fetchSwaps = async (range: BlockRange): Promise<CachedSwap[]> => {
@@ -255,10 +259,15 @@ test.describe('swap history scan', () => {
       cache: createEmptyHistoryCache(),
       fetchSwaps,
       isCancelled: () => false,
-      onProgress: () => undefined,
+      onProgress: ({ scannedRange }) => {
+        scanned = addCoverage(scanned, scannedRange)
+      },
     })
 
     expect(result.incomplete).toBe(true)
+    // The provisional tail was checked, even though it must be read again on the next scan.
+    expect(findContiguousCoverageFloor(result.cache.coverage, candidate.blockNumber)).toBeNull()
+    expect(withIndexedSwap(result.cache.swaps, scanned, candidate)).toEqual([found])
     expect(result.cache.swaps.map((swap) => swap.blockNumber)).toEqual([found.blockNumber])
     // The failed range is not marked as scanned, so the next run retries it.
     const uncovered = findUncoveredRanges(result.cache.coverage, {

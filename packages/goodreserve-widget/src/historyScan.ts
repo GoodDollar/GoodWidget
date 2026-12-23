@@ -38,6 +38,7 @@ export function daysToBlocks(days: number, blockTimeSeconds: number): number {
 }
 
 export interface HistoryScanProgress {
+  scannedRange: BlockRange
   cache: HistoryCache
   /** Weeks of the lookback window still unscanned after this step. */
   remainingWeeks: number
@@ -151,6 +152,7 @@ export async function scanSwapHistory(
       }
       nextToBlock = chunkRange.fromBlock - 1
       onProgress({
+        scannedRange: chunkRange,
         cache,
         remainingWeeks:
           weekSlices.length - sliceIndex - (nextToBlock < weekSlice.fromBlock ? 1 : 0),
