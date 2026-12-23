@@ -18,7 +18,7 @@ function busyLabel(tx: GovTx): string {
 function stakeSteps(tx: GovTx): StepperStepItem[] {
   const atStake = tx.step === 'stake' || !tx.needsApprove
   const failed = tx.phase === 'failed'
-  const idle = tx.phase === 'review'
+  const idle = tx.phase === 'review' || tx.phase === 'rejected'
   return [
     {
       id: 'approve',
@@ -30,7 +30,7 @@ function stakeSteps(tx: GovTx): StepperStepItem[] {
       id: 'stake',
       title: 'Stake G$',
       description: 'Stake the approved amount on Fuse.',
-      status: atStake ? (failed ? 'failed' : 'active') : 'pending',
+      status: atStake ? (failed ? 'failed' : idle ? 'ready' : 'active') : 'pending',
     },
   ]
 }

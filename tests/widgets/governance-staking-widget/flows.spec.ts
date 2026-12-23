@@ -12,6 +12,10 @@ import {
   startWithdraw,
 } from './helpers'
 
+type MockTimestamps = {
+  __govMock: { failFirstTimestamp(on: boolean): void; timestampRequests(): string[][] }
+}
+
 const drawer = (page: Page) => page.getByTestId('gov-drawer')
 const openDrawer = (page: Page) => page.locator('[data-testid="gov-drawer"][data-open="true"]')
 const closeButton = (page: Page) => page.getByRole('button', { name: 'Close', exact: true })
@@ -252,11 +256,13 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
     await page.getByTestId('gov-amount-review').click()
     await expect(drawer(page).getByText('Approve G$')).toBeVisible()
     await expect(drawer(page).getByText('Completed')).toBeVisible()
-    await expect(drawer(page).getByText('Ready')).toHaveCount(0)
+    await expect(drawer(page).getByText('Ready')).toBeVisible()
+    await expect(drawer(page).getByText('In progress')).toHaveCount(0)
     await shot(page, 'gsw-26-stake-review-already-approved')
 
     await page.getByTestId('gov-drawer-confirm').click()
     await expect.poll(() => openPrompts(page)).toBe(1)
+    await expect(drawer(page).getByText('In progress')).toBeVisible()
     expect(await mockCalls(page)).toMatchObject([{ kind: 'stake', amount: '10000' }])
     await control(page, 'confirm')
     await expect(page.getByTestId('gov-drawer-confirm')).toContainText('Staking')
@@ -280,6 +286,39 @@ test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
 })
 
 test.describe('GovernanceStakingWidget History errors', () => {
+  test('one failing block read keeps the other dates and Refresh retries only the missing one', async ({
+    page,
+  }) => {
+    await openStory(page, 'history-long')
+    await page.evaluate(() => {
+      ;(window as unknown as MockTimestamps).__govMock.failFirstTimestamp(true)
+    })
+    await openHistory(page)
+    const dates = page.getByTestId('gov-history-row-date')
+    await expect(dates).toHaveCount(10)
+    await expect(dates.filter({ hasText: 'Date unavailable' })).toHaveCount(1)
+    await expect(dates.filter({ hasText: 'Loading date' })).toHaveCount(0)
+    await expect(dates.filter({ hasNotText: /unavailable|Loading date/ })).toHaveCount(9)
+    const first = await page.evaluate(() =>
+      (window as unknown as MockTimestamps).__govMock.timestampRequests(),
+    )
+    expect(first).toHaveLength(1)
+    expect(first[0]).toHaveLength(10)
+    await shot(page, 'gsw-27-history-date-unavailable')
+
+    await page.evaluate(() => {
+      ;(window as unknown as MockTimestamps).__govMock.failFirstTimestamp(false)
+    })
+    await page.getByTestId('gov-history-refresh').click()
+    await expect(dates.filter({ hasText: 'Date unavailable' })).toHaveCount(0)
+    await expect(dates.filter({ hasNotText: /unavailable|Loading date/ })).toHaveCount(10)
+    const all = await page.evaluate(() =>
+      (window as unknown as MockTimestamps).__govMock.timestampRequests(),
+    )
+    expect(all).toHaveLength(2)
+    expect(all[1]).toEqual([first[0][0]])
+  })
+
   test('RPC error shows an error state and Try again recovers', async ({ page }) => {
     await openStory(page, 'history-load-error')
     await openHistory(page)

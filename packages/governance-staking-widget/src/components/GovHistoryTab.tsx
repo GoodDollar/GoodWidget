@@ -48,7 +48,15 @@ export function GovHistoryHeader({
   )
 }
 
-function GovHistoryRow({ row, timestamp }: { row: HistoryRow; timestamp: number | undefined }) {
+function GovHistoryRow({
+  row,
+  timestamp,
+  datesLoading,
+}: {
+  row: HistoryRow
+  timestamp: number | undefined
+  datesLoading: boolean
+}) {
   const pending = row.status === 'pending'
   return (
     <YStack
@@ -74,7 +82,9 @@ function GovHistoryRow({ row, timestamp }: { row: HistoryRow; timestamp: number 
             ? 'Waiting for confirmation'
             : timestamp !== undefined
               ? formatDate(timestamp)
-              : ' '}
+              : datesLoading
+                ? 'Loading date...'
+                : 'Date unavailable'}
         </Text>
         <ExplorerLink hash={row.hash} />
       </XStack>
@@ -87,6 +97,7 @@ export function GovHistoryTab({
   rows,
   visibleCount,
   timestamps,
+  datesLoading,
   refreshing,
   refreshFailed,
   onRefresh,
@@ -96,6 +107,7 @@ export function GovHistoryTab({
   rows: HistoryRow[]
   visibleCount: number
   timestamps: Record<string, number>
+  datesLoading: boolean
   refreshing: boolean
   refreshFailed: boolean
   onRefresh: () => void
@@ -183,6 +195,7 @@ export function GovHistoryTab({
               timestamp={
                 row.blockNumber !== null ? timestamps[row.blockNumber.toString()] : undefined
               }
+              datesLoading={datesLoading}
             />
           ))}
           {rows.length > visibleCount ? (

@@ -141,13 +141,15 @@ export class ProductionGovStakingService implements GovStakingService {
   async readBlockTimestamps(blockNumbers: bigint[]): Promise<Record<string, number>> {
     const client = await this.publicClient
     const unique = [...new Set(blockNumbers.map((block) => block.toString()))]
-    const entries = await Promise.all(
+    const settled = await Promise.allSettled(
       unique.map(async (block) => {
         const { timestamp } = await client.getBlock({ blockNumber: BigInt(block) })
         return [block, Number(timestamp)] as const
       }),
     )
-    return Object.fromEntries(entries)
+    return Object.fromEntries(
+      settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
+    )
   }
 
   async waitForReceipt(hash: string): Promise<GovReceipt> {

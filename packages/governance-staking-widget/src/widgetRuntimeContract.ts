@@ -28,6 +28,7 @@ export interface GovStakingService {
   /** One staker-filtered log read from the fixed lower bound to the latest block. */
   readHistory(account: string): Promise<RawLog[]>
   /** Block timestamps (seconds), keyed by block number string; only for rows on screen. */
+  /** Timestamps for the blocks that could be read; a block that fails is left out, not thrown. */
   readBlockTimestamps(blockNumbers: bigint[]): Promise<Record<string, number>>
   waitForReceipt(hash: string): Promise<GovReceipt>
   withdraw(context: GovTxContext, amount: bigint): Promise<string>

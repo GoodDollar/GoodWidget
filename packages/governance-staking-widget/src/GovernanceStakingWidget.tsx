@@ -275,6 +275,7 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
           rows={historyRows}
           visibleCount={history.visibleCount + (history.status === 'ready' ? extraRows.extra : 0)}
           timestamps={history.timestamps}
+          datesLoading={history.datesLoading}
           refreshing={history.refreshing}
           refreshFailed={history.refreshFailed}
           onRefresh={history.refresh}

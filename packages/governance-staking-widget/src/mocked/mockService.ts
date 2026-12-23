@@ -84,6 +84,10 @@ export interface MockServiceControls {
   setPositionMode(mode: Mode): void
   setHistoryMode(mode: Mode): void
   setHistoryLogs(logs: RawLog[]): void
+  /** While on, the first block of every timestamp batch fails to read (left out of the result). */
+  failFirstTimestamp(on: boolean): void
+  /** Block batches requested for timestamps, in order. */
+  timestampRequests(): string[][]
   /** Number of times History was requested. */
   historyReads(): number
   positionReads(): number
@@ -113,6 +117,8 @@ export function createMockGovStakingService(
   let nextHash = 0xb000
   let positionReads = 0
   let historyReads = 0
+  let failFirstTimestamp = false
+  const timestampRequests: string[][] = []
 
   const calls: MockTxCall[] = []
   const prompts: Array<{
@@ -236,6 +242,10 @@ export function createMockGovStakingService(
       allLogs = logs
       visibleLogs = logs
     },
+    failFirstTimestamp(on) {
+      failFirstTimestamp = on
+    },
+    timestampRequests: () => timestampRequests.map((batch) => [...batch]),
     historyReads: () => historyReads,
     positionReads: () => positionReads,
   }
@@ -258,8 +268,10 @@ export function createMockGovStakingService(
       return [...visibleLogs]
     },
     async readBlockTimestamps(blockNumbers) {
+      timestampRequests.push(blockNumbers.map((block) => block.toString()))
+      const readable = failFirstTimestamp ? blockNumbers.slice(1) : blockNumbers
       return Object.fromEntries(
-        blockNumbers.map((block) => [block.toString(), fixtureTimestamp(block)] as const),
+        readable.map((block) => [block.toString(), fixtureTimestamp(block)] as const),
       )
     },
     waitForReceipt(hash) {

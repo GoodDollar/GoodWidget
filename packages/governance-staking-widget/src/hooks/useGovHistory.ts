@@ -32,6 +32,8 @@ export function useGovHistory(service: GovStakingService, account: string | null
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE)
   const [timestamps, setTimestamps] = useState<Record<string, number>>({})
   const [staleToken, setStaleToken] = useState(0)
+  const [dateRetry, setDateRetry] = useState(0)
+  const [settledKey, setSettledKey] = useState<string | null>(null)
   const requestRef = useRef(0)
   const loadedRef = useRef<{ account: string; token: number } | null>(null)
 
@@ -110,30 +112,43 @@ export function useGovHistory(service: GovStakingService, account: string | null
   const current: HistoryState = state.account === account ? state : IDLE
 
   const visibleRows = current.rows.slice(0, visibleCount)
-  const missing = visibleRows
+  const visibleKey = visibleRows
     .map((row) => row.blockNumber)
-    .filter(
-      (block): block is bigint => block !== null && timestamps[block.toString()] === undefined,
-    )
-  const missingKey = missing.map((block) => block.toString()).join(',')
+    .filter((block): block is bigint => block !== null)
+    .map((block) => block.toString())
+    .join(',')
+  const timestampsRef = useRef(timestamps)
+  timestampsRef.current = timestamps
+  const attemptKey = `${visibleKey}|${dateRetry}`
+  const hasMissing =
+    visibleKey !== '' && visibleKey.split(',').some((block) => timestamps[block] === undefined)
+  const datesLoading = hasMissing && settledKey !== attemptKey
 
   useEffect(() => {
-    if (missingKey === '') return
+    const missing =
+      visibleKey === ''
+        ? []
+        : visibleKey.split(',').filter((block) => timestampsRef.current[block] === undefined)
+    if (missing.length === 0) return
     let cancelled = false
     service
-      .readBlockTimestamps(missingKey.split(',').map((block) => BigInt(block)))
+      .readBlockTimestamps(missing.map((block) => BigInt(block)))
       .then((next) => {
         if (!cancelled) setTimestamps((prev) => ({ ...prev, ...next }))
       })
       .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSettledKey(attemptKey)
+      })
     return () => {
       cancelled = true
     }
-  }, [service, missingKey])
+  }, [service, visibleKey, attemptKey])
 
   const refresh = useCallback(() => {
     if (!account) return
     loadedRef.current = { account, token: staleToken }
+    setDateRetry((count) => count + 1)
     void load(account, current.status === 'ready' ? 'refresh' : 'first')
   }, [account, staleToken, load, current.status])
 
@@ -145,6 +160,7 @@ export function useGovHistory(service: GovStakingService, account: string | null
     rows: current.rows,
     visibleCount,
     timestamps,
+    datesLoading,
     refreshing: current.refreshing,
     refreshFailed: current.refreshFailed,
     refresh,
