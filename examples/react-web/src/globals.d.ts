@@ -8,6 +8,7 @@ interface Window {
 
 interface ImportMetaEnv {
   readonly VITE_MIGRATION_API_BASE_URL?: string
+  readonly VITE_FUSE_RPC_URL?: string
 }
 
 interface ImportMeta {

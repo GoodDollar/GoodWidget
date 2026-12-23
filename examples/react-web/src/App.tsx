@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { GoodWidgetProvider, useWallet, useHost } from '@goodwidget/core'
 import { ClaimWidget } from '@goodwidget/claim-widget-theme-demo'
 import { StakingMigrationWidget } from '@goodwidget/staking-migration-widget'
+import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
 import {
   getThemeManifest,
   MiniAppShell,
@@ -168,6 +169,14 @@ function OverrideShowcase() {
             <StakingMigrationWidget
               provider={typeof window !== 'undefined' ? window.ethereum : undefined}
               migrationApiBaseUrl={import.meta.env.VITE_MIGRATION_API_BASE_URL}
+            />
+          </YStack>
+
+          <YStack gap="$2">
+            <Text variant="label">GovernanceStakingWidget:</Text>
+            <GovernanceStakingWidget
+              provider={typeof window !== 'undefined' ? window.ethereum : undefined}
+              rpcUrl={import.meta.env.VITE_FUSE_RPC_URL}
             />
           </YStack>
 
