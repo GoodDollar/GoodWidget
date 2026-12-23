@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react'
+import React, { useMemo } from 'react'
 import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
 import type { EIP1193Provider } from '@goodwidget/core'
 import {
@@ -11,6 +11,11 @@ import {
   useDisconnect,
 } from '@goodwidget/embed/appkit-provider'
 
+const FUSE_CHAIN_ID = 122
+const FUSE_APPKIT_NETWORK = DEFAULT_APPKIT_NETWORKS.find(
+  (network) => Number(network.id) === FUSE_CHAIN_ID,
+)
+
 const SWITCH_CHAIN_MANUAL_SELECTION_ERROR =
   'Select the network in the wallet dialog, then try again.'
 
@@ -20,8 +25,6 @@ function ReownGovernanceStakingWidget() {
   const { address: appKitAddress, status: accountStatus } = useAppKitAccount()
   const { walletProvider } = useAppKitProvider<EIP1193Provider | undefined>('eip155')
   const { chainId, switchNetwork, approvedCaipNetworkIds } = useAppKitNetwork()
-  const appKitAddressRef = useRef(appKitAddress)
-  appKitAddressRef.current = appKitAddress
 
   // AppKit reports no address both while restoring a session and once it has settled on "no
   // wallet". Only the second is a real override; a restored "connected" also needs its provider.
@@ -47,10 +50,9 @@ function ReownGovernanceStakingWidget() {
     <GovernanceStakingWidget
       provider={walletProvider}
       connectOverride={async () => {
+        // open() resolves as soon as the window opens, not when it closes. The connected
+        // address flows back through addressOverride, so a closed window needs no error.
         await open({ view: 'Connect' })
-        if (!appKitAddressRef.current) {
-          throw new Error('wallet_connect_cancelled')
-        }
       }}
       disconnectOverride={async () => {
         await disconnect()
@@ -96,6 +98,7 @@ export function App() {
       <div style={{ width: '100%', maxWidth: 440 }} data-testid="staking-frame">
         {projectId ? (
           <DefaultAppKitProvider
+            defaultNetwork={FUSE_APPKIT_NETWORK}
             enableWallets
             enableInjected
             metadata={{
