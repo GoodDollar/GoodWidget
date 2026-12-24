@@ -79,23 +79,20 @@ export function useGovHistory(service: GovStakingService, account: string | null
     [service],
   )
 
+  // Rows and block dates belong to one account on one service; drop them when either changes.
+  const serviceRef = useRef(service)
   useEffect(() => {
-    if (!account) {
-      requestRef.current += 1
-      loadedRef.current = null
-      setState(IDLE)
-      setVisibleCount(HISTORY_PAGE_SIZE)
-      setTimestamps({})
-      return
-    }
-    if (loadedRef.current && loadedRef.current.account !== account) {
-      requestRef.current += 1
-      loadedRef.current = null
-      setState(IDLE)
-      setVisibleCount(HISTORY_PAGE_SIZE)
-      setTimestamps({})
-    }
-  }, [account])
+    const serviceChanged = serviceRef.current !== service
+    serviceRef.current = service
+    const accountChanged = loadedRef.current !== null && loadedRef.current.account !== account
+    if (account && !serviceChanged && !accountChanged) return
+    requestRef.current += 1
+    loadedRef.current = null
+    setState(IDLE)
+    setVisibleCount(HISTORY_PAGE_SIZE)
+    setTimestamps({})
+    setSettledKey(null)
+  }, [account, service])
 
   useEffect(() => {
     if (!active || !account) return

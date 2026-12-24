@@ -2,6 +2,7 @@ export { GovHeader } from './GovHeader'
 export type { GovHeaderMode } from './GovHeader'
 export {
   GovConnect,
+  GovHostWaiting,
   GovWrongNetwork,
   GovReadError,
   GovEmpty,

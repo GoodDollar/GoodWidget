@@ -21,6 +21,17 @@ export function GovConnect({ onConnect, busy }: { onConnect: () => void; busy: b
   )
 }
 
+export function GovHostWaiting() {
+  return (
+    <StateCard
+      testId="gov-host-waiting"
+      icon="wallet"
+      title="Waiting for your wallet"
+      description="Your wallet has not shared an account yet. Your stake will show here as soon as it does."
+    />
+  )
+}
+
 export function GovWrongNetwork({
   onSwitch,
   busy,
@@ -46,7 +57,13 @@ export function GovWrongNetwork({
             testId="gov-switch-network"
           />
           {error ? (
-            <Text fontSize="$1" color="$error" textAlign="center" data-testid="gov-switch-error">
+            <Text
+              fontSize="$1"
+              color="$error"
+              textAlign="center"
+              role="alert"
+              data-testid="gov-switch-error"
+            >
               {error}
             </Text>
           ) : null}

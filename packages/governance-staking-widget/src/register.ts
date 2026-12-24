@@ -20,7 +20,13 @@ export async function register(tagName: string = DEFAULT_TAG_NAME): Promise<stri
     // The auto-registration and an explicit caller can both pass the outer
     // check before this import settles; re-check so the loser is a no-op.
     if (!customElements.get(tagName)) {
-      customElements.define(tagName, GovernanceStakingWidgetElement)
+      // A constructor can be defined once, so every other tag gets its own subclass.
+      customElements.define(
+        tagName,
+        tagName === DEFAULT_TAG_NAME
+          ? GovernanceStakingWidgetElement
+          : class extends GovernanceStakingWidgetElement {},
+      )
     }
   }
   return tagName

@@ -56,6 +56,10 @@ export const Embedded: Story = {
   render: () => <GovernanceStakingFixture embedded />,
 }
 
+export const EmbeddedNoWallet: Story = {
+  render: () => <GovernanceStakingFixture embedded connected={false} />,
+}
+
 export const DepositsEnabled: Story = {
   render: () => <GovernanceStakingFixture depositsEnabled />,
 }

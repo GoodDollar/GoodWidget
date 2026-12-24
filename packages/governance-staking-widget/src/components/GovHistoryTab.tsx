@@ -181,6 +181,13 @@ export function GovHistoryTab({
 
       {hasRows ? (
         <YStack alignSelf="stretch" gap="$2">
+          {status === 'error' ? (
+            <InlineMessage
+              tone="error"
+              message="Your staking history could not be loaded from Fuse. Use Refresh to try again."
+              testId="gov-history-load-error"
+            />
+          ) : null}
           {refreshFailed ? (
             <InlineMessage
               tone="error"

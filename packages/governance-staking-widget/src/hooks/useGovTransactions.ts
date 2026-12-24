@@ -51,6 +51,9 @@ export const MESSAGES = {
   accountChanged: 'The connected account changed. Close this and start again.',
   walletUnavailable: 'Your wallet is locked or disconnected. Reconnect it, then try again.',
   wrongNetwork: 'Your wallet is not on Fuse. Switch to Fuse, then try again.',
+  approvedNotStaked: 'Approval confirmed. The stake was not sent.',
+  otherPending:
+    'Another transaction, from a different account or network, is still confirming. Wait for it to finish, then try again.',
 } as const
 
 const BUSY: ReadonlySet<GovTxPhase> = new Set(['awaiting_wallet', 'confirming'])
@@ -249,33 +252,51 @@ export function useGovTransactions({
         }
       }
 
+      // Once Approve has confirmed, a failed or declined Stake must not claim nothing was sent.
+      let approved = false
+
       const rejectOrFail = (error: unknown) => {
         if (!isUserRejection(error)) {
-          settleFailure(MESSAGES.sendFailed, null)
+          settleFailure(approved ? MESSAGES.approvedNotStaked : MESSAGES.sendFailed, null)
           return
         }
+        const message = approved ? MESSAGES.approvedNotStaked : MESSAGES.rejected
         const current = txRef.current
         if (current && current.id === id && drawerRef.current) {
-          patchTx(id, { phase: 'rejected', error: MESSAGES.rejected, hash: null })
+          patchTx(id, { phase: 'rejected', error: message, hash: null })
         } else {
           if (current && current.id === id) dropTx(id)
-          setCardError({ account: owner, message: MESSAGES.rejected, hash: null })
+          setCardError({ account: owner, message, hash: null })
         }
       }
 
-      const live = await verifyAccount().catch(() => null)
-      if (live === null) {
-        patchTx(id, { phase: 'failed', error: MESSAGES.walletUnavailable })
+      // The wallet, not this widget, decides what is signed, so ask it again before each request.
+      const liveProblem = async (): Promise<string | null> => {
+        const live = await verifyAccount().catch(() => null)
+        if (live === null) return MESSAGES.walletUnavailable
+        if (!sameAddress(live, owner)) return MESSAGES.accountChanged
+        const liveChain = await readLiveChainId(provider, contextRef.current.chainId)
+        if (liveChain !== FUSE_CHAIN_ID || liveChain !== ownerChainId) return MESSAGES.wrongNetwork
+        return null
+      }
+
+      const startProblem = await liveProblem()
+      if (startProblem !== null) {
+        patchTx(id, { phase: 'failed', error: startProblem })
         return
       }
-      if (!sameAddress(live, owner)) {
-        patchTx(id, { phase: 'failed', error: MESSAGES.accountChanged })
-        return
-      }
-      const liveChain = await readLiveChainId(provider, contextRef.current.chainId)
-      if (liveChain !== FUSE_CHAIN_ID || liveChain !== ownerChainId) {
-        patchTx(id, { phase: 'failed', error: MESSAGES.wrongNetwork })
-        return
+
+      // True while this run is still mounted, still the widget's transaction and the wallet
+      // still shows the same account on Fuse. Otherwise it settles the failure and returns false.
+      const canRequest = async (): Promise<boolean> => {
+        if (!aliveRef.current || txRef.current?.id !== id) return false
+        const problem = await liveProblem()
+        if (!aliveRef.current || txRef.current?.id !== id) return false
+        if (problem !== null) {
+          settleFailure(problem, null)
+          return false
+        }
+        return true
       }
 
       const context = { account: owner, provider }
@@ -335,12 +356,15 @@ export function useGovTransactions({
         if (kind === 'stake') {
           if (amount === null) throw new Error('missing amount')
           const position = await service.readPosition(owner)
+          if (!(await canRequest())) return
           if (position.allowance < amount) {
             patchTx(id, { needsApprove: true })
             patchTx(id, { phase: 'awaiting_wallet', step: 'approve', error: null, hash: null })
             const approveHash = await service.approve(context, amount)
             const approval = await confirmOne(approveHash, 'approve')
             if (approval === null || !settleReceipt(approval)) return
+            approved = true
+            if (!(await canRequest())) return
           }
           patchTx(id, { phase: 'awaiting_wallet', step: 'stake', error: null, hash: null })
           hash = await service.stake(context, amount)
@@ -383,13 +407,12 @@ export function useGovTransactions({
     }) => {
       if (!account || chainId === null) return
       const current = txRef.current
-      if (
-        current &&
-        isBusyPhase(current.phase) &&
-        sameAddress(current.account, account) &&
-        current.chainId === chainId
-      ) {
-        setDrawer(true)
+      if (current && isBusyPhase(current.phase)) {
+        if (sameAddress(current.account, account) && current.chainId === chainId) {
+          setDrawer(true)
+        } else {
+          setCardError({ account, message: MESSAGES.otherPending, hash: null })
+        }
         return
       }
       idRef.current += 1

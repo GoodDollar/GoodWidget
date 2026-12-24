@@ -44,20 +44,40 @@ export function useGovStake(service: GovStakingService, account: string | null, 
   const floorRef = useRef(0n)
   const confirmRef = useRef(0)
   const pollBusyRef = useRef(false)
+  const shownRef = useRef(false)
 
   const load = useCallback(
     async (showLoading: boolean) => {
       if (!target) return
       const epoch = ++epochRef.current
-      if (showLoading) setState({ account: target, status: 'loading', position: null })
-      try {
-        const { blockNumber, ...position } = await service.readPosition(target)
-        if (epoch !== epochRef.current) return
-        if (blockNumber > floorRef.current) floorRef.current = blockNumber
-        setState({ account: target, status: 'ready', position })
-      } catch {
-        if (epoch === epochRef.current)
+      if (showLoading) {
+        shownRef.current = false
+        setState({ account: target, status: 'loading', position: null })
+      }
+      const deadline = Date.now() + POSITION_CONFIRM_TIMEOUT_MS
+      for (;;) {
+        try {
+          const { blockNumber, ...position } = await service.readPosition(target)
+          if (epoch !== epochRef.current) return
+          if (blockNumber >= floorRef.current) {
+            floorRef.current = blockNumber
+            shownRef.current = true
+            setState({ account: target, status: 'ready', position })
+            return
+          }
+          // Older than a block already required: a lagging node. Never show it over newer numbers.
+          if (shownRef.current) return
+        } catch {
+          if (epoch === epochRef.current)
+            setState({ account: target, status: 'error', position: null })
+          return
+        }
+        if (Date.now() >= deadline) {
           setState({ account: target, status: 'error', position: null })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, POSITION_CONFIRM_RETRY_MS))
+        if (epoch !== epochRef.current) return
       }
     },
     [service, target],
@@ -71,6 +91,7 @@ export function useGovStake(service: GovStakingService, account: string | null, 
       const { blockNumber, ...position } = await service.readPosition(target)
       if (epoch !== epochRef.current || blockNumber < floorRef.current) return false
       floorRef.current = blockNumber
+      shownRef.current = true
       setState((prev) =>
         prev.account === target &&
         prev.status === 'ready' &&
@@ -87,6 +108,7 @@ export function useGovStake(service: GovStakingService, account: string | null, 
 
   useEffect(() => {
     floorRef.current = 0n
+    shownRef.current = false
     confirmRef.current += 1
     if (!target) {
       epochRef.current += 1

@@ -15,6 +15,7 @@ import {
   GovEmpty,
   GovHeader,
   GovHistoryTab,
+  GovHostWaiting,
   GovLoadingStake,
   GovLoadingSummary,
   GovReadError,
@@ -150,6 +151,7 @@ function GovernanceStakingInner({ service, embedded, depositsEnabled }: InnerPro
   const headerMode: GovHeaderMode = embedded ? 'embedded' : connected ? 'connected' : 'disconnected'
 
   const renderStaking = () => {
+    if (!connected && embedded) return <GovHostWaiting />
     if (!connected) {
       return (
         <>

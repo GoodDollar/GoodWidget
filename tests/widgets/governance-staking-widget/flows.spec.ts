@@ -215,6 +215,59 @@ test.describe('GovernanceStakingWidget drawer closing and one transaction at a t
 })
 
 test.describe('GovernanceStakingWidget stake flow (depositsEnabled)', () => {
+  test('a rejected stake after a confirmed approve says the approval went through', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await control(page, 'mine')
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'reject')
+    const rejected = page.getByTestId('gov-drawer-rejected')
+    await expect(rejected).toContainText('Approval confirmed. The stake was not sent.')
+    await expect(rejected).not.toContainText('Nothing was sent')
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve', 'stake'])
+  })
+
+  test('a failed stake send after a confirmed approve is reported on the card with the approval noted', async ({
+    page,
+  }) => {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await control(page, 'mine')
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await closeButton(page).click()
+    await control(page, 'failSend')
+    await expect(page.getByTestId('gov-card-error')).toContainText(
+      'Approval confirmed. The stake was not sent.',
+    )
+  })
+
+  test('an injected browser wallet cannot block the fixture transaction', async ({ page }) => {
+    await page.addInitScript(() => {
+      ;(window as unknown as { ethereum: unknown }).ethereum = {
+        request: async () => [],
+        on() {},
+        removeListener() {},
+      }
+    })
+    await openStory(page, 'manual-transactions')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['withdraw'])
+  })
+
   test('approve then stake runs through the Stepper and updates the position', async ({ page }) => {
     await openStory(page, 'manual-transactions-deposits-enabled')
     await page.getByTestId('gov-stake-open').click()
@@ -462,6 +515,26 @@ test.describe('GovernanceStakingWidget History errors', () => {
     await expect(page.getByTestId('gov-history-error')).toHaveCount(0)
     await expect(page.getByTestId('gov-history-row').first()).toBeVisible()
     expect(await historyReads(page)).toBe(readsBefore + 1)
+  })
+
+  test('a pending row does not hide a failed history load', async ({ page }) => {
+    await openStory(page, 'manual-transactions')
+    await setHistoryMode(page, 'error')
+    await startWithdraw(page, '100')
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+    await closeButton(page).click()
+    await openHistory(page)
+    await expect(page.getByTestId('gov-history-load-error')).toBeVisible()
+    await expect(page.getByTestId('gov-history-row')).toHaveCount(1)
+    await expect(page.getByText('Pending')).toBeVisible()
+
+    await setHistoryMode(page, 'ok')
+    await page.getByTestId('gov-history-refresh').click()
+    await expect(page.getByTestId('gov-history-load-error')).toHaveCount(0)
+    await expect(page.getByTestId('gov-history-row').nth(1)).toBeVisible()
   })
 
   test('a failed refresh keeps the rows already shown', async ({ page }) => {

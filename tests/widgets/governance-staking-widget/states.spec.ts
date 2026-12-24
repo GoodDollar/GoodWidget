@@ -86,6 +86,19 @@ test.describe('GovernanceStakingWidget states', () => {
     await shot(page, 'gsw-09-embedded')
   })
 
+  test('embedded without a wallet waits for the host and shows no connect controls', async ({
+    page,
+  }) => {
+    await openStory(page, 'embedded-no-wallet')
+    await expect(page.getByTestId('gov-host-waiting')).toBeVisible()
+    await expect(page.getByText('Waiting for your wallet')).toBeVisible()
+    await expect(page.getByTestId('gov-connect')).toHaveCount(0)
+    await expect(page.getByTestId('gov-connect-button')).toHaveCount(0)
+    await expect(page.getByTestId('gov-wallet-state')).toHaveCount(0)
+    await expect(page.getByTestId('gov-withdraw-open')).toHaveCount(0)
+    await shot(page, 'gsw-embedded-waiting')
+  })
+
   test('Stake is hidden unless depositsEnabled', async ({ page }) => {
     await openStory(page, 'stake-present')
     await expect(page.getByTestId('gov-stake-open')).toHaveCount(0)

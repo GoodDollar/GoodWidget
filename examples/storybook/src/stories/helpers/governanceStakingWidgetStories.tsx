@@ -9,6 +9,21 @@ import {
 
 export const FUSE_CHAIN_ID = 122
 
+const FUSE_CHAIN_HEX = `0x${FUSE_CHAIN_ID.toString(16)}`
+
+// A wallet that always reports the fixture account on Fuse, so an extension the reviewer
+// has installed can never answer the pre-signature account and chain checks.
+const mockWalletProvider = {
+  on() {},
+  removeListener() {},
+  async request({ method }: { method: string }): Promise<unknown> {
+    if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [FIXTURE_ACCOUNT]
+    if (method === 'eth_chainId') return FUSE_CHAIN_HEX
+    if (method === 'net_version') return String(FUSE_CHAIN_ID)
+    throw new Error(`Mock provider: unsupported method "${method}"`)
+  },
+}
+
 export interface GovernanceStakingFixtureProps {
   service?: MockServiceOptions
   connected?: boolean
@@ -37,6 +52,7 @@ export function GovernanceStakingFixture({
     <div style={{ width: 380 }}>
       <GovernanceStakingWidget
         service={service}
+        provider={mockWalletProvider}
         addressOverride={connected ? FIXTURE_ACCOUNT : null}
         chainIdOverride={connected ? chainId : null}
         connectOverride={async () => undefined}
