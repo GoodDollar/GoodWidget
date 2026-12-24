@@ -331,13 +331,32 @@ test(
         { url: 'https://primary.example', method: 'eth_getTransactionCount' },
       ])
 
-      // Idempotent reads still fail over to fallback.
+      // Pending-state reads stay pinned to primary.
+      calls.length = 0
+      await assert.rejects(() =>
+        walletClient.request({
+          method: 'eth_getBalance',
+          params: ['0x1111111111111111111111111111111111111111', 'pending'],
+        }),
+      )
+      assert.deepEqual(calls, [
+        { url: 'https://primary.example', method: 'eth_getBalance' },
+      ])
+
+      // Idempotent reads (including blobBaseFee) still fail over to fallback.
       calls.length = 0
       const chainId = await walletClient.request({ method: 'eth_chainId' })
       assert.equal(chainId, '0x1')
       assert.deepEqual(calls, [
         { url: 'https://primary.example', method: 'eth_chainId' },
         { url: 'https://fallback.example', method: 'eth_chainId' },
+      ])
+
+      calls.length = 0
+      assert.equal(await walletClient.request({ method: 'eth_blobBaseFee' }), '0x1')
+      assert.deepEqual(calls, [
+        { url: 'https://primary.example', method: 'eth_blobBaseFee' },
+        { url: 'https://fallback.example', method: 'eth_blobBaseFee' },
       ])
     } finally {
       globalThis.fetch = originalFetch

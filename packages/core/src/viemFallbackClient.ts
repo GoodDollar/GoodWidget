@@ -23,7 +23,9 @@ const READ_METHODS = new Set([
   'eth_chainId',
   'net_version',
   'eth_blockNumber',
+  'eth_blobBaseFee',
   'eth_call',
+  'eth_createAccessList',
   'eth_estimateGas',
   'eth_gasPrice',
   'eth_maxPriorityFeePerGas',
@@ -42,7 +44,17 @@ const READ_METHODS = new Set([
   'eth_getTransactionByBlockNumberAndIndex',
   'eth_getLogs',
   'eth_getBlockReceipts',
+  'eth_simulateV1',
 ])
+
+function targetsPendingState(params: unknown): boolean {
+  if (!Array.isArray(params)) return false
+  return params.some(
+    (param) =>
+      param === 'pending' ||
+      (isRecord(param) && (param.fromBlock === 'pending' || param.toBlock === 'pending')),
+  )
+}
 
 const DEFAULT_CHAINLIST_RPCS_URL = 'https://chainlist.org/rpcs.json'
 const DEFAULT_CACHE_KEY = 'goodwidget:viem-rpcs'
@@ -309,7 +321,7 @@ export function createViemFallbackClient(
     return custom(
       {
         request: ({ method, params }) => {
-          if (READ_METHODS.has(method)) {
+          if (READ_METHODS.has(method) && !targetsPendingState(params)) {
             return readTransport.request({ method, params })
           }
           if (method === 'eth_getTransactionCount') {
