@@ -274,7 +274,7 @@ test(
       const payload = JSON.parse(String(init?.body))
       calls.push({ url: new URL(url).origin, method: payload.method })
 
-      if (url.startsWith('https://primary.example')) {
+      if (new URL(url).origin === 'https://primary.example') {
         return new Response(
           JSON.stringify({
             jsonrpc: '2.0',
