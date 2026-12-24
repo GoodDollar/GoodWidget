@@ -1,6 +1,8 @@
 import { G_DOLLAR_DECIMALS, GOOD_DECIMALS } from './constants.ts'
 
 const GROUPING = /\B(?=(\d{3})+(?!\d))/g
+const GROUPED_NUMBER = /^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/
+const NUMERIC_LOOKING = /^[\d.,]+$/
 
 /**
  * Formats a base-unit amount with exactly two decimals, truncating rather than
@@ -37,6 +39,7 @@ export function toInputString(amount: bigint): string {
 export type AmountErrorCode =
   | 'empty'
   | 'invalid'
+  | 'decimal_comma'
   | 'zero'
   | 'too_small'
   | 'too_many_decimals'
@@ -47,10 +50,18 @@ export type ParsedAmount = { ok: true; amount: bigint } | { ok: false; code: Amo
 /**
  * Parses a G$ amount typed by the user into exact base units. Never sends zero:
  * the staking contract treats a zero withdrawal as "withdraw everything".
+ * Commas are accepted only as proper thousands separators (1,000 / 1,234,567.50);
+ * anything else with a comma (1,5 / 10,00) is rejected so a decimal comma is never
+ * silently read as a thousand.
  */
 export function parseGAmount(input: string, max: bigint | null): ParsedAmount {
-  const text = input.trim().replace(/,/g, '')
-  if (text === '') return { ok: false, code: 'empty' }
+  const typed = input.trim()
+  if (typed === '') return { ok: false, code: 'empty' }
+  let text = typed
+  if (typed.includes(',')) {
+    if (GROUPED_NUMBER.test(typed)) text = typed.replace(/,/g, '')
+    else return { ok: false, code: NUMERIC_LOOKING.test(typed) ? 'decimal_comma' : 'invalid' }
+  }
   if (!/^(\d+\.?\d*|\.\d+)$/.test(text)) return { ok: false, code: 'invalid' }
 
   const [wholePart = '', fractionPart = ''] = text.split('.')
@@ -76,6 +87,8 @@ export function amountErrorMessage(code: AmountErrorCode): string {
       return 'Enter an amount greater than 0'
     case 'invalid':
       return 'Enter a valid number'
+    case 'decimal_comma':
+      return 'Use a dot for decimals, for example 1.5'
     case 'too_small':
       return 'The smallest amount is 0.01 G$'
     case 'too_many_decimals':

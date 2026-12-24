@@ -123,6 +123,16 @@ test.describe('GovernanceStakingWidget withdraw amount step', () => {
     await expect(helper).toHaveText('Enter a valid number')
     await expect(review).toBeDisabled()
 
+    for (const typed of ['1,5', '1,50', '10,00']) {
+      await input.fill(typed)
+      await expect(helper).toHaveText('Use a dot for decimals, for example 1.5')
+      await expect(review).toBeDisabled()
+    }
+
+    await input.fill('1,000')
+    await expect(helper).toHaveText('This is more than you have available')
+    await expect(review).toBeDisabled()
+
     await input.fill('800.01')
     await expect(helper).toHaveText('This is more than you have available')
     await expect(review).toBeDisabled()

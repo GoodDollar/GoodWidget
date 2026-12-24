@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatG, formatGood, formatTokenAmount, parseGAmount, toInputString } from './format.ts'
+import {
+  amountErrorMessage,
+  formatG,
+  formatGood,
+  formatTokenAmount,
+  parseGAmount,
+  toInputString,
+} from './format.ts'
 
 test('formats G$ with two decimals and grouping', () => {
   assert.equal(formatG(80000n), '800.00')
@@ -31,6 +38,10 @@ test('parses valid amounts exactly', () => {
   assert.deepEqual(parseGAmount('250.5', null), { ok: true, amount: 25050n })
   assert.deepEqual(parseGAmount('0.01', null), { ok: true, amount: 1n })
   assert.deepEqual(parseGAmount('1,000.10', null), { ok: true, amount: 100010n })
+  assert.deepEqual(parseGAmount('1,000', null), { ok: true, amount: 100000n })
+  assert.deepEqual(parseGAmount('1,234,567', null), { ok: true, amount: 123456700n })
+  assert.deepEqual(parseGAmount('12,345.5', null), { ok: true, amount: 1234550n })
+  assert.deepEqual(parseGAmount(' 1,000 ', null), { ok: true, amount: 100000n })
   assert.deepEqual(parseGAmount('.5', null), { ok: true, amount: 50n })
   assert.deepEqual(parseGAmount('1.500', null), { ok: true, amount: 150n })
 })
@@ -49,4 +60,30 @@ test('rejects empty, zero, invalid, too small and too precise amounts', () => {
 test('rejects amounts above the staked balance', () => {
   assert.deepEqual(parseGAmount('8.01', 800n), { ok: false, code: 'above_balance' })
   assert.deepEqual(parseGAmount('8.00', 800n), { ok: true, amount: 800n })
+})
+
+test('rejects commas that are not proper thousands separators', () => {
+  for (const input of [
+    '1,5',
+    '1,50',
+    '10,00',
+    '0,5',
+    '0,500',
+    '1,0000',
+    '1000,000',
+    '1,00,000',
+    ',5',
+    '1,',
+    '1,000,',
+    '1,000.5,0',
+    '1,,000',
+    '1,000,50',
+  ]) {
+    assert.deepEqual(parseGAmount(input, null), { ok: false, code: 'decimal_comma' }, input)
+  }
+  assert.deepEqual(parseGAmount('1,5abc', null), { ok: false, code: 'invalid' })
+})
+
+test('explains a rejected decimal comma', () => {
+  assert.equal(amountErrorMessage('decimal_comma'), 'Use a dot for decimals, for example 1.5')
 })
