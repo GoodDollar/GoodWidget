@@ -199,6 +199,12 @@ export function useGovTransactions({
     }
   }, [account, chainId, setDrawer])
 
+  // "Switch to Fuse" is no longer true once the wallet is back on Fuse.
+  useEffect(() => {
+    if (chainId !== FUSE_CHAIN_ID) return
+    setCardError((prev) => (prev?.message === MESSAGES.wrongNetwork ? null : prev))
+  }, [chainId])
+
   const finish = useCallback(
     (
       kind: GovTxKind,
@@ -274,7 +280,11 @@ export function useGovTransactions({
       const liveProblem = async (): Promise<string | null> => {
         const live = await verifyAccount().catch(() => null)
         if (live === null) return MESSAGES.walletUnavailable
-        if (!sameAddress(live, owner)) return MESSAGES.accountChanged
+        // With an address supplied by the host, verifyAccount answers with that address as it
+        // was when this run began, so the account the widget shows now is checked as well.
+        const shown = contextRef.current.account
+        if (shown === null) return MESSAGES.walletUnavailable
+        if (!sameAddress(live, owner) || !sameAddress(shown, owner)) return MESSAGES.accountChanged
         const liveChain = await readLiveChainId(provider, contextRef.current.chainId)
         if (liveChain !== FUSE_CHAIN_ID || liveChain !== ownerChainId) return MESSAGES.wrongNetwork
         return null

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
 import {
   FIXTURE_ACCOUNT,
@@ -9,19 +9,25 @@ import {
 
 export const FUSE_CHAIN_ID = 122
 
-const FUSE_CHAIN_HEX = `0x${FUSE_CHAIN_ID.toString(16)}`
+/** Playwright and BountyQA move the wallet to another account or chain through these. */
+interface FixtureWalletControls {
+  setAccount(account: string): void
+  setChain(chainId: number): void
+}
 
-// A wallet that always reports the fixture account on Fuse, so an extension the reviewer
+// A wallet that reports the fixture's current account and chain, so an extension the reviewer
 // has installed can never answer the pre-signature account and chain checks.
-const mockWalletProvider = {
-  on() {},
-  removeListener() {},
-  async request({ method }: { method: string }): Promise<unknown> {
-    if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [FIXTURE_ACCOUNT]
-    if (method === 'eth_chainId') return FUSE_CHAIN_HEX
-    if (method === 'net_version') return String(FUSE_CHAIN_ID)
-    throw new Error(`Mock provider: unsupported method "${method}"`)
-  },
+function createMockWalletProvider(live: { account: string; chainId: number }) {
+  return {
+    on() {},
+    removeListener() {},
+    async request({ method }: { method: string }): Promise<unknown> {
+      if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [live.account]
+      if (method === 'eth_chainId') return `0x${live.chainId.toString(16)}`
+      if (method === 'net_version') return String(live.chainId)
+      throw new Error(`Mock provider: unsupported method "${method}"`)
+    },
+  }
 }
 
 export interface GovernanceStakingFixtureProps {
@@ -48,13 +54,35 @@ export function GovernanceStakingFixture({
   testId = 'GovernanceStakingWidget',
 }: GovernanceStakingFixtureProps) {
   const service = useMemo(() => createMockGovStakingService(serviceOptions), [])
+  const [account, setAccount] = useState(FIXTURE_ACCOUNT)
+  const [liveChainId, setLiveChainId] = useState(chainId)
+  const live = useRef({ account: FIXTURE_ACCOUNT, chainId })
+  const provider = useMemo(() => createMockWalletProvider(live.current), [])
+
+  useEffect(() => {
+    const controls: FixtureWalletControls = {
+      setAccount(next) {
+        live.current.account = next
+        setAccount(next)
+      },
+      setChain(next) {
+        live.current.chainId = next
+        setLiveChainId(next)
+      },
+    }
+    ;(window as unknown as { __govFixture?: FixtureWalletControls }).__govFixture = controls
+    return () => {
+      delete (window as unknown as { __govFixture?: FixtureWalletControls }).__govFixture
+    }
+  }, [])
+
   return (
     <div style={{ width: 380 }}>
       <GovernanceStakingWidget
         service={service}
-        provider={mockWalletProvider}
-        addressOverride={connected ? FIXTURE_ACCOUNT : null}
-        chainIdOverride={connected ? chainId : null}
+        provider={provider}
+        addressOverride={connected ? account : null}
+        chainIdOverride={connected ? liveChainId : null}
         connectOverride={async () => undefined}
         switchChainOverride={async () => undefined}
         embedded={embedded}

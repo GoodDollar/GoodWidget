@@ -137,3 +137,23 @@ export async function startWithdraw(page: Page, amount: string): Promise<void> {
   await page.getByTestId('gov-amount-review').click()
   await expect(page.getByTestId('gov-drawer')).toBeVisible()
 }
+
+export const OTHER_ACCOUNT = '0x9aC7f1d3B2a4E6c8D0f2A4b6C8e0D2f4A6b8C0e2'
+export const FIXTURE_WALLET_ACCOUNT = '0x4Ec1B2e5b1B7C8c0E5E3d7a0C2f1c5d7a9B8e6F3'
+
+type FixtureWindow = { __govFixture: { setAccount(a: string): void; setChain(id: number): void } }
+
+/** Moves the fixture wallet to another account, as the extension would. */
+export async function switchWalletAccount(page: Page, account: string): Promise<void> {
+  await page.evaluate(
+    (next) => (window as unknown as FixtureWindow).__govFixture.setAccount(next),
+    account,
+  )
+}
+
+export async function switchWalletChain(page: Page, chainId: number): Promise<void> {
+  await page.evaluate(
+    (next) => (window as unknown as FixtureWindow).__govFixture.setChain(next),
+    chainId,
+  )
+}

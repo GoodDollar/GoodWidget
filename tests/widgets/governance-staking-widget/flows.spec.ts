@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  FIXTURE_WALLET_ACCOUNT,
+  OTHER_ACCOUNT,
   control,
   historyReads,
   mockCalls,
@@ -16,6 +18,8 @@ import {
   setTabVisible,
   shot,
   startWithdraw,
+  switchWalletAccount,
+  switchWalletChain,
 } from './helpers'
 
 const GOOD = 10n ** 18n
@@ -429,6 +433,47 @@ test.describe('GovernanceStakingWidget slow and replaced transactions', () => {
     await control(page, 'mine')
     await expect(openDrawer(page)).toHaveCount(0, { timeout: 10_000 })
     await expect(page.getByTestId('gov-staked')).toContainText('900.00')
+  })
+
+  async function submitApprove(page: Page) {
+    await openStory(page, 'manual-transactions-deposits-enabled')
+    await page.getByTestId('gov-stake-open').click()
+    await page.getByTestId('gov-amount-input').fill('100')
+    await page.getByTestId('gov-amount-review').click()
+    await page.getByTestId('gov-drawer-confirm').click()
+    await expect.poll(() => openPrompts(page)).toBe(1)
+    await control(page, 'confirm')
+    await expect.poll(() => openReceipts(page)).toBe(1)
+  }
+
+  test('switching account while the approve is pending sends no stake', async ({ page }) => {
+    await submitApprove(page)
+    await switchWalletAccount(page, OTHER_ACCOUNT)
+    await control(page, 'mine')
+    await expect.poll(() => openReceipts(page)).toBe(0)
+    await page.waitForTimeout(1000)
+    expect(await openPrompts(page)).toBe(0)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
+    await switchWalletAccount(page, FIXTURE_WALLET_ACCOUNT)
+    await expect(page.getByTestId('gov-card-error')).toContainText('account changed', {
+      timeout: 10_000,
+    })
+    expect(await openPrompts(page)).toBe(0)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
+  })
+
+  test('the wrong-network message is gone once the wallet is back on Fuse', async ({ page }) => {
+    await submitApprove(page)
+    await switchWalletChain(page, 1)
+    await expect(page.getByTestId('gov-wrong-network')).toBeVisible()
+    await control(page, 'mine')
+    await expect.poll(() => openReceipts(page)).toBe(0)
+    await page.waitForTimeout(1000)
+    await switchWalletChain(page, 122)
+    await expect(page.getByTestId('gov-staked')).toBeVisible()
+    await expect(page.getByTestId('gov-card-error')).toHaveCount(0)
+    expect(await openPrompts(page)).toBe(0)
+    expect((await mockCalls(page)).map((call) => call.kind)).toEqual(['approve'])
   })
 
   test('a transaction cancelled in the wallet is never reported as a success', async ({ page }) => {
