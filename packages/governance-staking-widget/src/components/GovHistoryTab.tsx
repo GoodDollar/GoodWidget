@@ -1,9 +1,9 @@
 import React from 'react'
-import { Badge, BadgeText, Button, Icon, Spinner, Text, XStack, YStack } from '@goodwidget/ui'
+import { Badge, BadgeText, Spinner, Text, XStack, YStack } from '@goodwidget/ui'
 import { formatG, formatDate } from '../format.ts'
 import { describeRow } from '../history.ts'
 import type { HistoryRow } from '../history.ts'
-import { ActionButton, ExplorerLink, InlineMessage } from './shared'
+import { ActionButton, ExplorerLink, IconActionButton, InlineMessage } from './shared'
 
 function rowText(row: HistoryRow): string {
   if (row.status === 'pending') {
@@ -34,16 +34,14 @@ export function GovHistoryHeader({
       <Text fontSize="$4" fontWeight="600">
         Staking history
       </Text>
-      <Button
-        variant="ghost"
-        iconSize="md"
+      <IconActionButton
+        icon="refresh"
+        size="md"
+        label="Refresh staking history"
         onPress={onRefresh}
         disabled={refreshing}
-        aria-label="Refresh staking history"
-        data-testid="gov-history-refresh"
-      >
-        <Icon name="refresh" size="sm" />
-      </Button>
+        testId="gov-history-refresh"
+      />
     </XStack>
   )
 }

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Anchor, Button, ButtonText, Icon, Text, TokenAmount, XStack, YStack } from '@goodwidget/ui'
 import type { IconName } from '@goodwidget/ui'
@@ -122,19 +122,35 @@ export function StateCard({
   )
 }
 
-/** Label for transparent buttons: the Button sub-theme makes ButtonText/Text white, unreadable on a light surface. */
-export function SecondaryLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <Text bold fontSize="$3" color="$primary">
-      {children}
-    </Text>
-  )
+/**
+ * The shared Button fills with the primary colour on hover, focus and press. A transparent
+ * button's label is coloured by the theme, so it has to turn white while the button is filled.
+ */
+function useFilledState() {
+  const [hover, setHover] = useState(false)
+  const [focus, setFocus] = useState(false)
+  const [press, setPress] = useState(false)
+  return {
+    filled: hover || focus || press,
+    handlers: {
+      onHoverIn: () => setHover(true),
+      onHoverOut: () => {
+        setHover(false)
+        setPress(false)
+      },
+      onFocus: () => setFocus(true),
+      onBlur: () => setFocus(false),
+      onPressIn: () => setPress(true),
+      onPressOut: () => setPress(false),
+    },
+  }
 }
 
 export function ActionButton({
   label,
   onPress,
   variant = 'primary',
+  size = 'sm',
   testId,
   disabled,
   alignSelf,
@@ -142,27 +158,63 @@ export function ActionButton({
 }: {
   label: string
   onPress: () => void
-  variant?: 'primary' | 'secondary'
+  variant?: 'primary' | 'secondary' | 'outline'
+  size?: 'sm' | 'md'
   testId?: string
   disabled?: boolean
   alignSelf?: 'stretch'
   flex?: number
 }) {
+  const { filled, handlers } = useFilledState()
   return (
     <Button
       variant={variant}
-      size="sm"
+      size={size}
       onPress={onPress}
       disabled={disabled}
       data-testid={testId}
       alignSelf={alignSelf}
       flex={flex}
+      {...handlers}
     >
       {variant === 'primary' ? (
         <ButtonText>{label}</ButtonText>
       ) : (
-        <SecondaryLabel>{label}</SecondaryLabel>
+        <Text bold fontSize="$3" color={filled ? 'white' : '$primary'}>
+          {label}
+        </Text>
       )}
+    </Button>
+  )
+}
+
+export function IconActionButton({
+  icon,
+  label,
+  onPress,
+  size,
+  disabled,
+  testId,
+}: {
+  icon: IconName
+  label: string
+  onPress: () => void
+  size: 'sm' | 'md'
+  disabled?: boolean
+  testId?: string
+}) {
+  const { filled, handlers } = useFilledState()
+  return (
+    <Button
+      variant="ghost"
+      iconSize={size}
+      onPress={onPress}
+      disabled={disabled}
+      aria-label={label}
+      data-testid={testId}
+      {...handlers}
+    >
+      <Icon name={icon} size={size === 'sm' ? 'xs' : 'sm'} color={filled ? 'white' : 'text'} />
     </Button>
   )
 }
@@ -207,9 +259,7 @@ export function InlineMessage({
         {hash ? <ExplorerLink hash={hash} fontSize="$2" /> : null}
       </YStack>
       {onDismiss ? (
-        <Button variant="ghost" iconSize="sm" onPress={onDismiss} aria-label="Dismiss message">
-          <Icon name="x" size="xs" />
-        </Button>
+        <IconActionButton icon="x" size="sm" label="Dismiss message" onPress={onDismiss} />
       ) : null}
     </XStack>
   )

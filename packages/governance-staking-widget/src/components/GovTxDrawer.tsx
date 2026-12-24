@@ -4,7 +4,7 @@ import type { StepperStepItem } from '@goodwidget/ui'
 import { formatG, formatGood } from '../format.ts'
 import { isBusyPhase } from '../hooks/useGovTransactions'
 import type { GovTx } from '../hooks/useGovTransactions'
-import { ExplorerLink, InlineMessage, SecondaryLabel, TextRow } from './shared'
+import { ActionButton, ExplorerLink, InlineMessage, TextRow } from './shared'
 
 const TITLES = { withdraw: 'Withdraw G$', claim: 'Claim GOOD', stake: 'Stake G$' } as const
 
@@ -142,15 +142,14 @@ function DrawerBody({
 
       <XStack alignSelf="stretch" gap="$2">
         {!busy ? (
-          <Button
+          <ActionButton
+            label="Cancel"
             variant="secondary"
             size="md"
             flex={1}
             onPress={onClose}
-            data-testid="gov-drawer-cancel"
-          >
-            <SecondaryLabel>Cancel</SecondaryLabel>
-          </Button>
+            testId="gov-drawer-cancel"
+          />
         ) : null}
         <Button
           variant="primary"

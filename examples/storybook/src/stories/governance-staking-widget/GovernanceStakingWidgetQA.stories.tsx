@@ -78,6 +78,10 @@ export const ManualTransactions: Story = {
   render: () => <GovernanceStakingFixture service={{ txMode: 'manual' }} />,
 }
 
+export const ManualTransactionsLight: Story = {
+  render: () => <GovernanceStakingFixture defaultTheme="light" service={{ txMode: 'manual' }} />,
+}
+
 export const ManualTransactionsDepositsEnabled: Story = {
   render: () => <GovernanceStakingFixture depositsEnabled service={{ txMode: 'manual' }} />,
 }

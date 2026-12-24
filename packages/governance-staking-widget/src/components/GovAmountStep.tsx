@@ -1,7 +1,7 @@
 import React from 'react'
-import { Button, Input, Text, XStack, YStack } from '@goodwidget/ui'
+import { Input, Text, XStack, YStack } from '@goodwidget/ui'
 import { amountErrorMessage, formatG, parseGAmount, toInputString } from '../format.ts'
-import { ActionButton, SecondaryLabel } from './shared'
+import { ActionButton } from './shared'
 
 export type AmountStepKind = 'withdraw' | 'stake'
 
@@ -97,14 +97,12 @@ export function GovAmountStep({
         <Text fontSize="$2" tone="secondary" data-testid="gov-amount-max-label">
           {`Up to ${formatG(max)} G$`}
         </Text>
-        <Button
+        <ActionButton
+          label="Max"
           variant="outline"
-          size="sm"
           onPress={() => onChange(toInputString(max))}
-          data-testid="gov-amount-max"
-        >
-          <SecondaryLabel>Max</SecondaryLabel>
-        </Button>
+          testId="gov-amount-max"
+        />
       </XStack>
       <XStack alignSelf="stretch" gap="$2">
         <ActionButton
