@@ -1,0 +1,65 @@
+{
+  "specVersion": 1,
+  "kind": "meta",
+  "feature": "solid-new-year-ad",
+  "description": "Hand-authored facts the Penpot file cannot express: which Penpot component maps to which code, and behaviour notes. Reviewed by a human; validated against the repo and presets.ts by spec-to-tamagui.mjs.",
+  "statusLegend": {
+    "exists": "Reuse as-is. File and export must resolve in the repo (validated).",
+    "extend": "Reuse an existing component and add behaviour/variants (named in `change`).",
+    "new": "Does not exist. `proposedFile` is a suggestion, final location is decided in the [Feature].",
+    "third-party": "Rendered by a third-party SDK. The Penpot frame is a placeholder, nothing to build.",
+    "slot": "Placeholder for an embedded widget (Claim, AI Credits, ...). Mount the existing widget as-is; nothing to build or restyle."
+  },
+  "componentMap": {
+    "WidgetTabs": {
+      "status": "exists",
+      "file": "packages/ui/src/components/WidgetTabs.tsx",
+      "export": "WidgetTabs",
+      "notes": "Unchanged, Claim tab active."
+    },
+    "WidgetVersion": {
+      "status": "exists",
+      "file": "packages/ui/src/components/WidgetVersion.tsx",
+      "export": "WidgetVersion",
+      "notes": "Unchanged footer."
+    },
+    "Button": {
+      "status": "exists",
+      "file": "packages/ui/src/components/Button.tsx",
+      "export": "Button",
+      "notes": "Primary, full width, label \"Get your free card\". Link: https://app.solid.xyz/invite/GOODDOLLAR, opened in a new tab. No promo code is needed."
+    },
+    "SolidCardArt": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/SolidCardArt.tsx",
+      "notes": "416x276 clipped block: radial green glow, Solid card image (card-core.png, 360 wide) and the Solid star on the card pattern centre (96px). Assets are in `assets/` next to this spec, ready to use: `assets/card-core.png` (350x254) and `assets/star-first-frame.webp` (448x448, first frame of the animation). Sources: https://app.solid.xyz/assets/images/rewards-tiers/v4/card-core.png?v=c9b7a214 and https://app.solid.xyz/assets/assets/animations/star-1.a255335e897b55485944331294f1453e.webp (animated, 8 MB, 422 frames). Use the still; do not ship the 8 MB animation. Permission to use both is confirmed by the requester (Hadar Rottenberg, 2026-12-24)."
+    },
+    "SolidCardStats": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/SolidCardStats.tsx",
+      "notes": "Two-stat row on a dark green tint with a green hairline: \"3%\" Cashback and \"$0\" Card cost*. Figures confirmed by the requester (Core plan values). The asterisk footnote text is still a placeholder."
+    },
+    "SolidAdPanel": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/SolidAdPanel.tsx",
+      "notes": "The whole ad panel (#050505 panel, Ad tag, close x, gold eyebrow, headline, offer chips, lockup, then SolidCardArt and SolidCardStats). It is drawn inline in the journey frame, not as a Penpot component. Props: a host `onClose` callback (called by the x). CTA is the Button above, kept outside the panel as in the frame. Component only: it is not mounted in any screen by this issue."
+    }
+  },
+  "icons": {
+    "note": "Glyph paths are not machine-readable from Penpot. The close x is two strokes (10,10 to 22,22 and 22,10 to 10,22) in a 32px circle; use the Icon.tsx close glyph if one exists."
+  },
+  "openQuestions": [
+    "Build scope: build the component SolidAdPanel (composing SolidCardArt and SolidCardStats) in packages/ui only. Do NOT mount it in the Claim screen in this issue, and do not change anything in the existing Claim screen (WidgetTabs, claim success card, WidgetVersion and spacing), even where the design frame looks different from the shipped claim; those parts are context only. Integration into the GoodWallet claim is a separate later issue.",
+    "The Journey section text (taken from the Penpot frame notes, revn 19) still says the ad is shown inside the Claim widget and the GoodWallet claim, that the CTA URL is a placeholder, and that the x returns to the claim success screen. For this issue the build scope, CTA and onClose notes in this section win. The Penpot notes can be updated after the design owner agrees.",
+    "Close (x): the panel calls a host-supplied `onClose` callback. The component does not decide where it is shown or when it is dismissed.",
+    "CTA: label \"Get your free card\", link https://app.solid.xyz/invite/GOODDOLLAR, opens in a new tab (confirmed by the requester, Hadar Rottenberg).",
+    "Ad panel colours: it keeps literal brand colours (#050505 panel, #95F27F green, #E8C468 gold) in both themes; everything around it follows the Mode theme.",
+    "Still placeholders: the GoodDollar x Solid lockup and the ad background art (crops from the reference ad; official art needed), the \"Card cost*\" footnote text, and the fine print and terms text.",
+    "Source of the previous reference: closed GoodWallet draft PR #124 (branch design/solid-new-year-ad-reference, head 691f277e44be6d829c17a0c66ef34cd98945b774). Same approved design, no redesign.",
+    "CTA wording \"Get your free card\" against an offer for Prime or Ultra is unconfirmed.",
+    "The discounted prices from the plans options (Prime $149.50, Ultra $599.50) were an assumption and are not used in this frame.",
+    "Library text uses Avenir Next, which is not available in Penpot, and the code uses Inter. The design follows the library.",
+    "The library is named \"Goodwidget-DesignSystem\" in Penpot, while the kit says \"(copy)\".",
+    "Dark was left active. Neither Light nor Dark was visually checked (no render is possible from the agent); only the file structure was verified through the API."
+  ]
+}
