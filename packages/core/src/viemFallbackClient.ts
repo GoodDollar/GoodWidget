@@ -1,7 +1,6 @@
 import {
   createPublicClient as createViemPublicClient,
   createWalletClient as createViemWalletClient,
-  custom,
   fallback,
   http,
   type Account,
@@ -14,47 +13,6 @@ import {
   type WalletClient,
   type WalletClientConfig,
 } from 'viem'
-
-// Only idempotent reads can cross RPC providers. Writes (including signed raw
-// transactions) and node-local filters/subscriptions stay pinned to the primary
-// RPC; nonce reads stay pinned to the same primary so latest/pending stay
-// consistent.
-const READ_METHODS = new Set([
-  'eth_chainId',
-  'net_version',
-  'eth_blockNumber',
-  'eth_blobBaseFee',
-  'eth_call',
-  'eth_createAccessList',
-  'eth_estimateGas',
-  'eth_gasPrice',
-  'eth_maxPriorityFeePerGas',
-  'eth_feeHistory',
-  'eth_getBalance',
-  'eth_getCode',
-  'eth_getStorageAt',
-  'eth_getProof',
-  'eth_getTransactionByHash',
-  'eth_getTransactionReceipt',
-  'eth_getBlockByHash',
-  'eth_getBlockByNumber',
-  'eth_getBlockTransactionCountByHash',
-  'eth_getBlockTransactionCountByNumber',
-  'eth_getTransactionByBlockHashAndIndex',
-  'eth_getTransactionByBlockNumberAndIndex',
-  'eth_getLogs',
-  'eth_getBlockReceipts',
-  'eth_simulateV1',
-])
-
-function targetsPendingState(params: unknown): boolean {
-  if (!Array.isArray(params)) return false
-  return params.some(
-    (param) =>
-      param === 'pending' ||
-      (isRecord(param) && (param.fromBlock === 'pending' || param.toBlock === 'pending')),
-  )
-}
 
 const DEFAULT_CHAINLIST_RPCS_URL = 'https://chainlist.org/rpcs.json'
 const DEFAULT_CACHE_KEY = 'goodwidget:viem-rpcs'
@@ -310,28 +268,10 @@ export function createViemFallbackClient(
     const transports = rpcUrls.length > 0 ? rpcUrls.map((rpcUrl) => http(rpcUrl)) : [http()]
     // Ranking reorders these by measured health during use; with `rank: false` viem instead
     // walks them in the caller-controlled order built by `getRpcUrls`, skipping failures.
-    const readTransport = fallback(transports, {
+    return fallback(transports, {
       rank: rankOptions,
       retryCount: 1,
-    })({ chain })
-    const primaryUrl = rpcUrls[0]
-    const nonceTransport = http(primaryUrl, { retryCount: 1 })({ chain })
-    const pinnedTransport = http(primaryUrl, { retryCount: 0 })({ chain })
-
-    return custom(
-      {
-        request: ({ method, params }) => {
-          if (READ_METHODS.has(method) && !targetsPendingState(params)) {
-            return readTransport.request({ method, params })
-          }
-          if (method === 'eth_getTransactionCount') {
-            return nonceTransport.request({ method, params })
-          }
-          return pinnedTransport.request({ method, params })
-        },
-      },
-      { key: 'viem-fallback', name: 'Viem Fallback', retryCount: 0 },
-    )
+    })
   }
 
   return {
