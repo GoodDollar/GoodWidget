@@ -27,7 +27,7 @@
       "status": "exists",
       "file": "packages/ui/src/components/Button.tsx",
       "export": "Button",
-      "notes": "Primary, full width, label \"Get your free card\". Link: https://app.solid.xyz/invite/GOODDOLLAR, opened in a new tab. No promo code is needed."
+      "notes": "Primary, full width, label \"Get your free card\". Link: https://app.solid.xyz/invite/GOODDOLLAR, opened in a new tab. No promo code is needed. Activating it calls the host `onCtaClick` first (the GoodWallet host sends the analytics event SOLID_CTA from it)."
     },
     "SolidCardArt": {
       "status": "new",
@@ -42,7 +42,7 @@
     "SolidAdPanel": {
       "status": "new",
       "proposedFile": "packages/ui/src/components/SolidAdPanel.tsx",
-      "notes": "The whole ad panel (#050505 panel, Ad tag, close x, gold eyebrow, headline, offer chips, lockup, then SolidCardArt and SolidCardStats). It is drawn inline in the journey frame, not as a Penpot component. Props: a host `onClose` callback (called by the x). CTA is the Button above, kept outside the panel as in the frame. Component only: it is not mounted in any screen by this issue."
+      "notes": "The whole ad panel (#050505 panel, Ad tag, close x, gold eyebrow, headline, offer chips, lockup, then SolidCardArt and SolidCardStats). It is drawn inline in the journey frame, not as a Penpot component. Props: a host `onClose` callback (called by the x) and an optional host `onCtaClick` callback (called when the CTA is activated, before the invite link opens; the link still opens in a new tab whether or not the callback is given). The CTA Button sits below the panel in the frame; whichever component renders it must call `onCtaClick`. Component only: it is not mounted in any screen by this issue."
     }
   },
   "icons": {
@@ -52,6 +52,7 @@
     "Build scope: build the component SolidAdPanel (composing SolidCardArt and SolidCardStats) in packages/ui only. Do NOT mount it in the Claim screen in this issue, and do not change anything in the existing Claim screen (WidgetTabs, claim success card, WidgetVersion and spacing), even where the design frame looks different from the shipped claim; those parts are context only. Integration into the GoodWallet claim is a separate later issue.",
     "The Journey section text (taken from the Penpot frame notes, revn 19) still says the ad is shown inside the Claim widget and the GoodWallet claim, that the CTA URL is a placeholder, and that the x returns to the claim success screen. For this issue the build scope, CTA and onClose notes in this section win. The Penpot notes can be updated after the design owner agrees.",
     "Close (x): the panel calls a host-supplied `onClose` callback. The component does not decide where it is shown or when it is dismissed.",
+    "CTA click: the component reports it through an optional host `onCtaClick` callback and then opens the link. The component does not know about analytics; the host sends the event (GoodWallet uses the event name `SOLID_CTA`, see GoodWallet issue #125). Display rules (countries, until Jan 17 00:00 UTC, every other day up to 4 showings) belong to the host and are not part of this component.",
     "CTA: label \"Get your free card\", link https://app.solid.xyz/invite/GOODDOLLAR, opens in a new tab (confirmed by the requester, Hadar Rottenberg).",
     "Ad panel colours: it keeps literal brand colours (#050505 panel, #95F27F green, #E8C468 gold) in both themes; everything around it follows the Mode theme.",
     "Still placeholders: the GoodDollar x Solid lockup and the ad background art (crops from the reference ad; official art needed), the \"Card cost*\" footnote text, and the fine print and terms text.",
