@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import Svg, { Path } from 'react-native-svg'
-import { isWeb, Stack, Text as TamaguiText, XStack, YStack } from 'tamagui'
+import { Image, isWeb, Stack, Text as TamaguiText, XStack, YStack } from 'tamagui'
+import lockupSource from '../assets/solid/gooddollar-x-solid-lockup.png'
 import { Anchor } from './Anchor'
 import { Button, ButtonFrame, ButtonText } from './Button'
 import { SolidCardArt } from './SolidCardArt'
@@ -10,6 +11,8 @@ import { Text } from './Text'
 export const SOLID_AD_CTA_URL = 'https://app.solid.xyz/invite/GOODDOLLAR'
 export const SOLID_AD_CTA_LABEL = 'Get your free card'
 
+const LOCKUP_WIDTH = 244
+const LOCKUP_HEIGHT = 33
 const PANEL_BACKGROUND = '#050505'
 const SOLID_GREEN = '#95F27F'
 const SOLID_GOLD = '#E8C468'
@@ -138,19 +141,20 @@ export function SolidAdPanel({ onClose, onCtaClick }: SolidAdPanelProps) {
           left="$3"
           zIndex={2}
           alignItems="center"
+          justifyContent="center"
+          height={18}
           paddingHorizontal="$2"
-          paddingVertical={2}
           borderRadius="$full"
           backgroundColor={CLOSE_BACKGROUND}
         >
-          <TamaguiText
-            fontFamily="$body"
+          <PillLabel
             fontSize="$1"
+            lineHeight={14}
             fontWeight="600"
             color="rgba(255, 255, 255, 0.7)"
           >
             Ad
-          </TamaguiText>
+          </PillLabel>
         </XStack>
 
         <ButtonFrame
@@ -198,23 +202,24 @@ export function SolidAdPanel({ onClose, onCtaClick }: SolidAdPanelProps) {
         >
           <XStack
             alignItems="center"
+            justifyContent="center"
+            height={28}
             paddingHorizontal="$3"
-            paddingVertical={6}
             borderRadius="$full"
             borderWidth={1}
             borderColor={SOLID_GOLD}
             backgroundColor="rgba(232, 196, 104, 0.1)"
           >
-            <TamaguiText
-              fontFamily="$body"
+            <PillLabel
               fontSize="$1"
+              lineHeight={14}
               fontWeight="700"
               letterSpacing={0.6}
               color={SOLID_GOLD}
               textAlign="center"
             >
               NEW YEAR SPECIAL · FOR G$ USERS
-            </TamaguiText>
+            </PillLabel>
           </XStack>
 
           <YStack alignItems="center">
@@ -257,8 +262,8 @@ export function SolidAdPanel({ onClose, onCtaClick }: SolidAdPanelProps) {
             </XStack>
           </YStack>
 
-          <YStack alignItems="flex-start" paddingTop="$2">
-            <LockupPlaceholder />
+          <YStack alignItems="center" paddingTop="$2">
+            <Lockup />
           </YStack>
         </YStack>
 
@@ -335,45 +340,54 @@ export function SolidAdPanel({ onClose, onCtaClick }: SolidAdPanelProps) {
   )
 }
 
+// Trims the line box to cap height and baseline so the label sits at the optical centre of a fixed-height pill whatever
+// the font's ascent and descent are (web, Chromium 133+ and Safari 18.2+; elsewhere the explicit line height centres it).
+const PILL_LABEL_STYLE = { textBox: 'trim-both cap alphabetic' } as React.CSSProperties
+
+function PillLabel({ children, ...textProps }: React.ComponentProps<typeof TamaguiText>) {
+  return (
+    <TamaguiText fontFamily="$body" {...textProps} style={PILL_LABEL_STYLE}>
+      {children}
+    </TamaguiText>
+  )
+}
+
 function OfferChip({ label }: { label: string }) {
   return (
     <XStack
       alignItems="center"
+      justifyContent="center"
+      height={34}
       paddingHorizontal={14}
-      paddingVertical="$2"
       borderRadius="$full"
       borderWidth={1}
       borderColor="rgba(149, 242, 127, 0.4)"
       backgroundColor="rgba(149, 242, 127, 0.08)"
     >
-      <TamaguiText fontFamily="$body" fontSize="$2" fontWeight="500" color={WHITE_SOFT}>
+      <PillLabel fontSize="$2" lineHeight={16} fontWeight="500" color={WHITE_SOFT}>
         {label}
-      </TamaguiText>
+      </PillLabel>
     </XStack>
   )
 }
 
-/** Placeholder for the GoodDollar x Solid lockup (244 x 33); official art is still to be supplied. */
-function LockupPlaceholder() {
+/** GoodDollar x solid lockup (244 x 33). A placeholder crop of the reference ad: official art and logo permission are still to be supplied. */
+function Lockup() {
   return (
-    <XStack
-      width={244}
-      height={33}
-      alignItems="center"
-      justifyContent="center"
-      gap="$2"
-      aria-label="GoodDollar × Solid"
+    <Stack
+      width={LOCKUP_WIDTH}
+      height={LOCKUP_HEIGHT}
+      role="img"
+      aria-label="GoodDollar × solid"
       data-testid="SolidAdPanel-lockup"
     >
-      <TamaguiText fontFamily="$body" fontSize="$4" fontWeight="700" color="#FFFFFF">
-        GoodDollar
-      </TamaguiText>
-      <TamaguiText fontFamily="$body" fontSize="$4" fontWeight="500" color={SOLID_GOLD}>
-        ×
-      </TamaguiText>
-      <TamaguiText fontFamily="$body" fontSize="$4" fontWeight="800" color={SOLID_GREEN}>
-        solid
-      </TamaguiText>
-    </XStack>
+      <Image
+        source={{ uri: lockupSource, width: LOCKUP_WIDTH, height: LOCKUP_HEIGHT }}
+        alt=""
+        width={LOCKUP_WIDTH}
+        height={LOCKUP_HEIGHT}
+        objectFit="contain"
+      />
+    </Stack>
   )
 }

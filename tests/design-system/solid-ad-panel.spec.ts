@@ -49,6 +49,7 @@ for (const [theme, storyId] of [
     await expect(panel.getByText('$10 card bonus')).toBeVisible()
     await expect(panel.getByText('Until Jan 16')).toBeVisible()
     await expect(page.getByTestId('SolidAdPanel-lockup')).toBeVisible()
+    await expect(page.getByRole('img', { name: 'GoodDollar × solid' })).toBeVisible()
     await expect(page.getByTestId('SolidCardArt')).toBeVisible()
     await expect(page.getByTestId('SolidCardStats')).toContainText('3%')
     await expect(page.getByTestId('SolidCardStats')).toContainText('Cashback')
@@ -74,6 +75,58 @@ for (const [theme, storyId] of [
     await page.screenshot({ path: `${SHOTS}/story-solidadpanel-${theme}.png` })
   })
 }
+
+test('SolidAdPanel lockup is the bundled image, 244x33, centred, 12px below the chips', async ({
+  page,
+}) => {
+  await gotoStory(page, 'design-system-primitives-solidadpanel--dark')
+
+  const lockup = page.getByTestId('SolidAdPanel-lockup')
+  const image = lockup.locator('img')
+  expect(await image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(730)
+  expect(await image.evaluate((el: HTMLImageElement) => el.naturalHeight)).toBe(99)
+  expect(
+    await image.evaluate((el: HTMLImageElement) => el.currentSrc.startsWith('data:image/png')),
+  ).toBe(true)
+
+  const box = (await lockup.boundingBox())!
+  expect(Math.round(box.width)).toBe(244)
+  expect(Math.round(box.height)).toBe(33)
+
+  const panel = (await page.getByTestId('SolidAdPanel-panel').boundingBox())!
+  expect(Math.abs(box.x + box.width / 2 - (panel.x + panel.width / 2))).toBeLessThanOrEqual(1)
+
+  // 8px of the 41px wrap is empty above the image, so the chips end 12 + 8 = 20px above it.
+  const lastChip = (await page
+    .getByText('Until Jan 16', { exact: true })
+    .locator('xpath=..')
+    .boundingBox())!
+  expect(Math.round(box.y - (lastChip.y + lastChip.height))).toBe(20)
+
+  const card = (await page.getByTestId('SolidCardArt').boundingBox())!
+  expect(Math.round(card.y - (box.y + box.height))).toBe(24)
+})
+
+test('SolidAdPanel pill labels are vertically centred in their pills', async ({ page }) => {
+  await gotoStory(page, 'design-system-primitives-solidadpanel--dark')
+
+  // With the cap-height text trim the label's own box is the cap-height box, so its centre is the optical centre.
+  for (const label of [
+    'Ad',
+    'NEW YEAR SPECIAL · FOR G$ USERS',
+    'Free SEPA deposits for a month',
+    '$10 card bonus',
+    'Until Jan 16',
+  ]) {
+    const text = page.getByText(label, { exact: true })
+    const [t, pill] = await Promise.all([
+      text.boundingBox(),
+      text.locator('xpath=..').boundingBox(),
+    ])
+    const offset = t!.y + t!.height / 2 - (pill!.y + pill!.height / 2)
+    expect(Math.abs(offset), label).toBeLessThanOrEqual(0.5)
+  }
+})
 
 test('SolidAdPanel CTA is a link that opens the Solid invite in a new tab and reports onCtaClick', async ({
   page,
