@@ -35,15 +35,20 @@ interface UseBridgingSdkArgs {
 // per-chain clients (e.g. useBridgeHistory's getCombinedHistory, which takes
 // a clients map directly rather than reading the SDK's private copy of it)
 // share the exact same memoized map instead of building a second one.
+const EMPTY_PUBLIC_CLIENTS: Record<number, PublicClient> = {}
+
 export function useBridgingPublicClients(rpcUrls?: BridgingRpcUrls): Record<number, PublicClient> {
   const rpcUrlsKey = getBridgingRpcUrlsKey(rpcUrls)
-  const [clients, setClients] = useState<Record<number, PublicClient>>({})
+  const [state, setState] = useState<{
+    key: string
+    clients: Record<number, PublicClient>
+  }>({ key: '', clients: EMPTY_PUBLIC_CLIENTS })
 
   useEffect(() => {
     let active = true
     buildPublicClients(JSON.parse(rpcUrlsKey) as BridgingRpcUrls)
       .then((nextClients) => {
-        if (active) setClients(nextClients)
+        if (active) setState({ key: rpcUrlsKey, clients: nextClients })
       })
       .catch((error) => {
         console.error('[BridgingWidget] failed to initialize public clients', error)
@@ -53,7 +58,7 @@ export function useBridgingPublicClients(rpcUrls?: BridgingRpcUrls): Record<numb
     }
   }, [rpcUrlsKey])
 
-  return clients
+  return state.key === rpcUrlsKey ? state.clients : EMPTY_PUBLIC_CLIENTS
 }
 
 // Builds the BridgingSDK instance used by the Bridge tab. Returns null until

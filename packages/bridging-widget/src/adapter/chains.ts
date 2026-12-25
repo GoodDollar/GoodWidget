@@ -1,4 +1,4 @@
-import { formatUnits, type Chain, type PublicClient } from 'viem'
+import { formatUnits, http, type Chain, type PublicClient } from 'viem'
 import { createViemFallbackClient } from '@goodwidget/core/viemFallbackClient'
 import { SUPPORTED_CHAINS } from '@goodsdks/bridging-sdk'
 import type { Hash } from 'viem'
@@ -81,5 +81,9 @@ export async function createBridgingPublicClient(
     },
   )
   const urls = [...getBridgingRpcUrls(chainId, overrides)]
-  return bridgingFallbackClient.createPublicClient({ chain, fallbackRpcs: urls })
+  const hasHttpOverride = urls.length > 0 && urls[0].startsWith('http://')
+  return bridgingFallbackClient.createPublicClient({
+    chain,
+    ...(hasHttpOverride ? { transport: http(urls[0]) } : { fallbackRpcs: urls }),
+  })
 }

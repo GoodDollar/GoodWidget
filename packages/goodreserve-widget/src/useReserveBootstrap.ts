@@ -4,6 +4,7 @@ import {
   createWalletClient,
   custom,
   formatUnits,
+  http,
   type Chain,
   type PublicClient,
 } from 'viem'
@@ -44,7 +45,11 @@ function createReservePublicClient(chain: Chain, rpcUrl?: string): Promise<Publi
     },
   )
   const fallbackRpcs = rpcUrl ? [rpcUrl] : [...(chain.rpcUrls.default.http ?? [])]
-  return reserveFallbackClient.createPublicClient({ chain, fallbackRpcs })
+  const isHttpOverride = rpcUrl?.startsWith('http://') ?? false
+  return reserveFallbackClient.createPublicClient({
+    chain,
+    ...(isHttpOverride ? { transport: http(rpcUrl) } : { fallbackRpcs }),
+  })
 }
 
 export function reserveXdcRpcUrl(configured?: string) {
