@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { erc20ABI, GoodReserveSDK } from '@goodsdks/good-reserve'
 import {
-  createPublicClient,
   createWalletClient,
   custom,
-  http,
   formatUnits,
   type Chain,
   type PublicClient,
 } from 'viem'
+import { createViemFallbackClient } from '@goodwidget/core/viemFallbackClient'
 import { celo, xdc } from 'viem/chains'
 import type {
   ReserveSwapWidgetAdapterState,
@@ -33,6 +32,20 @@ export const RESERVE_CHAINS: Record<number, Chain> = {
 }
 
 const DEFAULT_XDC_RPC_URL = 'https://xdc.public-rpc.com'
+
+let reserveFallbackClient: ReturnType<typeof createViemFallbackClient> | null = null
+
+function createReservePublicClient(chain: Chain, rpcUrl?: string): Promise<PublicClient> {
+  reserveFallbackClient ??= createViemFallbackClient(
+    {},
+    {
+      chainIds: [CELO_CHAIN_ID, XDC_CHAIN_ID],
+      rank: false,
+    },
+  )
+  const fallbackRpcs = rpcUrl ? [rpcUrl] : [...(chain.rpcUrls.default.http ?? [])]
+  return reserveFallbackClient.createPublicClient({ chain, fallbackRpcs })
+}
 
 export function reserveXdcRpcUrl(configured?: string) {
   const url = configured?.trim()
@@ -248,7 +261,8 @@ export function useReserveBootstrap(
 
     try {
       const chain = RESERVE_CHAINS[chainId]
-      const publicClient = createPublicClient({ chain, transport: http(rpcUrl) })
+      const publicClient = await createReservePublicClient(chain, rpcUrl)
+      if (isSuperseded()) return
       const transport = custom(provider as Parameters<typeof custom>[0])
       const walletClient = createWalletClient({
         account: address as `0x${string}`,

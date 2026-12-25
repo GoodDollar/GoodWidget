@@ -1,4 +1,5 @@
-import { createPublicClient, fallback, formatUnits, http, type Chain } from 'viem'
+import { formatUnits, type Chain, type PublicClient } from 'viem'
+import { createViemFallbackClient } from '@goodwidget/core/viemFallbackClient'
 import { SUPPORTED_CHAINS } from '@goodsdks/bridging-sdk'
 import type { Hash } from 'viem'
 import { BRIDGING_CHAINS, type BridgingRpcUrls } from '../widgetRuntimeContract'
@@ -63,11 +64,22 @@ export function getChainTransactionExplorerLink(chainId: number | null, hash: Ha
   return explorer && hash ? `${explorer}/${hash}` : null
 }
 
-export function createBridgingPublicClient(chainId: number, overrides?: BridgingRpcUrls) {
+let bridgingFallbackClient: ReturnType<typeof createViemFallbackClient> | null = null
+
+export async function createBridgingPublicClient(
+  chainId: number,
+  overrides?: BridgingRpcUrls,
+): Promise<PublicClient | null> {
   const chain = VIEM_CHAINS[chainId]
   if (!chain) return null
 
-  const urls = getBridgingRpcUrls(chainId, overrides)
-  const transport = urls.length > 1 ? fallback(urls.map((url) => http(url))) : http(urls[0])
-  return createPublicClient({ chain, transport })
+  bridgingFallbackClient ??= createViemFallbackClient(
+    {},
+    {
+      chainIds: Object.keys(VIEM_CHAINS).map(Number),
+      rank: false,
+    },
+  )
+  const urls = [...getBridgingRpcUrls(chainId, overrides)]
+  return bridgingFallbackClient.createPublicClient({ chain, fallbackRpcs: urls })
 }
