@@ -19,28 +19,30 @@ const SOLID_GOLD = '#E8C468'
 const WHITE_SOFT = 'rgba(255, 255, 255, 0.85)'
 const CLOSE_BACKGROUND = 'rgba(255, 255, 255, 0.14)'
 
-// Decorative confetti, as percentages of the panel. Positions are approximated: the design export has no offsets.
+// Decorative confetti. The pieces sit in the side margins beside the offer copy and chips (offsets are px from the
+// panel edge, y is px from the panel top), never under the text, the lockup or the card art. Positions are approximated:
+// the design export has no offsets.
 const CONFETTI = [
-  { x: 6, y: 8, size: 8, shape: 'square', color: SOLID_GREEN, rotate: 20 },
-  { x: 14, y: 22, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
-  { x: 24, y: 6, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: -35 },
-  { x: 33, y: 28, size: 7, shape: 'square', color: '#FFFFFF', rotate: 45 },
-  { x: 41, y: 12, size: 6, shape: 'dot', color: SOLID_GREEN, rotate: 0 },
-  { x: 52, y: 4, size: 12, shape: 'bar', color: SOLID_GOLD, rotate: 30 },
-  { x: 60, y: 24, size: 8, shape: 'square', color: SOLID_GOLD, rotate: -15 },
-  { x: 68, y: 10, size: 6, shape: 'dot', color: '#FFFFFF', rotate: 0 },
-  { x: 76, y: 30, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: 60 },
-  { x: 84, y: 14, size: 8, shape: 'square', color: SOLID_GREEN, rotate: 10 },
-  { x: 92, y: 26, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
-  { x: 10, y: 46, size: 12, shape: 'bar', color: SOLID_GOLD, rotate: -50 },
-  { x: 4, y: 62, size: 7, shape: 'square', color: '#FFFFFF', rotate: 30 },
-  { x: 17, y: 72, size: 6, shape: 'dot', color: SOLID_GREEN, rotate: 0 },
-  { x: 90, y: 50, size: 8, shape: 'square', color: SOLID_GOLD, rotate: -25 },
-  { x: 95, y: 66, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: 40 },
-  { x: 86, y: 78, size: 6, shape: 'dot', color: '#FFFFFF', rotate: 0 },
-  { x: 29, y: 52, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
-  { x: 72, y: 56, size: 7, shape: 'square', color: SOLID_GREEN, rotate: 55 },
-  { x: 47, y: 70, size: 12, shape: 'bar', color: '#FFFFFF', rotate: -20 },
+  { side: 'left', offset: 12, y: 52, size: 8, shape: 'square', color: SOLID_GREEN, rotate: 20 },
+  { side: 'right', offset: 14, y: 58, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
+  { side: 'left', offset: 38, y: 78, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: -35 },
+  { side: 'right', offset: 38, y: 86, size: 7, shape: 'square', color: '#FFFFFF', rotate: 45 },
+  { side: 'left', offset: 14, y: 104, size: 6, shape: 'dot', color: SOLID_GREEN, rotate: 0 },
+  { side: 'right', offset: 12, y: 112, size: 12, shape: 'bar', color: SOLID_GOLD, rotate: 30 },
+  { side: 'left', offset: 40, y: 128, size: 8, shape: 'square', color: SOLID_GOLD, rotate: -15 },
+  { side: 'right', offset: 36, y: 138, size: 6, shape: 'dot', color: '#FFFFFF', rotate: 0 },
+  { side: 'left', offset: 16, y: 152, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: 60 },
+  { side: 'right', offset: 16, y: 164, size: 8, shape: 'square', color: SOLID_GREEN, rotate: 10 },
+  { side: 'left', offset: 30, y: 172, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
+  { side: 'right', offset: 24, y: 186, size: 12, shape: 'bar', color: SOLID_GOLD, rotate: -50 },
+  { side: 'left', offset: 12, y: 200, size: 7, shape: 'square', color: '#FFFFFF', rotate: 30 },
+  { side: 'right', offset: 12, y: 214, size: 6, shape: 'dot', color: SOLID_GREEN, rotate: 0 },
+  { side: 'left', offset: 22, y: 224, size: 8, shape: 'square', color: SOLID_GOLD, rotate: -25 },
+  { side: 'right', offset: 20, y: 232, size: 12, shape: 'bar', color: SOLID_GREEN, rotate: 40 },
+  { side: 'left', offset: 14, y: 240, size: 6, shape: 'dot', color: '#FFFFFF', rotate: 0 },
+  { side: 'right', offset: 16, y: 248, size: 6, shape: 'dot', color: SOLID_GOLD, rotate: 0 },
+  { side: 'left', offset: 24, y: 254, size: 7, shape: 'square', color: SOLID_GREEN, rotate: 55 },
+  { side: 'right', offset: 22, y: 258, size: 12, shape: 'bar', color: '#FFFFFF', rotate: -20 },
 ] as const
 
 async function openNativeLink(url: string) {
@@ -73,8 +75,8 @@ function Confetti() {
         <Stack
           key={index}
           position="absolute"
-          left={`${piece.x}%`}
-          top={`${(piece.y / 100) * 368}px`}
+          {...(piece.side === 'left' ? { left: piece.offset } : { right: piece.offset })}
+          top={piece.y}
           width={piece.shape === 'bar' ? piece.size : piece.size}
           height={piece.shape === 'bar' ? 3 : piece.size}
           borderRadius={piece.shape === 'dot' ? 9999 : 1}

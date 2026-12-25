@@ -128,6 +128,77 @@ test('SolidAdPanel pill labels are vertically centred in their pills', async ({ 
   }
 })
 
+for (const [theme, storyId] of [
+  ['dark', 'design-system-primitives-solidadpanel--dark'],
+  ['light', 'design-system-primitives-solidadpanel--light'],
+] as const) {
+  test(`SolidAdPanel confetti stays beside the copy, never under text, lockup or card (${theme})`, async ({
+    page,
+  }) => {
+    await gotoStory(page, storyId)
+
+    const rects = await page.evaluate(() => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      const byText = (text: string) =>
+        [...document.querySelectorAll('[data-testid="SolidAdPanel-panel"] *')].find(
+          (el) => el.children.length === 0 && el.textContent === text,
+        )!
+      const pill = (text: string) => box(byText(text).parentElement!)
+      const testId = (id: string) => box(document.querySelector(`[data-testid="${id}"]`)!)
+      return {
+        confetti: [...document.querySelectorAll('[data-testid="SolidAdPanel-confetti"] > *')].map(
+          box,
+        ),
+        panel: testId('SolidAdPanel-panel'),
+        // Rectangles the confetti must not touch: tags, headline lines, chips, lockup, card art.
+        avoid: {
+          adTag: pill('Ad'),
+          close: testId('SolidAdPanel-close'),
+          eyebrow: pill('NEW YEAR SPECIAL · FOR G$ USERS'),
+          headline: box(byText('50% off')),
+          line1: box(byText('your first year')),
+          line2: box(byText('of Prime or Ultra')),
+          chipSepa: pill('Free SEPA deposits for a month'),
+          chipBonus: pill('$10 card bonus'),
+          chipDate: pill('Until Jan 16'),
+          lockup: testId('SolidAdPanel-lockup'),
+          card: testId('SolidCardArt'),
+          stats: testId('SolidCardStats'),
+        },
+      }
+    })
+
+    expect(rects.confetti).toHaveLength(20)
+    const panel = rects.panel
+    const chipsBottom = Math.max(
+      ...[rects.avoid.chipSepa, rects.avoid.chipBonus, rects.avoid.chipDate].map((r) => r.y + r.h),
+    )
+    const GAP = 4
+
+    const problems: string[] = []
+    for (const [index, piece] of rects.confetti.entries()) {
+      const at = `piece ${index} (${Math.round(piece.x)},${Math.round(piece.y)})`
+      // Inside the panel, in the margin area above the lockup.
+      if (piece.x < panel.x || piece.x + piece.w > panel.x + panel.w)
+        problems.push(`${at} outside the panel`)
+      if (piece.y + piece.h > chipsBottom) problems.push(`${at} below the chips`)
+
+      for (const [name, r] of Object.entries(rects.avoid)) {
+        const intersects =
+          piece.x < r.x + r.w + GAP &&
+          piece.x + piece.w > r.x - GAP &&
+          piece.y < r.y + r.h + GAP &&
+          piece.y + piece.h > r.y - GAP
+        if (intersects) problems.push(`${at} too close to ${name}`)
+      }
+    }
+    expect(problems).toEqual([])
+  })
+}
+
 test('SolidAdPanel CTA is a link that opens the Solid invite in a new tab and reports onCtaClick', async ({
   page,
   context,
