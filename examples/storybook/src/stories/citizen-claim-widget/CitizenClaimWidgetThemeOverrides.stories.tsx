@@ -13,7 +13,7 @@
  * surfaces confirmed to actually render the plain primitives:
  *   - the plain `<Button>` on the identity-verification step (shown when the
  *     connected wallet is not yet whitelisted)
- *   - the plain `<Card>` placeholder on the Invite Rewards / News tabs
+ *   - the plain `<Card>` placeholder on the Invite Rewards tab
  * Both are rendered in dark and light side by side so every wired `dark_*`
  * control has a visibly-exercised `light_*` counterpart, not just a paired
  * control that happens to exist.
@@ -150,7 +150,7 @@ export const Playground: Story = {
 
         <div>
           <p style={{ fontWeight: 600, marginBottom: 8 }}>
-            Card surface — Invite Rewards / News tab placeholder
+            Card surface — Invite Rewards tab placeholder
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div data-testid="CitizenClaimWidget-theme-card-dark">
@@ -179,7 +179,7 @@ export const Playground: Story = {
             <li>
               <strong>dark_Card / light_Card</strong>: background, color, borderColor, shadowColor —
               background and borderColor wired to the controls above; demonstrated on the Invite
-              Rewards/News preview above, the only plain-Card surface this widget renders
+              Rewards preview above, the only plain-Card surface this widget renders
             </li>
             <li>
               <strong>dark_Button / light_Button</strong>: background, backgroundHover,

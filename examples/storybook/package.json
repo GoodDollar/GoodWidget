@@ -23,6 +23,7 @@
     "@goodwidget/gooddata-widget": "workspace:*",
     "@goodwidget/superfluid-campaign-widget": "workspace:*",
     "@goodwidget/embed": "workspace:*",
+    "@goodwidget/newsfeed": "workspace:*",
     "@tamagui/core": "1.121.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",

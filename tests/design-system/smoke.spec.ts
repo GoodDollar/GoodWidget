@@ -1888,3 +1888,113 @@ test('NextTaskModal dismissal via Skip link works during pending navigation and 
   await expect(frame.getByTestId('NextTaskModal-close-count')).toHaveText('1')
   await expect(frame.getByText('Could not open this link. Please try again.')).toHaveCount(0)
 })
+
+test('NewsCard/Default renders image, text, badge, date and a safe external link', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--default')
+  const frame = getStoryFrame(page)
+  const card = frame.getByTestId('NewsCard-default')
+  await expect(card).toBeVisible()
+  await expect(card.getByText('Example headline for a news item')).toBeVisible()
+  await expect(card.getByTestId('NewsCard-badge')).toHaveText('Publication')
+  await expect(card.getByTestId('NewsCard-date')).toHaveText('December 10, 2026')
+  const link = card.getByRole('link', { name: /Read full article/ })
+  await expect(link).toHaveAttribute('href', 'https://example.com/articles/1')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /noopener/)
+  await expect(link).toHaveAttribute('rel', /noreferrer/)
+  await expect(card.getByTestId('NewsCard-image-fallback')).toHaveCount(0)
+  await screenshotStory(page, 'tests/design-system/test-results/story-newscard-default.png')
+})
+
+test('NewsCard/Mobile renders at 375 wide', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--mobile')
+  const card = getStoryFrame(page).getByTestId('NewsCard-mobile')
+  await expect(card).toBeVisible()
+  const box = await card.boundingBox()
+  expect(box?.width).toBe(375)
+  await screenshotStory(page, 'tests/design-system/test-results/story-newscard-mobile.png')
+})
+
+test('NewsCard/LongText clamps headline and summary to three lines', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--long-text')
+  const frame = getStoryFrame(page)
+  const card = frame.getByTestId('NewsCard-long-text')
+  await expect(card).toBeVisible()
+  for (const part of ['title', 'summary']) {
+    const el = frame.getByTestId(`NewsCard-${part}`)
+    const { lines } = await el.evaluate((node) => {
+      const style = getComputedStyle(node)
+      const lineHeight = parseFloat(style.lineHeight)
+      return { lines: Math.round(node.getBoundingClientRect().height / lineHeight) }
+    })
+    expect(lines).toBeLessThanOrEqual(3)
+    expect(lines).toBeGreaterThanOrEqual(1)
+  }
+  await screenshotStory(page, 'tests/design-system/test-results/story-newscard-long-text.png')
+})
+
+test('NewsCard/MissingImage and BrokenImage show the neutral fallback', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--missing-image')
+  let frame = getStoryFrame(page)
+  await expect(frame.getByTestId('NewsCard-image-fallback')).toBeVisible()
+  await screenshotStory(page, 'tests/design-system/test-results/story-newscard-missing-image.png')
+
+  await gotoStory(page, 'design-system-primitives-newscard--broken-image')
+  frame = getStoryFrame(page)
+  await expect(frame.getByTestId('NewsCard-image-fallback')).toBeVisible()
+})
+
+test('NewsCard renders no badge without a label and no link without an href', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--no-publication-label')
+  let frame = getStoryFrame(page)
+  await expect(frame.getByText('Example headline for a news item')).toBeVisible()
+  await expect(frame.getByTestId('NewsCard-badge')).toHaveCount(0)
+  await expect(frame.getByTestId('NewsCard-date')).toBeVisible()
+
+  await gotoStory(page, 'design-system-primitives-newscard--no-link')
+  frame = getStoryFrame(page)
+  await expect(frame.getByText('Example headline for a news item')).toBeVisible()
+  await expect(frame.getByRole('link')).toHaveCount(0)
+})
+
+test('NewsCardSkeleton/Loading story renders the loading placeholder', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newscard--loading')
+  await expect(getStoryFrame(page).getByTestId('NewsCardSkeleton')).toBeVisible()
+})
+
+test('NewsStateEmpty story renders title and body', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newsstates--empty')
+  const frame = getStoryFrame(page)
+  await expect(frame.getByText('No news yet')).toBeVisible()
+  await expect(
+    frame.getByText('There is nothing to show right now. New posts will appear here.'),
+  ).toBeVisible()
+  await screenshotStory(page, 'tests/design-system/test-results/story-newsstate-empty.png')
+})
+
+test('NewsStateUnavailable story renders failure copy and a full-width Retry button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await gotoStory(page, 'design-system-primitives-newsstates--unavailable')
+  const frame = getStoryFrame(page)
+  await expect(frame.getByText('News is unavailable')).toBeVisible()
+  await expect(
+    frame.getByText('We could not load the news. Check your connection and try again.'),
+  ).toBeVisible()
+  const retry = frame.getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible()
+  const card = await frame.getByTestId('NewsStateUnavailable').boundingBox()
+  const button = await retry.boundingBox()
+  expect(button!.width).toBeGreaterThan(card!.width * 0.8)
+  await screenshotStory(page, 'tests/design-system/test-results/story-newsstate-unavailable.png')
+})

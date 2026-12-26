@@ -29,6 +29,7 @@ export const citizenClaimIntegration = {
     'next-task-shown',
     'next-task-clicked',
     'next-task-dismissed',
+    'news-item-clicked',
   ],
 } as const
 
