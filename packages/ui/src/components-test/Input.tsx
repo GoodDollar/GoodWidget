@@ -1,13 +1,11 @@
 import React from 'react'
-import { styled, Stack, Text as TamaguiText } from 'tamagui'
+import { Input as TamaguiInput, Stack, styled, Text as TamaguiText } from 'tamagui'
 import { createComponent } from '../createComponent'
 import { createInputChangeHandlers } from './inputChangeHandlers'
 
-const InputFrame = createComponent(Stack, {
+const InputFrame = createComponent(TamaguiInput, {
   name: 'Input',
-  tag: 'input',
-  flexDirection: 'row',
-  alignItems: 'center',
+  unstyled: true,
   backgroundColor: '$background',
   borderRadius: '$2',
   borderWidth: 1,
@@ -15,6 +13,7 @@ const InputFrame = createComponent(Stack, {
   paddingHorizontal: '$3',
   height: '$10',
   color: '$color',
+  placeholderTextColor: '$placeholderColor',
   fontFamily: '$body',
   fontSize: '$3',
   outlineWidth: 0,
