@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  createViemFallbackClient,
+  type ViemFallbackStorage,
+} from '@goodwidget/core'
 import { erc20ABI, GoodReserveSDK } from '@goodsdks/good-reserve'
 import {
-  createPublicClient,
   createWalletClient,
   custom,
-  http,
   formatUnits,
   type Chain,
   type PublicClient,
@@ -50,6 +52,22 @@ export function reserveXdcRpcUrl(configured?: string) {
     }
   }
   return DEFAULT_XDC_RPC_URL
+}
+
+function getRpcCacheStorage(): ViemFallbackStorage {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
+  } catch {
+    // Access itself throws in some privacy modes.
+  }
+  return {}
+}
+
+export function createReserveFallbackClient() {
+  return createViemFallbackClient(getRpcCacheStorage(), {
+    chainIds: [CELO_CHAIN_ID, XDC_CHAIN_ID],
+    rank: false,
+  })
 }
 
 export function getStableSymbol(chainId: number | null): string {
@@ -248,7 +266,10 @@ export function useReserveBootstrap(
 
     try {
       const chain = RESERVE_CHAINS[chainId]
-      const publicClient = createPublicClient({ chain, transport: http(rpcUrl) })
+      const publicClient = await createReserveFallbackClient().createPublicClient({
+        chain,
+        ...(rpcUrl ? { fallbackRpcs: [rpcUrl] } : {}),
+      })
       const transport = custom(provider as Parameters<typeof custom>[0])
       const walletClient = createWalletClient({
         account: address as `0x${string}`,
