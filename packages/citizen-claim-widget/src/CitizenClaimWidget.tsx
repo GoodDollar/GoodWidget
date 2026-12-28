@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GoodWidgetProvider, useWallet } from '@goodwidget/core'
 import type { EIP1193Provider } from '@goodwidget/core'
 import type { NextTaskContent, NextTaskDismissReason } from '@goodwidget/ui'
@@ -22,7 +22,10 @@ import {
   XStack,
   YStack,
   WidgetTabs,
+  NewsStateUnavailable,
 } from '@goodwidget/ui'
+import { Newsfeed, isNewsfeedConfigValid } from '@goodwidget/newsfeed'
+import type { NewsItemClickPayload } from '@goodwidget/newsfeed'
 import { version } from '../package.json'
 import { WidgetVersion } from '@goodwidget/ui'
 import { SupportedChains } from '@goodsdks/citizen-sdk'
@@ -36,6 +39,7 @@ import type {
   CitizenClaimWidgetClientFactory,
   CitizenClaimWidgetCustodialExecution,
 } from './widgetRuntimeContract'
+import type { NewsfeedAdapter, NewsfeedConfig } from '@goodwidget/newsfeed'
 
 // ---------------------------------------------------------------------------
 // Named styled components — these participate in the component sub-theme system.
@@ -639,6 +643,22 @@ function CitizenClaimInner({
 // live wallet chain id from useWallet() (itself driven by chainIdOverride when
 // the integrator supplies one) rather than a static prop fixed at mount.
 // ---------------------------------------------------------------------------
+/** Contains a failure inside the News tab so it can never take down the claim flow. */
+class NewsTabBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <NewsStateUnavailable onRetry={() => this.setState({ failed: false })} />
+    }
+    return this.props.children
+  }
+}
+
 interface CitizenClaimShellProps {
   /** Used only until the live wallet chain id resolves, or while disconnected. */
   fallbackChainId?: number
@@ -653,6 +673,8 @@ interface CitizenClaimShellProps {
   onNextTaskShown?: (payload: { contentId?: string }) => void
   onNextTaskClicked?: (payload: { ctaTarget: string }) => void
   onNextTaskDismissed?: (payload: { reason: NextTaskDismissReason }) => void
+  newsFeed?: NewsfeedConfig | NewsfeedAdapter
+  onNewsItemClicked?: (payload: NewsItemClickPayload) => void
 }
 
 function CitizenClaimShell({
@@ -668,19 +690,35 @@ function CitizenClaimShell({
   onNextTaskShown,
   onNextTaskClicked,
   onNextTaskDismissed,
+  newsFeed,
+  onNewsItemClicked,
 }: CitizenClaimShellProps) {
   const { chainId } = useWallet()
+  const newsEnabled = isNewsfeedConfigValid(newsFeed)
+  const warnedInvalidNewsFeed = useRef(false)
+  useEffect(() => {
+    const isEmpty = newsFeed === undefined || newsFeed === null || (newsFeed as unknown) === ''
+    if (!newsEnabled && !isEmpty && !warnedInvalidNewsFeed.current) {
+      warnedInvalidNewsFeed.current = true
+      console.warn(
+        '[CitizenClaimWidget] newsFeed is invalid, so the News tab is hidden. Pass { feedUrl: "https://..." } or an adapter with a sourceId and load().',
+      )
+    }
+  }, [newsEnabled, newsFeed])
   // Initial tab only — not synced after mount, matching existing internal-state pattern.
-  const [activeTab, setActiveTab] = useState<CitizenClaimTab>(initialTab ?? 'claim')
+  const [selectedTab, setActiveTab] = useState<CitizenClaimTab>(initialTab ?? 'claim')
+  const activeTab: CitizenClaimTab =
+    selectedTab === 'news-feed' && !newsEnabled ? 'claim' : selectedTab
+  const tabs = [
+    { id: 'claim', label: 'Claim' },
+    { id: 'invite-rewards', label: 'Invite Rewards' },
+    ...(newsEnabled ? [{ id: 'news-feed', label: 'News' }] : []),
+  ]
 
   return (
     <>
       <WidgetTabs
-        tabs={[
-          { id: 'claim', label: 'Claim' },
-          { id: 'invite-rewards', label: 'Invite Rewards' },
-          { id: 'news-feed', label: 'News' },
-        ]}
+        tabs={tabs}
         activeTab={activeTab}
         onTabChange={(tabId: string) => setActiveTab(tabId as CitizenClaimTab)}
         chainId={chainId ?? fallbackChainId ?? SupportedChains.XDC}
@@ -701,6 +739,12 @@ function CitizenClaimShell({
           />
           <ToastContainer />
         </>
+      ) : activeTab === 'news-feed' && newsFeed ? (
+        <YStack width="100%" paddingHorizontal="$4">
+          <NewsTabBoundary>
+            <Newsfeed source={newsFeed} onItemClick={onNewsItemClicked} />
+          </NewsTabBoundary>
+        </YStack>
       ) : (
         <Card width="100%">
           <YStack alignItems="center" justifyContent="center" minHeight={320}>
@@ -745,6 +789,8 @@ export function CitizenClaimWidget({
   onNextTaskShown,
   onNextTaskClicked,
   onNextTaskDismissed,
+  newsFeed,
+  onNewsItemClicked,
   addressOverride,
   chainIdOverride,
   connectOverride,
@@ -776,6 +822,8 @@ export function CitizenClaimWidget({
         onNextTaskShown={onNextTaskShown}
         onNextTaskClicked={onNextTaskClicked}
         onNextTaskDismissed={onNextTaskDismissed}
+        newsFeed={newsFeed}
+        onNewsItemClicked={onNewsItemClicked}
       />
       <WidgetVersion name="Citizen Claim" version={version} />
     </GoodWidgetProvider>

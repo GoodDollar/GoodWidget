@@ -473,3 +473,331 @@ test('CitizenClaimWidget real flow: drawer does NOT open when nextTaskContent is
   const drawerHeadline = page.getByText('One good next step')
   await expect(drawerHeadline).toHaveCount(0)
 })
+
+// ─── News tab (opt-in via `newsFeed`) ─────────────────────────────────────────
+// Stories: QA/CitizenClaimWidget/News Tab. They use the mocked claim execution (no RPC) and the
+// in-page fixture feed from examples/storybook/src/fixtures/newsFeedFixtures.ts, which logs each
+// feed request on `window.__newsFeedRequests`.
+const NEWS_SHOTS = 'tests/widgets/citizen-claim-widget/test-results'
+const newsStory = (name: string) =>
+  `/iframe.html?id=qa-citizenclaimwidget-news-tab--${name}&viewMode=story`
+
+test.describe('CitizenClaimWidget News tab', () => {
+  test.use({ locale: 'en-US', timezoneId: 'UTC', viewport: { width: 600, height: 1100 } })
+
+  async function openStory(page: Page, name: string): Promise<void> {
+    await page.goto(newsStory(name))
+    await page.waitForLoadState('domcontentloaded')
+  }
+
+  async function feedRequests(page: Page): Promise<Array<{ path: string; page: string | null }>> {
+    return page.evaluate(
+      () =>
+        (window as unknown as { __newsFeedRequests?: Array<{ path: string; page: string | null }> })
+          .__newsFeedRequests ?? [],
+    )
+  }
+
+  const newsTab = (page: Page) => page.getByText('News', { exact: true })
+  const claimTab = (page: Page) => page.getByText('Claim', { exact: true })
+  const claimButton = (page: Page) => page.getByRole('button', { name: /Claim/i })
+
+  async function claimAndExpectSuccess(page: Page): Promise<void> {
+    await expect(claimButton(page)).toBeVisible({ timeout: 15_000 })
+    await claimButton(page).click()
+    await expect(page.getByText('Claim succeeded on Celo')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText('Claim succeeded on Fuse')).toBeVisible({ timeout: 20_000 })
+  }
+
+  test('feed off by default: no News tab, no placeholder, no feed request', async ({ page }) => {
+    await openStory(page, 'news-off')
+    await expect(claimButton(page)).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Invite Rewards', { exact: true })).toBeVisible()
+    await expect(newsTab(page)).toHaveCount(0)
+    expect(await feedRequests(page)).toHaveLength(0)
+  })
+
+  test('feed off: initialTab "news-feed" falls back to the Claim tab', async ({ page }) => {
+    await openStory(page, 'news-off-initial-tab-fallback')
+    await expect(claimButton(page)).toBeVisible({ timeout: 15_000 })
+    await expect(newsTab(page)).toHaveCount(0)
+    expect(await feedRequests(page)).toHaveLength(0)
+  })
+
+  test('invalid newsFeed config hides the News tab and makes no request', async ({ page }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
+    await openStory(page, 'news-invalid-config')
+    await expect(claimButton(page)).toBeVisible({ timeout: 15_000 })
+    await expect(newsTab(page)).toHaveCount(0)
+    expect(await feedRequests(page)).toHaveLength(0)
+    expect(warnings.some((text) => text.includes('newsFeed is invalid'))).toBe(true)
+  })
+
+  test('feed on: opens on Claim, then loads the configured source when News is opened', async ({
+    page,
+  }) => {
+    await openStory(page, 'news-enabled')
+    await expect(claimButton(page)).toBeVisible({ timeout: 15_000 })
+    await expect(newsTab(page)).toBeVisible()
+    expect(await feedRequests(page)).toHaveLength(0)
+
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('NewsCard-0-title')).toHaveText(
+      'Example headline 1 for a news item',
+    )
+    await expect(page.getByTestId('NewsCard-0-badge')).toHaveText('Publication')
+    const log = await feedRequests(page)
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatchObject({ path: '/feeds/populated', page: '0' })
+    await page.screenshot({
+      path: `${NEWS_SHOTS}/ccw-news-01-populated-desktop.png`,
+      fullPage: true,
+    })
+
+    await claimTab(page).click()
+    await expect(claimButton(page)).toBeVisible()
+  })
+
+  test('News tab populated at mobile width', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 1100 })
+    await openStory(page, 'news-tab-populated')
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    await page.screenshot({
+      path: `${NEWS_SHOTS}/ccw-news-02-populated-mobile.png`,
+      fullPage: true,
+    })
+  })
+
+  test('News tab renders in the Light theme with a visible, readable article link icon', async ({
+    page,
+  }) => {
+    await page.goto(`${newsStory('news-tab-populated')}&args=theme:light`)
+    await page.waitForLoadState('domcontentloaded')
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    const card = page.getByTestId('NewsCard-0')
+    await expect(card).toBeVisible()
+    const colors = await page.evaluate(() => {
+      const parse = (value: string): number[] =>
+        (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+      const lum = ([r, g, b]: number[]) => {
+        const f = (c: number) => {
+          const s = c / 255
+          return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+      }
+      const link = document.querySelector('[data-testid="NewsCard-0-link"]') as HTMLElement
+      const svg = link.querySelector('svg') as SVGElement
+      const rect = svg.getBoundingClientRect()
+      const stroke = parse(getComputedStyle(svg.querySelector('path') as SVGPathElement).stroke)
+      let node: HTMLElement | null = link
+      let bg = [0, 0, 0]
+      while (node) {
+        const value = getComputedStyle(node).backgroundColor
+        if (value && !/rgba\(.*,\s*0\)$/.test(value) && value !== 'transparent') {
+          bg = parse(value)
+          break
+        }
+        node = node.parentElement
+      }
+      const [l1, l2] = [lum(stroke), lum(bg)].sort((a, b) => b - a)
+      return {
+        width: rect.width,
+        height: rect.height,
+        bgLum: lum(bg),
+        contrast: (l1 + 0.05) / (l2 + 0.05),
+      }
+    })
+    expect(colors.bgLum).toBeGreaterThan(0.5)
+    expect(colors.width).toBeGreaterThan(0)
+    expect(colors.height).toBeGreaterThan(0)
+    expect(colors.contrast).toBeGreaterThanOrEqual(4.5)
+    await expect(page.getByTestId('NewsCard-0-link')).toBeVisible()
+    await expect(page.getByText('Read full article').first()).toBeVisible()
+    await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-07-populated-light.png`, fullPage: true })
+  })
+
+  test('News tab long text, empty and unavailable states', async ({ page }) => {
+    await openStory(page, 'news-tab-long-text')
+    await expect(page.getByTestId('NewsCard-0-title')).toBeVisible({ timeout: 20_000 })
+    await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-03-long-text.png`, fullPage: true })
+
+    await openStory(page, 'news-tab-empty')
+    await expect(page.getByText('No news yet')).toBeVisible({ timeout: 20_000 })
+    await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-04-empty.png`, fullPage: true })
+
+    await openStory(page, 'news-tab-unavailable')
+    await expect(page.getByText('News is unavailable')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-05-unavailable.png`, fullPage: true })
+  })
+
+  test('News tab loading state shows skeleton cards', async ({ page }) => {
+    await openStory(page, 'news-tab-loading')
+    await expect(page.getByTestId('Newsfeed-loading')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-testid^="NewsCardSkeleton-"]')).toHaveCount(2)
+    await page.screenshot({ path: `${NEWS_SHOTS}/ccw-news-06-loading.png`, fullPage: true })
+  })
+
+  // The widget has no root test id, so its edge is the closest ancestor that holds both the tab bar
+  // and the content under test. Measuring against it (not the viewport) is what proves the inset.
+  async function insetsFromWidgetEdge(
+    page: Page,
+    testId: string,
+  ): Promise<{
+    left: number
+    right: number
+    widgetWidth: number
+    contentWidth: number
+  }> {
+    return page.evaluate((id) => {
+      const content = document.querySelector(`[data-testid="${id}"]`) as HTMLElement
+      const tab = Array.from(document.querySelectorAll('*')).find(
+        (el) => el.children.length === 0 && el.textContent === 'Claim',
+      ) as HTMLElement
+      let root: HTMLElement | null = content
+      while (root && !root.contains(tab)) root = root.parentElement
+      const widget = (root as HTMLElement).getBoundingClientRect()
+      const box = content.getBoundingClientRect()
+      return {
+        left: Math.round(box.left - widget.left),
+        right: Math.round(widget.right - box.right),
+        widgetWidth: Math.round(widget.width),
+        contentWidth: Math.round(box.width),
+      }
+    }, testId)
+  }
+
+  for (const [label, width] of [
+    ['desktop', 600],
+    ['mobile', 375],
+  ] as const) {
+    test(`News tab content sits 16px inside the widget edge on every state at ${label} width`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1100 })
+      const states: Array<[string, string, string]> = [
+        ['news-tab-populated', 'NewsCard-0', 'cards'],
+        ['news-tab-loading', 'NewsCardSkeleton-0', 'loading'],
+        ['news-tab-empty', 'NewsStateEmpty', 'empty'],
+        ['news-tab-unavailable', 'NewsStateUnavailable', 'unavailable'],
+      ]
+      for (const [story, testId, name] of states) {
+        await openStory(page, story)
+        await expect(page.getByTestId(testId)).toBeVisible({ timeout: 20_000 })
+        const insets = await insetsFromWidgetEdge(page, testId)
+        expect(insets, `${name} at ${label}`).toMatchObject({ left: 16, right: 16 })
+        expect(insets.contentWidth, `${name} at ${label}`).toBe(insets.widgetWidth - 32)
+        if (width === 600) expect(insets.widgetWidth).toBe(480)
+        if (name === 'cards' && width === 600) expect(insets.contentWidth).toBe(448)
+      }
+    })
+  }
+
+  test('an empty News result is not cached: returning to News loads the feed again', async ({
+    page,
+  }) => {
+    await openStory(page, 'news-tab-empty-then-items')
+    await expect(page.getByText('No news yet')).toBeVisible({ timeout: 20_000 })
+    expect(await feedRequests(page)).toHaveLength(1)
+
+    await claimTab(page).click()
+    await expect(claimButton(page)).toBeVisible()
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-testid^="NewsCard-"][data-testid$="-title"]')).toHaveCount(3)
+    await expect(page.getByText('No news yet')).toHaveCount(0)
+    const log = await feedRequests(page)
+    expect(log.map((r) => r.path)).toEqual(['/feeds/empty-then-items', '/feeds/empty-then-items'])
+    await page.screenshot({
+      path: `${NEWS_SHOTS}/ccw-news-08-empty-then-items.png`,
+      fullPage: true,
+    })
+
+    await claimTab(page).click()
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible()
+    expect(await feedRequests(page)).toHaveLength(2)
+  })
+
+  test('News item link calls onNewsItemClicked once per activation', async ({ page }) => {
+    await page
+      .context()
+      .route('https://example.com/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          body: '<html><body>article</body></html>',
+        }),
+      )
+    await openStory(page, 'news-tab-populated')
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+
+    const popupPromise = page.waitForEvent('popup')
+    await page.getByTestId('NewsCard-0-link').click()
+    await (await popupPromise).close()
+
+    const body = page.locator('body')
+    await expect(body).toHaveAttribute('data-news-item-click-count', '1')
+    await expect(body).toHaveAttribute(
+      'data-news-item-last-click',
+      JSON.stringify({ id: 'fixture-1', url: 'https://example.com/articles/1' }),
+    )
+  })
+
+  test('claim flow works with the feed on', async ({ page }) => {
+    await openStory(page, 'news-enabled')
+    await claimAndExpectSuccess(page)
+  })
+
+  test('claim flow works while the feed is loading', async ({ page }) => {
+    await openStory(page, 'claim-while-news-loading')
+    await newsTab(page).click()
+    await expect(page.getByTestId('Newsfeed-loading')).toBeVisible({ timeout: 20_000 })
+    await claimTab(page).click()
+    await claimAndExpectSuccess(page)
+  })
+
+  test('claim flow works while the feed request fails', async ({ page }) => {
+    await openStory(page, 'claim-while-news-unavailable')
+    await newsTab(page).click()
+    await expect(page.getByText('News is unavailable')).toBeVisible({ timeout: 20_000 })
+    await claimTab(page).click()
+    await claimAndExpectSuccess(page)
+  })
+
+  test('custom element: newsFeed property opts in and news-item-clicked carries the item', async ({
+    page,
+  }) => {
+    await page
+      .context()
+      .route('https://example.com/**', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'text/html',
+          body: '<html><body>article</body></html>',
+        }),
+      )
+    await openStory(page, 'custom-element')
+    await expect(page.locator('gw-citizen-claim')).toHaveCount(1, { timeout: 20_000 })
+    await expect(page.getByTestId('Newsfeed-list')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId('NewsCard-0-title')).toHaveText(
+      'Example headline 1 for a news item',
+    )
+
+    const popupPromise = page.waitForEvent('popup')
+    await page.getByTestId('NewsCard-0-link').click()
+    await (await popupPromise).close()
+
+    const body = page.locator('body')
+    await expect(body).toHaveAttribute('data-news-item-click-count', '1')
+    await expect(body).toHaveAttribute(
+      'data-news-item-last-click',
+      JSON.stringify({ id: 'fixture-1', url: 'https://example.com/articles/1' }),
+    )
+  })
+})

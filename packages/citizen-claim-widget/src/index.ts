@@ -24,6 +24,9 @@ export type {
 
 export { createCitizenClaimWidgetCustodialExecution } from './custodial'
 
+// Newsfeed types (the feed itself is provided by @goodwidget/newsfeed)
+export type { NewsfeedAdapter, NewsfeedConfig, NewsItemClickPayload } from '@goodwidget/newsfeed'
+
 // Adapter hook
 export { useCitizenClaimAdapter } from './adapter'
 export type { UseCitizenClaimAdapterOptions } from './adapter'

@@ -62,6 +62,13 @@ test('root resolution changes release the complete allowlist', () => {
     packages.map((pkg) => pkg.name),
   )
 })
+test('newsfeed changes cascade to the widgets that consume it and nothing else', () => {
+  assert.deepEqual(names(['packages/newsfeed/src/normalize.ts']), [
+    '@goodwidget/newsfeed',
+    '@goodwidget/citizen-claim-widget',
+    '@goodwidget/superfluid-campaign-widget',
+  ])
+})
 test('a widget that consumes another widget is released after it', () => {
   assert.deepEqual(names(['packages/citizen-claim-widget/src/claim.ts']), [
     '@goodwidget/citizen-claim-widget',

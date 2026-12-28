@@ -344,6 +344,9 @@ importers:
       '@goodwidget/governance-widget':
         specifier: workspace:*
         version: link:../../packages/governance-widget
+      '@goodwidget/newsfeed':
+        specifier: workspace:*
+        version: link:../../packages/newsfeed
       '@goodwidget/staking-migration-widget':
         specifier: workspace:*
         version: link:../../packages/staking-migration-widget
@@ -494,6 +497,9 @@ importers:
       '@goodwidget/embed':
         specifier: workspace:*
         version: link:../embed
+      '@goodwidget/newsfeed':
+        specifier: workspace:*
+        version: link:../newsfeed
       '@goodwidget/ui':
         specifier: workspace:*
         version: link:../ui
@@ -772,6 +778,31 @@ importers:
       react-native-web:
         specifier: ^0.19.13
         version: 0.19.13(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      tsup:
+        specifier: ^8.4.0
+        version: 8.5.1(@swc/core@1.15.30)(postcss@8.5.8)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/newsfeed:
+    dependencies:
+      '@goodwidget/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@types/react':
+        specifier: ^18.3.0
+        version: 18.3.28
+      '@types/react-dom':
+        specifier: ^18.3.0
+        version: 18.3.7(@types/react@18.3.28)
+      react:
+        specifier: ^18.3.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.3.0
+        version: 18.3.1(react@18.3.1)
       tsup:
         specifier: ^8.4.0
         version: 8.5.1(@swc/core@1.15.30)(postcss@8.5.8)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.0)

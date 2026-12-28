@@ -197,3 +197,15 @@ export { ActionSheet } from './components-test/ActionSheet'
 export { TokenInput } from './components-test/TokenInput'
 
 export { copyTextToClipboard } from './clipboard'
+
+// News feed presentational components (data logic lives in @goodwidget/newsfeed)
+export { NewsCard, NewsCardSkeleton, NEWS_CARD_LINK_LABEL } from './components/NewsCard'
+export type { NewsCardProps } from './components/NewsCard'
+export { NewsStateEmpty, NEWS_EMPTY_TITLE, NEWS_EMPTY_BODY } from './components/NewsStateEmpty'
+export {
+  NewsStateUnavailable,
+  NEWS_UNAVAILABLE_TITLE,
+  NEWS_UNAVAILABLE_BODY,
+  NEWS_RETRY_LABEL,
+} from './components/NewsStateUnavailable'
+export type { NewsStateUnavailableProps } from './components/NewsStateUnavailable'

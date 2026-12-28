@@ -67,6 +67,26 @@ const config: StorybookConfig = {
         },
       },
     }
+    // react-docgen cannot parse the `#private` class fields in built workspace packages
+    // (e.g. packages/embed/dist), so skip prebuilt package output.
+    const skipBuiltPackages = (plugin: unknown): unknown => {
+      if (Array.isArray(plugin)) return plugin.map(skipBuiltPackages)
+      const candidate = plugin as { name?: string; transform?: unknown } | null
+      if (candidate?.name !== 'storybook:react-docgen-plugin') return plugin
+      const original = candidate.transform as
+        | ((this: unknown, code: string, id: string) => unknown)
+        | { handler: (this: unknown, code: string, id: string) => unknown }
+      const handler = typeof original === 'function' ? original : original.handler
+      const wrapped = function (this: unknown, code: string, id: string) {
+        if (/[\\/]packages[\\/][^\\/]+[\\/]dist[\\/]/.test(id)) return undefined
+        return handler.call(this, code, id)
+      }
+      return {
+        ...candidate,
+        transform: typeof original === 'function' ? wrapped : { ...original, handler: wrapped },
+      }
+    }
+    config.plugins = skipBuiltPackages(config.plugins) as typeof config.plugins
     return config
   },
 }
