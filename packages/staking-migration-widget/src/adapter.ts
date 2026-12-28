@@ -37,7 +37,6 @@ function getRpcCacheStorage(): ViemFallbackStorage {
 export function createStakingMigrationFallbackClient() {
   return createViemFallbackClient(getRpcCacheStorage(), {
     chainIds: [FUSE_CHAIN_ID],
-    rank: false,
   })
 }
 
