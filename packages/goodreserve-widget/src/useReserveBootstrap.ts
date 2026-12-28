@@ -22,6 +22,7 @@ import {
   XDC_CHAIN_ID,
 } from './constants'
 import { mapReserveError } from './errors'
+import { getBrowserStorage } from './historyCache'
 import { useReserveNetwork } from './useReserveNetwork'
 
 // Use viem's native chain definitions which include required formatters (especially for Celo)
@@ -37,13 +38,11 @@ const DEFAULT_XDC_RPC_URL = 'https://xdc.public-rpc.com'
 let reserveFallbackClient: ReturnType<typeof createViemFallbackClient> | null = null
 
 function createReservePublicClient(chain: Chain, rpcUrl?: string): Promise<PublicClient> {
-  reserveFallbackClient ??= createViemFallbackClient(
-    {},
-    {
-      chainIds: [CELO_CHAIN_ID, XDC_CHAIN_ID],
-      rank: false,
-    },
-  )
+  reserveFallbackClient ??= createViemFallbackClient(getBrowserStorage() ?? {}, {
+    chainIds: [CELO_CHAIN_ID, XDC_CHAIN_ID],
+    fetchTimeoutMs: 2_000,
+    rank: false,
+  })
   const fallbackRpcs = rpcUrl ? [rpcUrl] : [...(chain.rpcUrls.default.http ?? [])]
   const isHttpOverride = rpcUrl?.startsWith('http://') ?? false
   return reserveFallbackClient.createPublicClient({
