@@ -257,16 +257,17 @@ test('skips malformed Chainlist rows instead of discarding the payload', async (
   ])
 })
 
-test('adopted client construction: reserve client tracks Celo and XDC chains with fallback ranking enabled', async () => {
+test('adopted client construction: reserve client tracks Celo and XDC chains with caller-first ordering', async () => {
   const celoChainId = 42220
   const xdcChainId = 50
   const client = createViemFallbackClient(createStorage(), {
     chainIds: [celoChainId, xdcChainId],
+    rank: false,
     fetch: async () =>
       new Response(
         JSON.stringify([
           { chainId: celoChainId, rpc: ['https://celo-discovered.example'] },
-          { chainId: xdcChainId, rpc: ['https://xdc-discovered.example'] },
+          { chainId: xdcChainId, rpc: ['http://xdc-insecure.example', 'https://xdc-discovered.example'] },
         ]),
         { status: 200, headers: { 'content-type': 'application/json' } },
       ),
@@ -278,10 +279,15 @@ test('adopted client construction: reserve client tracks Celo and XDC chains wit
   const xdcChain = { ...createChain(['https://rpc.ankr.com/xdc']), id: xdcChainId }
 
   const celoUrls = await client.getRpcUrls(celoChain)
-  const xdcUrls = await client.getRpcUrls(xdcChain)
+  const xdcUrls = await client.getRpcUrls(xdcChain, ['http://localhost:8545'])
 
   assert.deepEqual(celoUrls, ['https://forno.celo.org', 'https://celo-discovered.example'])
-  assert.deepEqual(xdcUrls, ['https://rpc.ankr.com/xdc', 'https://xdc-discovered.example'])
+  // Valid http:// caller overrides stay primary while insecure http:// discovered entries stay filtered.
+  assert.deepEqual(xdcUrls, [
+    'http://localhost:8545',
+    'https://rpc.ankr.com/xdc',
+    'https://xdc-discovered.example',
+  ])
 })
 
 test('adopted client construction: streaming client tracks Celo and Base with caller-first fallback ordering', async () => {
