@@ -1865,7 +1865,7 @@ test('NewsCard/Default renders image, text, badge, date and a safe external link
 test('NewsCard/Mobile renders at 375 wide', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await gotoStory(page, 'design-system-primitives-newscard--mobile')
-  const card = getStoryFrame(page).getByTestId('NewsCard-mobile')
+  const card = getStoryFrame(page).getByTestId('NewsCard-mobile').getByTestId('NewsCard')
   await expect(card).toBeVisible()
   const box = await card.boundingBox()
   expect(box?.width).toBe(375)

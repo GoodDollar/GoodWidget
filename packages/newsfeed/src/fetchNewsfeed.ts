@@ -50,7 +50,7 @@ export function loadWithTimeout(
 }
 
 export function buildFeedUrl(config: NewsfeedConfig, page: number, pageSize: number): string {
-  const url = new URL(config.feedUrl)
+  const url = new URL(config.feedUrl.trim())
   url.searchParams.set('page', String(page))
   url.searchParams.set('pageSize', String(pageSize))
   if (config.tag) url.searchParams.set('tag', config.tag)

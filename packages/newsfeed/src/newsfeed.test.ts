@@ -151,6 +151,21 @@ test('buildFeedUrl encodes page, pageSize, tag and context', () => {
   assert.equal(bare.searchParams.has('context'), false)
 })
 
+test('a padded feedUrl accepted by validation is fetched with the trimmed URL', async () => {
+  const padded = { feedUrl: '\u00a0 https://feed.example.com/posts \u00a0' }
+  assert.equal(isNewsfeedConfigValid(padded), true)
+  assert.equal(buildFeedUrl(padded, 0, 20), 'https://feed.example.com/posts?page=0&pageSize=20')
+  const calls: string[] = []
+  await withFetch(
+    (async (url: string) => {
+      calls.push(url)
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }) as unknown as typeof fetch,
+    () => fetchNewsfeed(padded, { page: 0, pageSize: 20, signal: new AbortController().signal }),
+  )
+  assert.deepEqual(calls, ['https://feed.example.com/posts?page=0&pageSize=20'])
+})
+
 async function withFetch<T>(impl: typeof fetch, run: () => Promise<T>): Promise<T> {
   const original = globalThis.fetch
   globalThis.fetch = impl
