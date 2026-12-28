@@ -23,6 +23,26 @@ import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/
   />
 
   <DocsSection
+    title="Header and host intro"
+    description="The widget renders its own section name, a one-line intro and a live network chip. When the host page already explains the widget, set the `hideIntro` property to hide the intro sentence."
+  />
+
+  <DocsSection
+    title="Slippage"
+    description="Choose a preset (0.1%, 0.5%, 1%) or enter a custom percentage (greater than 0, up to 99.99% with two decimals; the input mask is the only limit, as in the legacy swap). Values below 0.05% warn that the swap may fail, values above 1% warn about unfavorable pricing. Changing slippage refreshes the quote and the minimum received."
+  />
+
+  <DocsSection
+    title="Approval and confirmation"
+    description="The confirmation shows the currently approved allowance next to the amount the swap needs. The wallet step is shown only when an approval is needed: first 'Approve [token] spending in your wallet', then 'Confirm the swap in your wallet'. If the allowance is already sufficient only the swap step appears. If the allowance cannot be read, or the swap fails with an allowance error, the approval is requested again. After an approval the allowance is re-read with a growing delay (up to two minutes) so a just-given approval is picked up even when the RPC is slightly behind."
+  />
+
+  <DocsSection
+    title="Activity"
+    description="Activity scans roughly 30 days of broker logs through public RPCs, newest week first. The window is estimated from block times. This device caches up to 500 swaps and their scanned ranges. On production Celo, opening Activity also sends the connected public wallet address to the Goldsky Reserve index to find a recent swap. The widget checks that result against its receipt. RPC logs take precedence, and the scan continues if the index fails or finds nothing. Confirming a swap refreshes an open Activity tab."
+  />
+
+  <DocsSection
     title="Theme overrides"
     description="Use the controls below to customize the swap container and amount panel backgrounds and the swap action button. There is no border-color control: the Card sub-theme does not style the swap shell border, and the amount panels have no visible border."
   >
@@ -62,9 +82,10 @@ export function ReservePanel({ provider }: { provider?: unknown }) {
       title="Open the QA fixture demo"
       href="?path=/story/qa-goodreservewidget-runtime-fixtures--no-provider"
     >
-      No provider, SDK initializing, unsupported chain, idle/amount-editing, quote loading/ready/error,
-      slippage, confirm, approval, swap pending/success/error, and light theme fixture states live in
-      `QA / GoodReserveWidget / Runtime Fixtures`.
+      No provider, SDK initializing, unsupported chain, idle/amount-editing (including the host-intro
+      variant), quote loading/ready/error, slippage, confirm (buy and sell), approval pending/broadcast,
+      swap pending/broadcast/success/error, the Celo allowance error, and light theme fixture states
+      live in `QA / GoodReserveWidget / Runtime Fixtures`.
     </DocsCard>
   </DocsSection>
 

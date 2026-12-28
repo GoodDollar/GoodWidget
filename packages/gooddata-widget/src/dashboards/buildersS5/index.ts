@@ -19,6 +19,7 @@ export function registerBuildersS5Dashboard(config: BuildersS5DashboardConfig = 
     id: 'builders-s5',
     path: 'builders-s5',
     label: 'Builders Season 5',
+    title: 'GoodData Analytics | Builders Season 5 | GoodDollar',
     component: BuildersS5Dashboard,
   })
 }

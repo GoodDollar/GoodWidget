@@ -10,5 +10,7 @@ export interface DashboardDefinition {
   id: string
   path: string
   label: string
+  /** Browser tab title while this dashboard is open. Defaults to "GoodData Analytics | <label>". */
+  title?: string
   component: ComponentType
 }

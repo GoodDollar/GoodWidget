@@ -12,4 +12,7 @@ export default defineConfig({
   clean: true,
   tsconfig: 'tsconfig.build.json',
   external: ['react', 'react-dom', 'react-native', 'react-native-web'],
+  // Token icons ship inside the bundle: the widget embeds into third-party pages
+  // where relative asset URLs do not resolve and remote ones may be blocked.
+  loader: { '.png': 'dataurl' },
 })

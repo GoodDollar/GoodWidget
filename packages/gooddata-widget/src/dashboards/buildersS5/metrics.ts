@@ -148,7 +148,7 @@ export const METRIC_SECTIONS: MetricSection[] = [
         short: "GitHub PRs closed",
         name: "GitHub pull requests closed in the project's registered repos",
         what: "Code activity in the repos the project registered.",
-        mind: "",
+        mind: "0 is a real value when none of the project's registered repos has a closed pull request yet.",
         unit: "count",
         asIs: false,
         noneRegistered: "No GitHub repo registered",

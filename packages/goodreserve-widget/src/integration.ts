@@ -17,6 +17,7 @@ export const goodReserveWidgetIntegration = {
     'insufficient_balance',
     'slippage_selection',
     'confirm_dialog',
+    'approval_pending',
     'swap_pending',
     'swap_success',
     'swap_error',

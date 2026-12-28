@@ -170,6 +170,33 @@ export const Grid: Story = {
   ),
 }
 
+/** `labelHref`: the label is a link that opens in a new tab. With a `tooltip`, the box opens under the
+ * tile so the link stays clickable. */
+export const LabelLink: Story = {
+  parameters: { contentMaxWidthPx: 900, stretchWrapper: true },
+  render: () => (
+    <ScorecardGrid testID="Scorecard-label-link">
+      <Scorecard
+        label="Alpha"
+        labelHref="https://example.com/alpha"
+        value={335}
+        accentColor="#2e7d32"
+        variant="tile"
+        tooltip={{
+          header: 'Alpha',
+          subheader: 'Transfers',
+          rows: [
+            { color: '#2e7d32', label: 'This week', value: '335' },
+            { label: 'Last week', value: '244' },
+          ],
+        }}
+        testID="Scorecard-label-link-alpha"
+      />
+      <Scorecard label="Bravo" value={180} accentColor="#c2185b" variant="tile" testID="Scorecard-label-link-bravo" />
+    </ScorecardGrid>
+  ),
+}
+
 /** `tooltip`: hover a tile to open its box over it, centered and as wide as its content. The
  * "Last week" row has no color, so it draws no dot. */
 export const Hover: Story = {

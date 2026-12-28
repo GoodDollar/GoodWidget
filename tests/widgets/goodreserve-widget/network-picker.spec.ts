@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installReserveRpcMock } from './mockReserveRpc'
 
-const storyUrl = (id: string) => `/iframe.html?id=widgets-goodreservewidget-showcase--${id}&viewMode=story`
+const storyUrl = (id: string) =>
+  `/iframe.html?id=widgets-goodreservewidget-showcase--${id}&viewMode=story`
 const STORY = storyUrl('injected-wallet')
 const CELO_ONLY_STORY = storyUrl('injected-wallet-celo-only')
 const BOTH_CHAINS_STORY = storyUrl('injected-wallet-both-chains')
@@ -67,10 +68,13 @@ async function openInjectedWallet(page: Page, chainId = '0xa4ec', story = STORY)
             wallet.switchRequests.push(requestedChainId)
             await wallet.waitForSwitch
             if (wallet.switchError !== null) {
-              throw Object.assign(new Error('Mock wallet rejected request'), { code: wallet.switchError })
+              throw Object.assign(new Error('Mock wallet rejected request'), {
+                code: wallet.switchError,
+              })
             }
             // Some connectors report the new chain only via a live read.
-            if (!wallet.ignoreSwitch) wallet.changeChain(wallet.landOnChainId ?? requestedChainId, false)
+            if (!wallet.ignoreSwitch)
+              wallet.changeChain(wallet.landOnChainId ?? requestedChainId, false)
             return null
           }
           if (method.includes('sendTransaction') || method.includes('sign')) {
@@ -86,7 +90,9 @@ async function openInjectedWallet(page: Page, chainId = '0xa4ec', story = STORY)
   }, chainId)
 
   await page.goto(story)
-  await expect(page.getByTestId('GoodReserveWidget-injected-wallet')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('GoodReserveWidget-injected-wallet')).toBeVisible({
+    timeout: 30_000,
+  })
   return rpc
 }
 
@@ -96,34 +102,51 @@ const primary = (page: Page) => page.getByTestId('GoodReserveWidget-primary-cta'
 const errorMessage = (page: Page) => page.getByTestId('GoodReserveWidget-network-error')
 const input = (page: Page) => page.locator('input').first()
 
-test('renders the confirmed wallet chain and reconciles injected switches without events', async ({ page }) => {
+test('renders the confirmed wallet chain and reconciles injected switches without events', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await input(page).fill('10')
-  await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+  ).toBeVisible()
   await page.evaluate(() => {
     const wallet = window.reserveMockWallet
-    wallet.waitForSwitch = new Promise((resolve) => { wallet.releaseSwitch = resolve })
+    wallet.waitForSwitch = new Promise((resolve) => {
+      wallet.releaseSwitch = resolve
+    })
   })
   await xdc(page).click()
   await expect(page.getByRole('status')).toContainText('Switching to XDC')
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(primary(page)).toBeDisabled()
-  await page.evaluate(() => { window.reserveMockWallet.releaseSwitch?.() })
+  await page.evaluate(() => {
+    window.reserveMockWallet.releaseSwitch?.()
+  })
 
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')
-  await expect(page.getByTestId('GoodReserveWidget-amount-card-from').getByText('USDC', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-from').getByText('USDC', { exact: true }),
+  ).toBeVisible()
   await input(page).fill('10')
-  await expect(page.getByText('200.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('200.00', { exact: true }),
+  ).toBeVisible()
 
   await celo(page).click()
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')
-  expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual(['0x32', '0xa4ec'])
+  expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual([
+    '0x32',
+    '0xa4ec',
+  ])
 })
 
-test('keeps the wallet chain and gives a manual recovery for refused or unconfirmed switches', async ({ page }) => {
+test('keeps the wallet chain and gives a manual recovery for refused or unconfirmed switches', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   for (const [code, copy] of [
@@ -132,7 +155,9 @@ test('keeps the wallet chain and gives a manual recovery for refused or unconfir
     [4200, 'Switch to XDC in your wallet'],
     [-32002, 'A network request is already open'],
   ] as const) {
-    await page.evaluate((value) => { window.reserveMockWallet.switchError = value }, code)
+    await page.evaluate((value) => {
+      window.reserveMockWallet.switchError = value
+    }, code)
     await xdc(page).click()
     await expect(errorMessage(page)).toContainText(copy)
     await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
@@ -147,12 +172,16 @@ test('keeps the wallet chain and gives a manual recovery for refused or unconfir
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
 
   // The wallet can still be switched manually from outside the widget.
-  await page.evaluate(() => { window.reserveMockWallet.changeChain('0x32') })
+  await page.evaluate(() => {
+    window.reserveMockWallet.changeChain('0x32')
+  })
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(errorMessage(page)).toHaveCount(0)
 })
 
-test('can recover from an unsupported starting network with the existing switch CTA', async ({ page }) => {
+test('can recover from an unsupported starting network with the existing switch CTA', async ({
+  page,
+}) => {
   await openInjectedWallet(page, '0x7a')
   await expect(primary(page)).toHaveText('Switch Network')
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'false')
@@ -162,14 +191,20 @@ test('can recover from an unsupported starting network with the existing switch 
   expect(await page.evaluate(() => window.reserveMockWallet.switchRequests)).toEqual(['0xa4ec'])
 })
 
-test('does not sign a Celo quote when the injected wallet changed silently to XDC', async ({ page }) => {
+test('does not sign a Celo quote when the injected wallet changed silently to XDC', async ({
+  page,
+}) => {
   await openInjectedWallet(page)
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await input(page).fill('10')
-  await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+  ).toBeVisible()
   await primary(page).click()
   await expect(page.getByTestId('GoodReserveWidget-confirm-dialog')).toBeVisible()
-  await page.evaluate(() => { window.reserveMockWallet.changeChain('0x32', false) })
+  await page.evaluate(() => {
+    window.reserveMockWallet.changeChain('0x32', false)
+  })
   await page.getByTestId('GoodReserveWidget-confirm-cta').click()
   await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(input(page)).toHaveValue('')
@@ -178,16 +213,19 @@ test('does not sign a Celo quote when the injected wallet changed silently to XD
 
 // Celo-only host config ({ goodreserve: [42220] }). Chain 50 (XDC) is excluded, and the
 // story's preferred chain is XDC, so any leak shows up as an XDC selector, request or swap.
-const signingState = (page: Page) => page.evaluate(() => ({
-  requests: window.reserveMockWallet.signingRequests,
-  chains: window.reserveMockWallet.signingChainIds,
-  switches: window.reserveMockWallet.switchRequests,
-}))
+const signingState = (page: Page) =>
+  page.evaluate(() => ({
+    requests: window.reserveMockWallet.signingRequests,
+    chains: window.reserveMockWallet.signingChainIds,
+    switches: window.reserveMockWallet.switchRequests,
+  }))
 
 async function reviewCeloSwap(page: Page) {
   await expect(celo(page)).toHaveAttribute('aria-pressed', 'true')
   await input(page).fill('10')
-  await expect(page.getByText('1,000.00', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('GoodReserveWidget-amount-card-to').getByText('1,000.00', { exact: true }),
+  ).toBeVisible()
   await primary(page).click()
   await expect(page.getByTestId('GoodReserveWidget-confirm-dialog')).toBeVisible()
 }
@@ -199,7 +237,9 @@ test.describe('host chain allowlist', () => {
     await expect(xdc(page)).toHaveCount(0)
   })
 
-  test('Celo-only config never asks the wallet to switch to the excluded preferred chain', async ({ page }) => {
+  test('Celo-only config never asks the wallet to switch to the excluded preferred chain', async ({
+    page,
+  }) => {
     await openInjectedWallet(page, '0x7a', CELO_ONLY_STORY)
     await expect(primary(page)).toHaveText('Switch Network')
     await primary(page).click()
@@ -207,7 +247,9 @@ test.describe('host chain allowlist', () => {
     expect((await signingState(page)).switches).toEqual(['0xa4ec'])
   })
 
-  test('Celo-only config does not offer or quote an XDC swap when the wallet is already on XDC', async ({ page }) => {
+  test('Celo-only config does not offer or quote an XDC swap when the wallet is already on XDC', async ({
+    page,
+  }) => {
     const rpc = await openInjectedWallet(page, '0x32', CELO_ONLY_STORY)
     await expect(primary(page)).toHaveText('Switch Network')
     await expect(xdc(page)).toHaveCount(0)
@@ -219,7 +261,9 @@ test.describe('host chain allowlist', () => {
     expect((await signingState(page)).requests).toEqual([])
   })
 
-  test('Celo-only config recovers from XDC by switching to Celo, not the preferred XDC', async ({ page }) => {
+  test('Celo-only config recovers from XDC by switching to Celo, not the preferred XDC', async ({
+    page,
+  }) => {
     await openInjectedWallet(page, '0x32', CELO_ONLY_STORY)
     await expect(primary(page)).toHaveText('Switch Network')
     await primary(page).click()
@@ -227,13 +271,19 @@ test.describe('host chain allowlist', () => {
     expect((await signingState(page)).switches).toEqual(['0xa4ec'])
   })
 
-  test('Celo-only config refuses an XDC chain that the wallet reports without chainChanged', async ({ page }) => {
+  test('Celo-only config refuses an XDC chain that the wallet reports without chainChanged', async ({
+    page,
+  }) => {
     const rpc = await openInjectedWallet(page, '0x7a', CELO_ONLY_STORY)
     await expect(primary(page)).toHaveText('Switch Network')
     // The wallet says yes to Celo but lands on XDC and never emits chainChanged.
-    await page.evaluate(() => { window.reserveMockWallet.landOnChainId = '0x32' })
+    await page.evaluate(() => {
+      window.reserveMockWallet.landOnChainId = '0x32'
+    })
     await primary(page).click()
-    await expect(page.getByTestId('GoodReserveWidget-network-error')).toContainText('did not confirm Celo')
+    await expect(page.getByTestId('GoodReserveWidget-network-error')).toContainText(
+      'did not confirm Celo',
+    )
     await expect(primary(page)).toHaveText('Switch Network')
     await expect(celo(page)).toHaveAttribute('aria-pressed', 'false')
     await expect(xdc(page)).toHaveCount(0)
@@ -242,10 +292,14 @@ test.describe('host chain allowlist', () => {
     expect((await signingState(page)).requests).toEqual([])
   })
 
-  test('Celo-only config refuses to execute a swap after a silent change to XDC', async ({ page }) => {
+  test('Celo-only config refuses to execute a swap after a silent change to XDC', async ({
+    page,
+  }) => {
     const rpc = await openInjectedWallet(page, '0xa4ec', CELO_ONLY_STORY)
     await reviewCeloSwap(page)
-    await page.evaluate(() => { window.reserveMockWallet.changeChain('0x32', false) })
+    await page.evaluate(() => {
+      window.reserveMockWallet.changeChain('0x32', false)
+    })
     await page.getByTestId('GoodReserveWidget-confirm-cta').click()
     await expect(primary(page)).toHaveText('Switch Network')
     await expect(xdc(page)).toHaveCount(0)
@@ -259,7 +313,9 @@ test.describe('host chain allowlist', () => {
     await reviewCeloSwap(page)
     await page.getByTestId('GoodReserveWidget-confirm-cta').click()
     // The wallet receives the Celo approval/swap request, so only the excluded chain is blocked.
-    await expect.poll(async () => (await signingState(page)).requests).toEqual(['eth_sendTransaction'])
+    await expect
+      .poll(async () => (await signingState(page)).requests)
+      .toEqual(['eth_sendTransaction'])
     expect((await signingState(page)).chains).toEqual(['0xa4ec'])
     await expect(xdc(page)).toHaveCount(0)
   })
@@ -271,10 +327,14 @@ test.describe('host chain allowlist', () => {
     await xdc(page).click()
     await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
     await input(page).fill('10')
-    await expect(page.getByText('200.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('200.00', { exact: true }),
+    ).toBeVisible()
     await primary(page).click()
     await page.getByTestId('GoodReserveWidget-confirm-cta').click()
-    await expect.poll(async () => (await signingState(page)).requests).toEqual(['eth_sendTransaction'])
+    await expect
+      .poll(async () => (await signingState(page)).requests)
+      .toEqual(['eth_sendTransaction'])
     expect((await signingState(page)).chains).toEqual(['0x32'])
     expect((await signingState(page)).switches).toEqual(['0x32'])
   })
@@ -284,10 +344,14 @@ test.describe('host chain allowlist', () => {
     await expect(xdc(page)).toHaveAttribute('aria-pressed', 'true')
     await expect(celo(page)).toBeVisible()
     await input(page).fill('10')
-    await expect(page.getByText('200.00', { exact: true })).toBeVisible()
+    await expect(
+      page.getByTestId('GoodReserveWidget-amount-card-to').getByText('200.00', { exact: true }),
+    ).toBeVisible()
     await primary(page).click()
     await page.getByTestId('GoodReserveWidget-confirm-cta').click()
-    await expect.poll(async () => (await signingState(page)).requests).toEqual(['eth_sendTransaction'])
+    await expect
+      .poll(async () => (await signingState(page)).requests)
+      .toEqual(['eth_sendTransaction'])
     expect((await signingState(page)).chains).toEqual(['0x32'])
   })
 })
