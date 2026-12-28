@@ -121,6 +121,7 @@ export function useGoodReserveAdapter(
 
   // 1. Bootstrap: wallet connection, SDK construction, chain handling.
   const {
+    allowedChainIds,
     chainId,
     connect,
     switchChain,
@@ -156,6 +157,7 @@ export function useGoodReserveAdapter(
     refreshBalances,
     refreshExpiredQuote,
     readSwapAllowance,
+    allowedChainIds,
   )
 
   // 5. Activity tab: cached swap history, newest week first.
@@ -331,5 +333,6 @@ export function useGoodReserveAdapter(
     targetChainId,
     networkError,
     environment,
+    allowedChainIds,
   }
 }

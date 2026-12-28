@@ -13,6 +13,7 @@ function GoodReserveWidgetInner({
   onSwapError,
   mockState,
   preferredChainId,
+  hideHeader,
   hideIntro,
   environment,
   xdcRpcUrl,
@@ -22,6 +23,7 @@ function GoodReserveWidgetInner({
   | 'onSwapError'
   | 'mockState'
   | 'preferredChainId'
+  | 'hideHeader'
   | 'hideIntro'
   | 'environment'
   | 'xdcRpcUrl'
@@ -55,13 +57,24 @@ function GoodReserveWidgetInner({
   }, [status, txHash, error, address, chainId])
 
   return (
-    <ReserveSwapView adapter={adapter} preferredChainId={preferredChainId} hideIntro={hideIntro} />
+    <ReserveSwapView
+      adapter={adapter}
+      preferredChainId={preferredChainId}
+      hideHeader={hideHeader}
+      hideIntro={hideIntro}
+    />
   )
 }
 
 // Public widget entry wired to GoodWidget runtime context + theming contract.
 export function GoodReserveWidget({
   provider,
+  addressOverride,
+  chainIdOverride,
+  connectOverride,
+  switchChainOverride,
+  availableChainIdsOverride,
+  hideHeader = false,
   config,
   themeOverrides,
   defaultTheme = 'dark',
@@ -80,6 +93,11 @@ export function GoodReserveWidget({
   return (
     <GoodWidgetProvider
       provider={provider as EIP1193Provider | undefined}
+      addressOverride={addressOverride}
+      chainIdOverride={chainIdOverride}
+      connectOverride={connectOverride}
+      switchChainOverride={switchChainOverride}
+      availableChainIdsOverride={availableChainIdsOverride}
       config={config}
       themeOverrides={themeOverrides}
       defaultTheme={defaultTheme}
@@ -90,6 +108,7 @@ export function GoodReserveWidget({
           onSwapError={onSwapError}
           mockState={mockState}
           preferredChainId={preferredChainId}
+          hideHeader={hideHeader}
           hideIntro={hideIntro}
           environment={environment}
           xdcRpcUrl={xdcRpcUrl}

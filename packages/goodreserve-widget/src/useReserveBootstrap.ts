@@ -19,6 +19,7 @@ import {
   DEFAULT_GD_DECIMALS,
   getStableDecimals,
   IDLE_HISTORY_VIEW,
+  isChainAllowed,
   XDC_CHAIN_ID,
 } from './constants'
 import { mapReserveError } from './errors'
@@ -180,7 +181,7 @@ export function useReserveBootstrap(
   xdcRpcUrl?: string,
 ) {
   const network = useReserveNetwork(refs, environment)
-  const { address, chainId, isConnected, provider } = network
+  const { address, allowedChainIds, chainId, isConnected, provider } = network
   const previousWalletRef = useRef<{
     chainId: typeof chainId
     address: typeof address
@@ -193,7 +194,9 @@ export function useReserveBootstrap(
   // Keep the signing provider separate; only the public XDC reads use this URL.
   const rpcUrl = chainId === XDC_CHAIN_ID ? reserveXdcRpcUrl(xdcRpcUrl) : undefined
   const chainSupported =
-    chainId !== null && GoodReserveSDK.isChainEnvSupported(chainId, environment)
+    chainId !== null &&
+    GoodReserveSDK.isChainEnvSupported(chainId, environment) &&
+    isChainAllowed(allowedChainIds, chainId)
 
   const refreshBalances = useCallback(async () => {
     const sdk = refs.sdkRef.current

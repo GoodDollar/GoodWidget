@@ -1,7 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from '@goodwidget/core'
 import { GoodReserveSDK } from '@goodsdks/good-reserve'
-import { XDC_CHAIN_ID } from './constants'
+import { XDC_CHAIN_ID, isChainAllowed } from './constants'
 import type { ReserveRefs } from './useReserveBootstrap'
 import type { ReserveWidgetEnvironment } from './widgetRuntimeContract'
 
@@ -41,6 +41,11 @@ const CHAIN_READ_TIMEOUT_MS = 3_000
 export function useReserveNetwork(refs: ReserveRefs, environment: ReserveWidgetEnvironment) {
   const { chainId: eventChainId, switchChain: requestSwitch, ...wallet } = useWallet()
   const { provider, address } = wallet
+  const allowedKey = wallet.availableChainIds?.join(',') ?? null
+  const allowedChainIds = useMemo(
+    () => (allowedKey === null ? null : allowedKey.split(',').filter(Boolean).map(Number)),
+    [allowedKey],
+  )
   const walletSnapshot = useRef({ provider, address, eventChainId })
   // Certain connectors resolve a switch without emitting chainChanged. Use the
   // verified eth_chainId only until the provider gives us a newer event.
@@ -94,7 +99,7 @@ export function useReserveNetwork(refs: ReserveRefs, environment: ReserveWidgetE
     if (!provider || !address || targetId === chainId || refs.networkSwitchRef.current ||
       refs.swapRequestRef.current || refs.statusRef.current === 'confirm_dialog' ||
       refs.statusRef.current === 'approval_pending' || refs.statusRef.current === 'swap_pending' ||
-      !GoodReserveSDK.isChainEnvSupported(targetId, environment)) return
+      !GoodReserveSDK.isChainEnvSupported(targetId, environment) || !isChainAllowed(allowedChainIds, targetId)) return
 
     const request = Symbol('Reserve chain switch')
     const target = targetId === XDC_CHAIN_ID ? 'XDC' : 'Celo'
@@ -120,7 +125,7 @@ export function useReserveNetwork(refs: ReserveRefs, environment: ReserveWidgetE
         setTargetChainId(null)
       }
     }
-  }, [address, chainId, environment, provider, readActiveChainId, refs, requestSwitch])
+  }, [address, allowedChainIds, chainId, environment, provider, readActiveChainId, refs, requestSwitch])
 
-  return { ...wallet, chainId, switchChain, readActiveChainId, targetChainId, networkError }
+  return { ...wallet, allowedChainIds, chainId, switchChain, readActiveChainId, targetChainId, networkError }
 }

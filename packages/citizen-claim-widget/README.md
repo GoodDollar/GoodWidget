@@ -13,6 +13,10 @@ This package currently contains:
 The existing `@goodwidget/claim-widget` package remains the theme/demo widget and should
 not be changed for this migration.
 
+For an embedding shell that supplies its own header, pass `hideHeader={true}` to hide the
+GoodDollar heading and network badge. The widget tabs and claim flow remain available.
+The default is `false`; custom elements also accept the `hideHeader` JavaScript property.
+
 ## Next Task Recommendation (`nextTaskContent`)
 
 The widget supports an optional post-claim recommendation flow via `nextTaskContent`. When provided, a `NextTaskModal` bottom sheet automatically opens after a successful claim. When omitted or set to `null`, no modal is displayed.
@@ -91,4 +95,3 @@ The custom element dispatches the following DOM CustomEvents:
 - `next-task-shown`: Dispatched when the recommendation sheet opens (`event.detail = { contentId }`).
 - `next-task-clicked`: Dispatched when the user presses the primary CTA (`event.detail = { ctaTarget }`).
 - `next-task-dismissed`: Dispatched when the user dismisses the sheet via the close button, overlay press, or skip link (`event.detail = { reason }`).
-
