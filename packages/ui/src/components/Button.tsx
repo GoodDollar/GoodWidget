@@ -1,6 +1,6 @@
 import React from 'react'
 import type { ReactNode } from 'react'
-import { styled, Stack, Text as TamaguiText, Theme } from 'tamagui'
+import { styled, Stack, Text as TamaguiText, Theme, useTheme } from 'tamagui'
 import { createComponent } from '../createComponent'
 
 /**
@@ -22,6 +22,13 @@ import { createComponent } from '../createComponent'
  * Default radius uses $full (pill) to match GoodWalletV2 brand language.
  * Override per-instance with explicit borderRadius prop if needed.
  */
+const transparentInteractionStyles = {
+  hoverStyle: { opacity: 0.8, backgroundColor: '$backgroundTransparent' },
+  pressStyle: { opacity: 0.6, backgroundColor: '$backgroundTransparent' },
+  // Keep the focus ring from ButtonFrame without filling the background.
+  focusStyle: { backgroundColor: '$backgroundTransparent' },
+} as const
+
 export const ButtonFrame = createComponent(Stack, {
   name: 'Button',
   tag: 'button',
@@ -62,16 +69,19 @@ export const ButtonFrame = createComponent(Stack, {
         backgroundColor: '$backgroundTransparent',
         borderWidth: 1,
         borderColor: '$borderColor',
+        ...transparentInteractionStyles,
       },
       // Transparent with colored border — inherits $full pill radius.
       outline: {
         backgroundColor: '$backgroundTransparent',
         borderWidth: 1,
-        borderColor: '$color',
+        borderColor: '$borderColor',
+        ...transparentInteractionStyles,
       },
-      // Transparent, no border — inherits $full pill radius; hover changes bg only.
+      // Transparent, no border — inherits $full pill radius; hover changes opacity only.
       ghost: {
         backgroundColor: '$backgroundTransparent',
+        ...transparentInteractionStyles,
       },
       // Badge/chip style — explicit $full radius, muted bg, colored text
       pill: {
@@ -104,8 +114,7 @@ export const ButtonFrame = createComponent(Stack, {
         minHeight: 42,
         paddingHorizontal: '$3',
         gap: '$3',
-        hoverStyle: { backgroundColor: '$backgroundHover' },
-        pressStyle: { backgroundColor: '$backgroundPress', opacity: 1 },
+        ...transparentInteractionStyles,
       },
     },
 
@@ -170,17 +179,54 @@ export const ButtonFrame = createComponent(Stack, {
   },
 })
 
-export const ButtonText = styled(TamaguiText, {
+const AmbientLabelColorContext = React.createContext<string | undefined>(undefined)
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withAmbientButtonColor(StyledLabel: any, displayName: string): any {
+  const component =
+    typeof StyledLabel.styleable === 'function'
+      ? StyledLabel.styleable(
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ({ color, ...props }: Record<string, any>, ref: React.Ref<unknown>) => {
+            const ambientColor = React.useContext(AmbientLabelColorContext)
+            return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
+          },
+        )
+      : React.forwardRef<unknown, Record<string, unknown>>(
+          function LabelWithAmbientColor({ color, ...props }, ref) {
+            const ambientColor = React.useContext(AmbientLabelColorContext)
+            return <StyledLabel ref={ref} color={color ?? ambientColor} {...props} />
+          },
+        )
+  component.displayName = displayName
+  return component
+}
+
+const StyledButtonText = styled(TamaguiText, {
   name: 'ButtonText',
   fontFamily: '$body',
   fontSize: '$3',
   fontWeight: '600',
-  color: '$textColor',
+  color: '$color',
   userSelect: 'none',
+
+  variants: {
+    variant: {
+      primary: { color: '$color' },
+      secondary: { color: '$color' },
+      outline: { color: '$color' },
+      ghost: { color: '$color' },
+      pill: { color: '$color' },
+      text: { color: '$color' },
+      list: { color: '$color' },
+    },
+  } as const,
 })
 
+export const ButtonText = withAmbientButtonColor(StyledButtonText, 'ButtonText')
+
 /** Pill label text — uppercase 11px, tracking wide */
-export const PillText = styled(TamaguiText, {
+const StyledPillText = styled(TamaguiText, {
   name: 'PillText',
   fontFamily: '$body',
   fontSize: 11,
@@ -190,6 +236,8 @@ export const PillText = styled(TamaguiText, {
   color: '$color',
   userSelect: 'none',
 })
+
+export const PillText = withAmbientButtonColor(StyledPillText, 'PillText')
 
 export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'pill' | 'text' | 'list'
@@ -204,18 +252,34 @@ export interface ButtonProps {
 
 /**
  * The light_Button / dark_Button component theme sets `color: white` for
- * primary buttons rendered on the brand-colored background. Non-primary
- * variants (secondary, outline, ghost, text, list) use transparent or no
- * background, so the inherited white would be invisible. `Theme reset`
- * discards the Button component theme, letting children (ButtonText) pick
- * up the parent theme's text color — which is the correct readable color
- * for transparent-background buttons.
+ * primary and filled pill buttons rendered on colored backgrounds. Transparent
+ * non-primary variants (secondary, outline, ghost, text, list) keep the single
+ * `ButtonFrame` (`name: 'Button'`) so DOM identity, focus, `.is_Button`,
+ * and `light_Button`/`dark_Button` frame overrides are preserved, while
+ * ambient children (without an explicit `theme` prop) receive the enclosing
+ * readable text color via context + `Theme reset`.
  */
 export function Button({ variant = 'primary', children, ...props }: ButtonProps) {
-  const needsReset = variant !== 'primary'
+  const ambientTheme = useTheme()
+  const useAmbientChildren =
+    variant !== 'primary' && variant !== 'pill' && props.theme === undefined
+  const ambientColor =
+    useAmbientChildren &&
+    ambientTheme?.color &&
+    typeof ambientTheme.color === 'object' &&
+    'val' in ambientTheme.color
+      ? String(ambientTheme.color.val)
+      : undefined
+
   return (
     <ButtonFrame variant={variant} {...props}>
-      {needsReset ? <Theme reset>{children}</Theme> : children}
+      {useAmbientChildren ? (
+        <AmbientLabelColorContext.Provider value={ambientColor}>
+          <Theme reset>{children}</Theme>
+        </AmbientLabelColorContext.Provider>
+      ) : (
+        children
+      )}
     </ButtonFrame>
   )
 }
