@@ -40,7 +40,8 @@
   },
   "peerDependencies": {
     "react": ">=18.0.0",
-    "react-native": ">=0.76.0"
+    "react-native": ">=0.76.0",
+    "viem": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "react-native": {
@@ -49,8 +50,7 @@
   },
   "dependencies": {
     "@goodwidget/ui": "workspace:*",
-    "tamagui": "1.121.0",
-    "viem": "^2.0.0"
+    "tamagui": "1.121.0"
   },
   "devDependencies": {
     "react": "^18.3.0",
@@ -58,6 +58,7 @@
     "@types/react": "^18.3.0",
     "@types/node": "^22.10.0",
     "tsup": "^8.4.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "viem": "^2.0.0"
   }
 }

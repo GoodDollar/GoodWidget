@@ -596,9 +596,6 @@ importers:
       tamagui:
         specifier: 1.121.0
         version: 1.121.0(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-native@0.76.9(@babel/core@7.29.7)(@babel/preset-env@7.29.2(@babel/core@7.29.7))(@types/react@18.3.28)(react@18.3.1))(react@18.3.1)
-      viem:
-        specifier: ^2.0.0
-        version: 2.48.4(typescript@5.9.3)(zod@4.1.11)
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -618,6 +615,9 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+      viem:
+        specifier: ^2.0.0
+        version: 2.48.4(typescript@5.9.3)(zod@4.1.11)
 
   packages/embed:
     dependencies:
