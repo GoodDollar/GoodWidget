@@ -1,0 +1,73 @@
+{
+  "specVersion": 1,
+  "kind": "meta",
+  "feature": "newsfeed",
+  "description": "Hand-authored facts the Penpot file cannot express: which Penpot component maps to which code, and behaviour notes. Reviewed by a human; validated against the repo and presets.ts by spec-to-tamagui.mjs.",
+  "statusLegend": {
+    "exists": "Reuse as-is. File and export must resolve in the repo (validated).",
+    "extend": "Reuse an existing component and add behaviour/variants (named in `change`).",
+    "new": "Does not exist. `proposedFile` is a suggestion, final location is decided in the [Feature].",
+    "third-party": "Rendered by a third-party SDK. The Penpot frame is a placeholder, nothing to build.",
+    "slot": "Placeholder for an embedded widget (Claim, AI Credits, ...). Mount the existing widget as-is; nothing to build or restyle."
+  },
+  "componentMap": {
+    "WidgetTabs": {
+      "status": "extend",
+      "file": "packages/ui/src/components/WidgetTabs.tsx",
+      "export": "WidgetTabs",
+      "change": "No new component: pass a News entry in the tabs prop. When the feed is disabled or not configured, leave the News entry out (frames 5 and 12); Claim and Invite Rewards are unchanged."
+    },
+    "NewsCard": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/NewsCard.tsx",
+      "states": "default | long text",
+      "composes": [
+        "Card (outlined)",
+        "Text",
+        "Badge"
+      ],
+      "notes": "Single column: image on top, headline clamped to 3 lines, badge and date row, Read full article link (a text link with an icon, not a button). Reference implementation: GoodWallet 09f5cef src/sections/GoodDollar/components/News/ (NewsItem, NewsView, NewsItemWithLink)."
+    },
+    "NewsCardMissingImage": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/NewsCard.tsx",
+      "notes": "Variant of NewsCard: a missing or broken image shows a neutral fallback block of the same size, not an empty gap."
+    },
+    "NewsCardSkeleton": {
+      "status": "extend",
+      "file": "packages/ui/src/components/Skeleton.tsx",
+      "export": "SkeletonBlock",
+      "change": "Compose SkeletonBlock into the card layout (image block, three text lines, badge row) for the loading state."
+    },
+    "NewsStateEmpty": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/NewsStateEmpty.tsx",
+      "notes": "Shown when the feed loads with no items."
+    },
+    "NewsStateUnavailable": {
+      "status": "new",
+      "proposedFile": "packages/ui/src/components/NewsStateUnavailable.tsx",
+      "composes": [
+        "Card (outlined)",
+        "Button (primary, md, fill width)"
+      ],
+      "notes": "Shown when the feed request fails. Retry is the library Button, a full-width pill like the other widgets."
+    },
+    "Button": {
+      "status": "exists",
+      "file": "packages/ui/src/components/Button.tsx",
+      "export": "Button",
+      "notes": "Use fullWidth for Retry."
+    }
+  },
+  "icons": {
+    "note": "Glyph paths are not machine-readable from Penpot. Use Icon.tsx SVG_PATHS names; the external-link glyph on Read full article follows the GoodWallet reference."
+  },
+  "openQuestions": [
+    "Where the feed URL and the enabled/configured switch come from (widget config, integration manifest) is not decided; the design only shows the result (News tab present or absent).",
+    "Desktop card images are wide at 480; consider capping the image width or height.",
+    "Light theme contrast: primary 2.43:1 and colorSoft 2.80:1 on the card, Dark secondaryColor 4.16:1; and Light card.backgroundHover/Focus resolve dark. Token issues, not fixed in this design.",
+    "Library text uses Avenir Next where the code uses Inter; the design follows the library.",
+    "Dark was left active; Light was not visually checked."
+  ]
+}
