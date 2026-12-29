@@ -11,6 +11,7 @@ A cross-platform mini app framework for building web3 widgets that run inside wa
 | `@goodwidget/embed`        | Web Component wrapper for embedding mini apps in any HTML page               |
 | `@goodwidget/claim-widget` | Sample publishable widget — React component + Web Component                  |
 | `@goodwidget/goodreserve-widget` | Reserve swap widget package (buy/sell flow on Celo/XDC)               |
+| `@goodwidget/governance-staking-widget` | GOOD governance staking on Fuse: withdraw staked G$ and claim GOOD rewards |
 | `@goodwidget/gooddata-widget` | GoodData analytics dashboards (AI Credits, Builders Season 5) and their data connectors |
 
 ## Quick Start

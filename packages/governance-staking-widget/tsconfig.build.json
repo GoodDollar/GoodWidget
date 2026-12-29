@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "paths": {
+      "react-native": ["./node_modules/react-native-web"]
+    },
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "package.json"]
+}

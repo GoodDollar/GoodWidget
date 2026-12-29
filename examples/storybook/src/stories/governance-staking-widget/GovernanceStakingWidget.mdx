@@ -1,0 +1,126 @@
+import { Canvas, Meta, Source } from '@storybook/blocks'
+import * as ShowcaseStories from './GovernanceStakingWidgetShowcase.stories'
+import * as QAStories from './GovernanceStakingWidgetQA.stories'
+import { DocsCallout, DocsCard, DocsGrid, DocsPage, DocsSection } from '../docs/DocsLayout'
+
+<Meta of={ShowcaseStories} />
+
+<DocsPage
+  eyebrow="Widget Guide"
+  title="GovernanceStakingWidget"
+  lead="Lets people manage the G$ they staked for GOOD on Fuse: see the position, withdraw G$ and claim GOOD rewards."
+>
+  <DocsSection
+    title="Try it with your wallet"
+    description="Connects to the wallet in this browser and reads live positions from Fuse. Use the Controls panel to switch theme or turn deposits on."
+  >
+    <Canvas of={ShowcaseStories.InjectedWallet} layout="padded" />
+  </DocsSection>
+
+  <DocsSection
+    title="How to mount it"
+    description="Pass the host wallet's EIP-1193 provider. Everything else is optional."
+  >
+    <Source
+      dark
+      language="tsx"
+      code={`import { GovernanceStakingWidget } from '@goodwidget/governance-staking-widget'
+
+export function StakingPanel({ provider }: { provider?: unknown }) {
+  return (
+    <GovernanceStakingWidget
+      provider={provider}
+      defaultTheme="dark"
+      onTransactionSuccess={({ kind, amount, transactionHash }) => {
+        console.log(kind, amount, transactionHash)
+      }}
+    />
+  )
+}`}
+    />
+    <Source
+      dark
+      language="html"
+      code={`<script type="module">
+  import '@goodwidget/governance-staking-widget/register'
+</script>
+
+<gw-governance-staking-widget></gw-governance-staking-widget>
+
+<script type="module">
+  const widget = document.querySelector('gw-governance-staking-widget')
+  widget.provider = window.ethereum
+  widget.addEventListener('transaction-success', (event) => console.log(event.detail))
+</script>`}
+
+    />
+
+  </DocsSection>
+
+<DocsSection title="Props" description="All props are optional.">
+  <DocsGrid>
+    <DocsCard title="provider">
+      EIP-1193 wallet provider. When omitted, the widget uses the one GoodWidget detects.
+    </DocsCard>
+    <DocsCard title="depositsEnabled">
+      Shows the form for staking more G$. Off by default: the widget is for managing existing
+      positions.
+    </DocsCard>
+    <DocsCard title="rpcUrl">
+      Fuse endpoint used for reads. Must be `https`, or `http` on localhost; anything else falls
+      back to the public Fuse endpoints.
+    </DocsCard>
+    <DocsCard title="onTransactionSuccess / onTransactionError">
+      Called after each withdraw, claim, approval or deposit. The web component emits
+      `transaction-success` and `transaction-error` with the same detail.
+    </DocsCard>
+  </DocsGrid>
+</DocsSection>
+
+<DocsSection
+  title="Two contracts, different actions"
+  description="A wallet can hold a position in the current staking contract, the retired one, or both."
+>
+  <Canvas of={QAStories.CurrentAndRetired} layout="padded" />
+  <DocsCallout title="Retired contract: claim unavailable" tone="info">
+    The retired contract pays its rewards in a superseded GOOD token. The widget shows the staked G$
+    and those rewards, lets people withdraw the G$, and marks Claim unavailable.
+  </DocsCallout>
+</DocsSection>
+
+<DocsSection
+  title="Safety"
+  description="What the widget guarantees regardless of how it is embedded."
+>
+  <DocsGrid>
+    <DocsCard title="Fixed contracts">
+      Staking and token addresses are built into the package. A host cannot point transactions at
+      another contract.
+    </DocsCard>
+    <DocsCard title="Exact approvals">
+      A deposit approves only the amount being staked, never an unlimited allowance.
+    </DocsCard>
+    <DocsCard title="Fuse only">
+      Positions load on any network, but withdraw, claim and deposit stay disabled until the wallet
+      is on Fuse.
+    </DocsCard>
+    <DocsCard title="One transaction at a time">
+      Actions lock while a request is waiting for a signature or confirmation.
+    </DocsCard>
+  </DocsGrid>
+</DocsSection>
+
+  <DocsSection
+    title="QA coverage"
+    description="Every state has a fixture story with fixed data, used by the Playwright tests and screenshots."
+  >
+    <DocsCard
+      title="Open the QA fixtures"
+      href="?path=/story/qa-governancestakingwidget-runtime-fixtures--ready"
+    >
+      Disconnected, loading, empty, ready (dark and light), current and retired, wrong network,
+      awaiting signature, confirming, withdraw and claim success, rejected, load error and deposits
+      enabled live in `QA / GovernanceStakingWidget / Runtime Fixtures`.
+    </DocsCard>
+  </DocsSection>
+</DocsPage>
